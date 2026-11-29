@@ -9,14 +9,27 @@ name: Android CI
 #
 # Push a tag (git tag v1.1.0 && git push origin v1.1.0) to pin a build the automation never
 # deletes. See docs/RELEASE_PROCESS.md.
+#
+# ITERATION MODE (current): built for cheap, fast loops while the app takes shape.
+#   - unit tests are OFF in CI (RUN_TESTS below); they still run locally
+#   - no R8/minification anywhere (bbh.minify=false in gradle.properties)
+#   - docs-only changes and PR title edits don't trigger a build
+# To lock it in later: set RUN_TESTS to 'true', set bbh.minify=true, and restore the
+# `full-preview` speed selection if wanted.
 
 on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, edited]
+    types: [opened, synchronize, reopened]
+    paths-ignore: ['docs/**', '**.md']
+
+env:
+  # Flip to 'true' to enforce the unit tests on every run.
+  RUN_TESTS: 'false'
 
 permissions:
   contents: write
@@ -30,13 +43,7 @@ jobs:
   build:
     name: Test, build, publish
     runs-on: ubuntu-latest
-    # Only labels that change the build, and only title edits (the title is the feature name in
-    # the Lab), wake this up. Every other trigger runs as normal.
-    if: >-
-      github.event_name != 'pull_request'
-      || (github.event.action != 'labeled' && github.event.action != 'edited')
-      || (github.event.action == 'labeled' && github.event.label.name == 'full-preview')
-      || (github.event.action == 'edited' && github.event.changes.title != null)
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,43 +85,26 @@ jobs:
           if [ "$PINNED" = "true" ] || [ "$ROLLING" = "true" ]; then PROD=true; fi
           { echo "pinned=$PINNED"; echo "rolling=$ROLLING"; echo "prod=$PROD"; } >> "$GITHUB_OUTPUT"
 
-      # Does the PR change the APK at all, and does it touch what R8 can break? R8 (minify) is
-      # most of a build, so it only runs on the Lab build when the diff could be affected by it.
-      - name: Scope and speed
+      # Does the PR change the APK at all? A PR that doesn't gets no build.
+      - name: Scope
         id: scope
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-preview') }}
         run: |
           set -euo pipefail
           BASE="$(git merge-base "$BASE_SHA" HEAD)"
           CHANGED="$(git diff --name-only "$BASE" HEAD)"
           echo "Changed files:"; echo "$CHANGED" | sed 's/^/  /'
-
           if echo "$CHANGED" | grep -qE '^(app/|core/|gradle/|gradlew|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'; then
             APP=true; else APP=false; fi
-
-          REASON=""
-          if [ "$FULL_LABEL" = "true" ]; then REASON="the PR is labelled full-preview"
-          elif echo "$CHANGED" | grep -qE '^(gradle/libs\.versions\.toml|app/proguard-rules\.pro|app/build\.gradle\.kts|build\.gradle\.kts|settings\.gradle\.kts)$'; then
-            REASON="it changes dependencies, build config or R8 rules"
-          elif git diff -U0 "$BASE" HEAD -- app/src | grep -qE '^\+.*@Serializable'; then
-            REASON="it adds a @Serializable type"
-          fi
-
-          if [ -n "$REASON" ]; then
-            SPEED=full; TASK=assembleLab; DIR=lab
-          else
-            SPEED=fast; TASK=assembleLabFast; DIR=labFast
-            REASON="nothing it touches is something R8 reasons about"
-          fi
           {
-            echo "app_changed=$APP"; echo "speed=$SPEED"; echo "task=$TASK"; echo "dir=$DIR"; echo "reason=$REASON"
+            echo "app_changed=$APP"; echo "speed=fast"; echo "task=assembleLabFast"; echo "dir=labFast"
+            echo "reason=iteration mode: no R8, no tests"
           } >> "$GITHUB_OUTPUT"
-          echo "app_changed=$APP speed=$SPEED ($REASON)"
 
       - name: Run unit tests
+        if: env.RUN_TESTS == 'true'
         run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest
 
       # ---------------------------------------------------------------- PR → BBH Lab

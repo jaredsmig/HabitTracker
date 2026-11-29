@@ -3,6 +3,21 @@
 Two kinds of release exist: **the three most recent production APKs**, plus **one Lab build per
 open pull request**. Both are made by `.github/workflows/android.yml`.
 
+## Iteration mode (current)
+
+While the app is taking shape, CI is tuned for cheap, fast loops:
+
+- Unit tests don't run in CI (`RUN_TESTS: 'false'` in `android.yml`). Run them locally:
+  `./gradlew -p tools/core-only :core:test`.
+- No R8 on any build (`bbh.minify=false` in `gradle.properties`), so every Lab build is the
+  quick unminified one and the `full-preview` label does nothing.
+- Changes that only touch `docs/` or Markdown don't trigger a build, and PR title edits don't
+  either (push a commit to rebuild with a new title).
+- A run is capped at 20 minutes.
+
+**Locking it in later:** set `RUN_TESTS: 'true'` and `bbh.minify=true`, then bring back the
+fast/full speed selection if it's worth having.
+
 ## The loop
 
 1. **A PR opens.** CI runs the tests, builds a BBH Lab APK, publishes it as the prerelease

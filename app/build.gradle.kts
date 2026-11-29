@@ -28,6 +28,9 @@ fun literal(value: String): String = "\"" + value
     .replace("\\", "\\\\").replace("\"", "\\\"")
     .replace("\n", " ").replace("\r", " ") + "\""
 
+// Iteration mode switch (gradle.properties): R8 on or off for release and lab builds.
+val minify = providers.gradleProperty("bbh.minify").orNull?.toBoolean() ?: true
+
 val productionId = "com.breakingbadhabits.app"
 val labId = "$productionId.lab"
 
@@ -71,8 +74,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = minify
+            isShrinkResources = minify
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "UPDATE_CHANNEL", literal("production"))
             signingConfig = signingConfigs.getByName("shared")
