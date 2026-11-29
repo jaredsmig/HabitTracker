@@ -29,6 +29,13 @@ at a time.
 3. **Background Health Connect sync** so auto-quests complete without opening the app.
 4. **YouTube suggestion engine**: suggest videos tied to quests (a Darebee workout, a piano
    lesson, an ASL lesson) and learn from what you watch.
-5. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).
-6. **History & charts**: weight trend, steps, calories vs target, per-quest streak calendar.
-7. **Backup/export** of progress to a file.
+5. **Weightlifting (a Hevy replacement)**: log workouts (exercises, sets, reps, weight, rest
+   timer) with routines and history, plus **progression suggestions**: what weight and reps to do
+   next based on what you did last time (e.g. double progression, RPE-based bumps, deloads after
+   stalls). Finished workouts complete strength quests on their own, write a workout to Health
+   Connect, and train Muscle. Questions to settle before building it: import history from Hevy
+   (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
+   notifications?
+6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).
+7. **History & charts**: weight trend, steps, calories vs target, per-quest streak calendar.
+
