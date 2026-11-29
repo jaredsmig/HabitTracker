@@ -1,0 +1,108 @@
+package com.breakingbadhabits.app.ui.today
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.GameState
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.core.HabitDay
+import com.breakingbadhabits.core.Rank
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+data class TodayUi(
+    val game: GameState? = null,
+    val date: LocalDate = LocalDate.now(),
+    val rows: List<HabitDay> = emptyList(),
+)
+
+/** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
+sealed interface SystemEvent {
+    data class Progress(val text: String) : SystemEvent
+    data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
+}
+
+@HiltViewModel
+class TodayViewModel @Inject constructor(
+    private val repo: HabitRepository,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+    private val selected = MutableStateFlow(LocalDate.now())
+    val selectedDate: StateFlow<LocalDate> = selected.asStateFlow()
+
+    private val _events = Channel<SystemEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    private var lastXp: Long? = null
+    private var lastLevel: Int? = null
+    private var pending: String? = null
+
+    val ui: StateFlow<TodayUi> = combine(repo.state, selected) { game, date ->
+        announce(game)
+        TodayUi(game, date, game.ledger.habitsOn(date, game.habits))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
+
+    private fun announce(game: GameState) {
+        val xp = game.ledger.totalXp
+        val level = game.ledger.level.level
+        val name = pending
+        if (name != null && lastXp != null && xp != lastXp) {
+            val delta = xp - lastXp!!
+            val sign = if (delta >= 0) "+" else "−"
+            _events.trySend(SystemEvent.Progress("$name  $sign${kotlin.math.abs(delta)} XP"))
+            pending = null
+        }
+        val previous = lastLevel
+        if (previous != null && level > previous) {
+            val rankBefore = Rank.forLevel(previous)
+            val rankNow = Rank.forLevel(level)
+            _events.trySend(SystemEvent.LevelUp(level, rankNow.takeIf { it != rankBefore }))
+        }
+        lastXp = xp
+        lastLevel = level
+    }
+
+    fun select(date: LocalDate) {
+        selected.value = date
+    }
+
+    /** Tap: one more, or back to zero once it's complete — the way Finch's check works. */
+    fun tap(row: HabitDay) {
+        val date = selected.value
+        if (date.isAfter(LocalDate.now())) return
+        val next = if (row.progress >= row.target) 0 else row.progress + 1
+        // Auto progress already counts; tapping builds on top of whatever is showing.
+        pending = row.habit.name
+        viewModelScope.launch { repo.setCount(row.habit.id, date, next) }
+    }
+
+    fun minusOne(row: HabitDay) {
+        val date = selected.value
+        pending = row.habit.name
+        viewModelScope.launch { repo.setCount(row.habit.id, date, (row.manual - 1).coerceAtLeast(0)) }
+    }
+
+    fun move(row: HabitDay, up: Boolean) {
+        viewModelScope.launch { repo.move(row.habit, up) }
+    }
+
+    fun openLink(row: HabitDay) {
+        val link = row.habit.link ?: return
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}

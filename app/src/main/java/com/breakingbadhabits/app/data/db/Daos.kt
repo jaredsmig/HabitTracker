@@ -1,0 +1,75 @@
+package com.breakingbadhabits.app.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface HabitDao {
+    @Query("SELECT * FROM habits ORDER BY sortOrder, id")
+    fun observeAll(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits ORDER BY sortOrder, id")
+    suspend fun all(): List<HabitEntity>
+
+    @Query("SELECT * FROM habits WHERE id = :id")
+    suspend fun byId(id: Long): HabitEntity?
+
+    @Query("SELECT COUNT(*) FROM habits")
+    suspend fun count(): Int
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM habits")
+    suspend fun maxSortOrder(): Int
+
+    @Insert
+    suspend fun insert(habit: HabitEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(habits: List<HabitEntity>)
+
+    @Update
+    suspend fun update(habit: HabitEntity)
+
+    @Query("DELETE FROM habits WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface CheckinDao {
+    @Query("SELECT * FROM checkins")
+    fun observeAll(): Flow<List<CheckinEntity>>
+
+    @Query("SELECT * FROM checkins")
+    suspend fun all(): List<CheckinEntity>
+
+    @Query("SELECT * FROM checkins WHERE habitId = :habitId AND date = :date")
+    suspend fun get(habitId: Long, date: String): CheckinEntity?
+
+    @Upsert
+    suspend fun upsert(checkin: CheckinEntity)
+
+    @Upsert
+    suspend fun upsertAll(checkins: List<CheckinEntity>)
+
+    @Query("DELETE FROM checkins WHERE habitId = :habitId AND date = :date")
+    suspend fun delete(habitId: Long, date: String)
+
+    @Query("DELETE FROM checkins WHERE habitId = :habitId")
+    suspend fun deleteForHabit(habitId: Long)
+}
+
+@Dao
+interface HealthDayDao {
+    @Query("SELECT * FROM health_days ORDER BY date")
+    fun observeAll(): Flow<List<HealthDayEntity>>
+
+    @Query("SELECT * FROM health_days")
+    suspend fun all(): List<HealthDayEntity>
+
+    @Upsert
+    suspend fun upsertAll(days: List<HealthDayEntity>)
+}

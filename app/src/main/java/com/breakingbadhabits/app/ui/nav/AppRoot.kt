@@ -1,0 +1,145 @@
+package com.breakingbadhabits.app.ui.nav
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.breakingbadhabits.app.AppChannel
+import com.breakingbadhabits.app.MainViewModel
+import com.breakingbadhabits.app.ui.character.CharacterScreen
+import com.breakingbadhabits.app.ui.components.LabBanner
+import com.breakingbadhabits.app.ui.edit.EditHabitScreen
+import com.breakingbadhabits.app.ui.lab.LabScreen
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.today.TodayScreen
+import com.breakingbadhabits.app.ui.vitals.VitalsScreen
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    Tab("today", "Today", Icons.Filled.Checklist),
+    Tab("character", "Player", Icons.Filled.Person),
+    Tab("vitals", "Vitals", Icons.Filled.FavoriteBorder),
+    Tab("lab", "Lab", Icons.Filled.Science),
+)
+
+@Composable
+fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
+    val nav = rememberNavController()
+    val seed by vm.seed.collectAsStateWithLifecycle()
+    val offer by vm.updateOffer.collectAsStateWithLifecycle()
+    val installing by vm.installing.collectAsStateWithLifecycle()
+    val unseen by vm.unseenBuilds.collectAsStateWithLifecycle()
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+
+    fun go(to: String) = nav.navigate(to) {
+        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+
+    Scaffold(
+        containerColor = Bbh.Background,
+        topBar = {
+            if (AppChannel.isLab) {
+                LabBanner(
+                    featureName = AppChannel.labTitle,
+                    pr = AppChannel.labPr,
+                    seed = seed ?: com.breakingbadhabits.app.data.snapshot.LabSeed.REAL_PROGRESS,
+                    onBackToMain = onBackToMain,
+                    onSwitchBuild = { go("lab") },
+                )
+            } else if (offer != null) {
+                Row(
+                    Modifier.fillMaxWidth().background(Bbh.CrystalDim).statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("[SYSTEM] Update ${offer!!.versionName} ready", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    TextButton(onClick = vm::dismissUpdate) { Text("Not now", color = Bbh.Text) }
+                    TextButton(onClick = vm::installUpdate, enabled = !installing) {
+                        Text(if (installing) "Downloading…" else "Update", color = Bbh.Hazmat)
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (route?.startsWith("edit") != true) {
+                NavigationBar(containerColor = Bbh.Surface) {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = route == tab.route,
+                            onClick = { go(tab.route) },
+                            icon = {
+                                if (tab.route == "lab" && unseen > 0) {
+                                    BadgedBox(badge = { Badge { Text("$unseen") } }) { Icon(tab.icon, tab.label) }
+                                } else Icon(tab.icon, tab.label)
+                            },
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Bbh.Crystal, selectedTextColor = Bbh.Crystal,
+                                indicatorColor = Bbh.SurfaceHigh,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        if (seed == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator()
+                    Text(if (AppChannel.isLab) "Loading a copy of your progress…" else "Cooking…")
+                }
+            }
+            return@Scaffold
+        }
+        NavHost(nav, startDestination = "today", modifier = Modifier.padding(padding)) {
+            composable("today") { TodayScreen(onEdit = { id -> nav.navigate("edit/$id") }) }
+            composable("character") { CharacterScreen() }
+            composable("vitals") { VitalsScreen() }
+            composable("lab") { LabScreen(onBackToMain = onBackToMain) }
+            composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                EditHabitScreen(onDone = { nav.popBackStack() })
+            }
+        }
+    }
+}

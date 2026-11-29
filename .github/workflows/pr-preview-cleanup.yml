@@ -1,0 +1,68 @@
+name: PR preview cleanup
+
+# When a PR closes, merged or not, its Lab build is deleted — which also drops it out of the Lab
+# list in the app. Also sweeps Lab builds whose PR is already closed, so a missed run heals itself.
+# Only runs once this file is on the default branch.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete this PR's Lab build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh release delete "preview-pr-$PR" --yes --cleanup-tag || echo "Nothing to delete"
+
+      - name: Sweep Lab builds whose PR is closed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/releases" --paginate --jq '.[] | select(.tag_name | startswith("preview-pr-")) | .tag_name' \
+          | while read -r tag; do
+            num="${tag#preview-pr-}"
+            case "$num" in ''|*[!0-9]*) continue ;; esac
+            state="$(gh api "repos/$REPO/pulls/$num" --jq '.state' 2>/dev/null || echo unknown)"
+            if [ "$state" = "closed" ]; then
+              gh release delete "$tag" --yes --cleanup-tag --repo "$REPO" && echo "Swept $tag"
+            fi
+          done
+
+      - name: Note it on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          MERGED: ${{ github.event.pull_request.merged }}
+        run: |
+          set -euo pipefail
+          MARKER="<!-- bbh-lab-build -->"
+          if [ "$MERGED" = "true" ]; then
+            STATUS="### ✅ Merged — shipping to the real app; Lab build removed"
+          else
+            STATUS="### 🗑️ Closed — Lab build removed"
+          fi
+          BODY="$MARKER
+          $STATUS
+
+          The \`preview-pr-$PR\` build is deleted and no longer listed in the Lab tab. Nothing to uninstall.
+
+          <sub>Posted by the PR preview cleanup workflow.</sub>"
+          EXISTING="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.body | startswith(\"$MARKER\")) | .id] | first // empty" | head -n 1 || true)"
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$EXISTING" -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$BODY" >/dev/null
+          fi

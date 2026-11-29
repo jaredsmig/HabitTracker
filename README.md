@@ -1,3 +1,49 @@
 # Breaking Bad Habits
 
-A personal habit tracker for Android. The app arrives in PR #1.
+A personal Android habit tracker that plays like a leveling anime: your habits are daily quests,
+finishing them earns XP, and your avatar climbs from a mild-mannered chemistry teacher to
+**Say My Name**. It replaces Finch, starting from the same goal list.
+
+Health Connect fills in what it can: steps, food logged in **Cronometer**, weight and workouts. So
+"Weigh myself" and "Track meal 0/3" tick themselves off.
+
+## The game
+
+| Thing | How it works |
+|---|---|
+| **Quests** | Daily, certain weekdays, or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
+| **XP** | 10 per unit, +15 for finishing a quest, +50 for a perfect day. Streaks add up to +50%. |
+| **Levels & ranks** | Mr. White → Desert Cook → Heisenberg Rising → Heisenberg (the hat, ~2 weeks in) → The Superlab → Empire Business → The One Who Knocks → Say My Name (~5 months). |
+| **Heat** | Each missed quest adds heat; perfect days burn it off. Running hot taxes your XP (−15%, then −40% when Wanted). |
+| **Purity** | Share of quests done over the last 7 days. |
+| **Attributes** | Chemistry, Muscle, Stamina, Discipline — each quest trains one. |
+| **Auto-complete** | A quest can complete itself from Health Connect: steps ≥ N, any weigh-in, meals logged, calories ≤ N, or a workout type. |
+
+Nothing but your taps and the Health Connect numbers is stored. XP, level, heat and streaks are all
+recomputed from that history, so editing a past day re-derives everything. The rules live in
+[`core/`](core/src/main/kotlin/com/breakingbadhabits/core) and are unit-tested.
+
+## How changes reach your phone
+
+1. I open a pull request. CI builds it into **BBH Lab**, a second app with a hazard-striped
+   "TEST LAB" banner.
+2. In the real app, open the **Lab** tab, pick the feature by name, and tap **Try it**. BBH Lab
+   starts from a copy of your real progress, held in memory, so nothing you do there is saved.
+   **← Back to main** in the banner returns you to the real app.
+3. Like it? **Review & merge** opens the PR. Merging publishes the production build, and the real
+   app offers it as an update the next time you open it.
+
+Details: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md). One-time setup for updates:
+[`docs/IN_APP_UPDATES.md`](docs/IN_APP_UPDATES.md). Where this is headed:
+[`docs/ROADMAP.md`](docs/ROADMAP.md).
+
+## Building
+
+```bash
+./gradlew :core:test          # game rules, any JDK
+./gradlew assembleDebug       # needs the Android SDK
+./gradlew -p tools/core-only :core:test   # just the rules, no Android plugin (works in a cloud session)
+```
+
+Stack: Kotlin, Jetpack Compose (Material 3), Hilt, Room, DataStore, OkHttp + kotlinx.serialization,
+Health Connect. minSdk 26. The avatar is drawn in code, not taken from the show.

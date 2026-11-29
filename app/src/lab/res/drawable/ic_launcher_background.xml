@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hazard yellow: BBH Lab is never mistaken for the real app on the home screen. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:type="radial" android:gradientRadius="70%" android:centerX="0.5"
+        android:centerY="0.42" android:startColor="#F5C518" android:centerColor="#C89A0C"
+        android:endColor="#4A3A06" />
+</shape>

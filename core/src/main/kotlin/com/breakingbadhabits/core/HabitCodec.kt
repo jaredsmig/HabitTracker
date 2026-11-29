@@ -1,0 +1,70 @@
+package com.breakingbadhabits.core
+
+import java.time.DayOfWeek
+
+/**
+ * How a habit's schedule and auto rule are stored: short strings in one column each, readable in
+ * a database dump and stable across releases. Unknown or damaged values decode to the safest
+ * thing (daily, no auto rule) instead of throwing — a bad row must never stop the app opening.
+ */
+object HabitCodec {
+    fun encode(schedule: Schedule): String = when (schedule) {
+        Schedule.Daily -> "daily"
+        Schedule.UntilDone -> "once"
+        is Schedule.Weekly -> "weekly:" + schedule.days.sorted().joinToString(",") { it.name.take(3) }
+    }
+
+    fun decodeSchedule(code: String): Schedule {
+        val c = code.trim()
+        return when {
+            c == "once" -> Schedule.UntilDone
+            c.startsWith("weekly:") -> {
+                val days = c.removePrefix("weekly:").split(',').mapNotNull { day(it) }.toSet()
+                if (days.isEmpty()) Schedule.Daily else Schedule.Weekly(days)
+            }
+            else -> Schedule.Daily
+        }
+    }
+
+    fun encode(rule: AutoRule): String = when (rule) {
+        AutoRule.None -> "none"
+        AutoRule.WeightLogged -> "weight"
+        AutoRule.MealsLogged -> "meals"
+        is AutoRule.Steps -> "steps:${rule.min}"
+        is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
+        is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
+    }
+
+    fun decodeAutoRule(code: String): AutoRule {
+        val c = code.trim()
+        val arg = c.substringAfter(':', "")
+        return when (c.substringBefore(':')) {
+            "weight" -> AutoRule.WeightLogged
+            "meals" -> AutoRule.MealsLogged
+            "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
+            "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
+            "exercise" -> arg.split(',')
+                .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }
+                .toSet().takeIf { it.isNotEmpty() }?.let { AutoRule.Exercise(it) } ?: AutoRule.None
+            else -> AutoRule.None
+        }
+    }
+
+    fun decodeStat(name: String): Stat = Stat.entries.firstOrNull { it.name == name } ?: Stat.DISCIPLINE
+
+    private fun day(abbrev: String): DayOfWeek? {
+        val a = abbrev.trim().uppercase()
+        if (a.length < 3) return null
+        return DayOfWeek.entries.firstOrNull { it.name.startsWith(a.take(3)) }
+    }
+
+    /** "daily", "weekly on Tue", "weekly on Thu, Sun", "until done" — the row subtitle. */
+    fun describe(schedule: Schedule): String = when (schedule) {
+        Schedule.Daily -> "daily"
+        Schedule.UntilDone -> "keep until complete"
+        is Schedule.Weekly -> if (schedule.days.size == 7) "daily" else
+            "weekly on " + schedule.days.sorted().joinToString(", ") {
+                it.name.take(1) + it.name.substring(1, 3).lowercase()
+            }
+    }
+}

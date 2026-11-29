@@ -1,0 +1,54 @@
+package com.breakingbadhabits.app.data.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+@Singleton
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private object Keys {
+        val trackingSince = stringPreferencesKey("tracking_since")
+        val dismissedUpdate = intPreferencesKey("dismissed_update")
+        val lastSeenBuild = stringPreferencesKey("last_seen_build")
+    }
+
+    /** First day the game counts — set once, on first launch. Days before it can't build heat. */
+    val trackingSince: Flow<LocalDate> = context.dataStore.data.map { prefs ->
+        prefs[Keys.trackingSince]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+    }
+
+    suspend fun trackingSinceOrNull(): LocalDate? =
+        context.dataStore.data.first()[Keys.trackingSince]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    suspend fun setTrackingSince(date: LocalDate) {
+        context.dataStore.edit { it[Keys.trackingSince] = date.toString() }
+    }
+
+    val dismissedUpdate: Flow<Int> = context.dataStore.data.map { it[Keys.dismissedUpdate] ?: 0 }
+
+    suspend fun dismissUpdate(versionCode: Int) {
+        context.dataStore.edit { it[Keys.dismissedUpdate] = versionCode }
+    }
+
+    /** builtAt of the newest Lab build you've looked at; anything newer gets the badge. */
+    val lastSeenBuild: Flow<String> = context.dataStore.data.map { it[Keys.lastSeenBuild].orEmpty() }
+
+    suspend fun markBuildsSeen(builtAt: String) {
+        context.dataStore.edit { prefs ->
+            if (builtAt > prefs[Keys.lastSeenBuild].orEmpty()) prefs[Keys.lastSeenBuild] = builtAt
+        }
+    }
+}

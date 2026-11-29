@@ -1,0 +1,139 @@
+package com.breakingbadhabits.app.ui.vitals
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.health.HealthConnectManager
+import com.breakingbadhabits.app.data.health.HealthStatus
+import com.breakingbadhabits.app.ui.components.SystemPanel
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.SystemFont
+import com.breakingbadhabits.core.HealthDay
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
+
+@HiltViewModel
+class VitalsViewModel @Inject constructor(
+    private val health: HealthConnectManager,
+    repo: HabitRepository,
+) : ViewModel() {
+    val status: StateFlow<HealthStatus> = health.status
+    val error: StateFlow<String?> = health.lastError
+    private val _healthDays = MutableStateFlow<List<HealthDay>>(emptyList())
+    val healthDays: StateFlow<List<HealthDay>> = _healthDays.asStateFlow()
+
+    private val _syncing = MutableStateFlow(false)
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+
+    val permissionContract = health.permissionContract()
+    val permissions = health.permissions
+
+    init {
+        viewModelScope.launch { health.refreshStatus() }
+        viewModelScope.launch {
+            repo.healthDays.collect { list -> _healthDays.value = list.sortedByDescending { it.date }.take(14) }
+        }
+    }
+
+    fun sync() {
+        if (_syncing.value) return
+        viewModelScope.launch {
+            _syncing.value = true
+            try { health.sync(days = 30) } finally { _syncing.value = false }
+        }
+    }
+}
+
+@Composable
+fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
+    val status by vm.status.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
+    val days by vm.healthDays.collectAsStateWithLifecycle()
+    val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val launcher = rememberLauncherForActivityResult(vm.permissionContract) { vm.sync() }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
+            when (status) {
+                HealthStatus.CONNECTED -> {
+                    Text("Connected. Steps, food (Cronometer), weight and workouts sync each time you open the app.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = vm::sync, enabled = !syncing) { Text(if (syncing) "Syncing…" else "Sync now") }
+                        OutlinedButton(onClick = { launcher.launch(vm.permissions) }) { Text("Permissions") }
+                    }
+                }
+                HealthStatus.NEEDS_PERMISSION -> {
+                    Text("Let the app read steps, nutrition, weight and workouts. It never writes anything back.")
+                    Button(onClick = { launcher.launch(vm.permissions) }) { Text("Connect Health Connect") }
+                }
+                HealthStatus.NEEDS_UPDATE -> Text("Health Connect needs an update from the Play Store first.")
+                HealthStatus.UNAVAILABLE -> Text("Health Connect isn't available on this phone.")
+            }
+            error?.let { Text("Last sync failed: $it", color = Bbh.Heat, fontSize = 12.sp) }
+            Text("In Cronometer: Settings → Health Connect → turn on nutrition export.", color = Bbh.TextDim, fontSize = 12.sp)
+        }
+
+        val today = days.firstOrNull { it.date == LocalDate.now() }
+        SystemPanel(Modifier.fillMaxWidth(), title = "TODAY") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Big("Steps", today?.steps?.let { "%,d".format(it) } ?: "—")
+                Big("Eaten", today?.caloriesIn?.let { "%,.0f kcal".format(it) } ?: "—")
+                Big("Weight", today?.weightLb?.let { "%.1f lb".format(it) } ?: "—")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Big("Meals", today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—")
+                Big("Workouts", today?.exercises?.takeIf { it.isNotEmpty() }?.joinToString { it.label } ?: "—")
+            }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "LAST 14 DAYS") {
+            if (days.isEmpty()) Text("Nothing synced yet.", color = Bbh.TextDim)
+            days.forEach { d ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(d.date.format(DateTimeFormatter.ofPattern("EEE M/d")), Modifier.weight(1.1f), fontFamily = SystemFont, fontSize = 12.sp)
+                    Text(d.steps?.let { "%,d".format(it) } ?: "—", Modifier.weight(1f), fontFamily = SystemFont, fontSize = 12.sp)
+                    Text(d.caloriesIn?.let { "%,.0f".format(it) } ?: "—", Modifier.weight(1f), fontFamily = SystemFont, fontSize = 12.sp)
+                    Text(d.weightLb?.let { "%.1f".format(it) } ?: "—", Modifier.weight(.8f), fontFamily = SystemFont, fontSize = 12.sp)
+                }
+            }
+            Text("date · steps · kcal · lb", color = Bbh.TextDim, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun Big(label: String, value: String) {
+    Column {
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(label, color = Bbh.TextDim, fontSize = 12.sp)
+    }
+}

@@ -1,0 +1,61 @@
+package com.breakingbadhabits.app.data.db
+
+import com.breakingbadhabits.core.Checkin
+import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Habit
+import com.breakingbadhabits.core.HabitCodec
+import com.breakingbadhabits.core.HealthDay
+import java.time.LocalDate
+
+private fun date(iso: String): LocalDate = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
+
+fun HabitEntity.toHabit() = Habit(
+    id = id,
+    name = name,
+    emoji = emoji,
+    schedule = HabitCodec.decodeSchedule(schedule),
+    target = target.coerceAtLeast(1),
+    stat = HabitCodec.decodeStat(stat),
+    autoRule = HabitCodec.decodeAutoRule(autoRule),
+    createdOn = date(createdOn),
+    archived = archived,
+    sortOrder = sortOrder,
+    link = link,
+)
+
+fun Habit.toEntity() = HabitEntity(
+    id = id,
+    name = name,
+    emoji = emoji,
+    schedule = HabitCodec.encode(schedule),
+    target = target,
+    stat = stat.name,
+    autoRule = HabitCodec.encode(autoRule),
+    createdOn = createdOn.toString(),
+    archived = archived,
+    sortOrder = sortOrder,
+    link = link?.takeIf { it.isNotBlank() },
+)
+
+fun CheckinEntity.toCheckin() = Checkin(habitId, date(date), count)
+
+fun HealthDayEntity.toHealthDay() = HealthDay(
+    date = date(date),
+    steps = steps,
+    caloriesIn = caloriesIn,
+    mealsLogged = mealsLogged,
+    weightLb = weightLb,
+    exercises = exercises.split(',').mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n } }.toSet(),
+    exerciseMinutes = exerciseMinutes,
+)
+
+fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
+    date = date.toString(),
+    steps = steps,
+    caloriesIn = caloriesIn,
+    mealsLogged = mealsLogged,
+    weightLb = weightLb,
+    exercises = exercises.joinToString(",") { it.name },
+    exerciseMinutes = exerciseMinutes,
+    syncedAt = syncedAt,
+)

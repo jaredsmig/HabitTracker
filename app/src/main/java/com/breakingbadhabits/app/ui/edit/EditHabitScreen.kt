@@ -1,0 +1,155 @@
+package com.breakingbadhabits.app.ui.edit
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.breakingbadhabits.app.ui.components.SystemPanel
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Stat
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()) {
+    val f by vm.form.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (!f.loaded) return
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text(if (f.id == 0L) "New quest" else "Edit quest", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+
+        SystemPanel(title = "QUEST") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(f.emoji, { v -> vm.edit { it.copy(emoji = v.take(4)) } }, label = { Text("Icon") },
+                    modifier = Modifier.width(84.dp), singleLine = true)
+                OutlinedTextField(f.name, { v -> vm.edit { it.copy(name = v) } }, label = { Text("Name") },
+                    modifier = Modifier.weight(1f), singleLine = true)
+            }
+            OutlinedTextField(f.link, { v -> vm.edit { it.copy(link = v) } },
+                label = { Text("Link (optional) — website or app link") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        }
+
+        SystemPanel(title = "SCHEDULE") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ScheduleKind.entries.forEach { k ->
+                    FilterChip(selected = f.scheduleKind == k, onClick = { vm.edit { it.copy(scheduleKind = k) } },
+                        label = { Text(when (k) { ScheduleKind.DAILY -> "Daily"; ScheduleKind.WEEKLY -> "Certain days"; ScheduleKind.ONCE -> "Until done" }) })
+                }
+            }
+            if (f.scheduleKind == ScheduleKind.WEEKLY) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DayOfWeek.entries.forEach { d ->
+                        FilterChip(selected = d in f.days,
+                            onClick = { vm.edit { it.copy(days = if (d in it.days) it.days - d else it.days + d) } },
+                            label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Times per day", Modifier.weight(1f))
+                OutlinedButton(onClick = { vm.edit { it.copy(target = (it.target - 1).coerceAtLeast(1)) } }) { Text("−") }
+                Text("${f.target}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                OutlinedButton(onClick = { vm.edit { it.copy(target = (it.target + 1).coerceAtMost(20)) } }) { Text("+") }
+            }
+        }
+
+        SystemPanel(title = "TRAINS") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Stat.entries.forEach { s ->
+                    FilterChip(selected = f.stat == s, onClick = { vm.edit { it.copy(stat = s) } },
+                        label = { Text("${s.symbol} ${s.label}") })
+                }
+            }
+        }
+
+        SystemPanel(title = "AUTO-COMPLETE FROM HEALTH CONNECT") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AutoKind.entries.forEach { k ->
+                    FilterChip(selected = f.autoKind == k, onClick = { vm.edit { it.copy(autoKind = k) } },
+                        label = { Text(k.label) })
+                }
+            }
+            if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES) {
+                OutlinedTextField(
+                    f.autoNumber, { v -> vm.edit { it.copy(autoNumber = v.filter(Char::isDigit).take(6)) } },
+                    label = { Text(if (f.autoKind == AutoKind.STEPS) "Steps" else "Max kcal") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+            if (f.autoKind == AutoKind.EXERCISE) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExerciseKind.entries.forEach { e ->
+                        FilterChip(selected = e in f.exercises,
+                            onClick = { vm.edit { it.copy(exercises = if (e in it.exercises) it.exercises - e else it.exercises + e) } },
+                            label = { Text(e.label) })
+                    }
+                }
+            }
+            if (f.autoKind == AutoKind.MEALS) {
+                Text("Each meal Cronometer logs counts once. Set \"Times per day\" to how many meals you want.",
+                    color = Bbh.TextDim, fontSize = 13.sp)
+            }
+        }
+
+        Button(onClick = { vm.save(onDone) }, enabled = f.valid, modifier = Modifier.fillMaxWidth()) { Text("Save") }
+        if (f.id != 0L) {
+            TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Remove quest", color = Bbh.Heat)
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Remove \"${f.name}\"?") },
+            text = { Text("It stops showing up. XP it already earned stays earned.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(onDone) }) { Text("Remove", color = Bbh.Heat) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            containerColor = Bbh.Surface,
+        )
+    }
+}

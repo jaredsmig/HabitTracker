@@ -1,0 +1,19 @@
+package com.breakingbadhabits.app.data.snapshot
+
+import com.breakingbadhabits.app.data.db.CheckinEntity
+import com.breakingbadhabits.app.data.db.HabitEntity
+import com.breakingbadhabits.app.data.db.HealthDayEntity
+import kotlinx.serialization.Serializable
+
+/**
+ * All of your progress, as one JSON document. The real app hands this to BBH Lab at launch so a
+ * test build starts from where you actually are; Lab loads it into memory and never writes back.
+ */
+@Serializable
+data class Snapshot(
+    val version: Int = 1,
+    val trackingSince: String? = null,
+    val habits: List<HabitEntity> = emptyList(),
+    val checkins: List<CheckinEntity> = emptyList(),
+    val healthDays: List<HealthDayEntity> = emptyList(),
+)
