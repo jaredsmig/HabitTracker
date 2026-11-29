@@ -1,0 +1,9 @@
+name: Sanity
+# Temporary: tells an account/repo Actions problem apart from a workflow-file problem.
+on:
+  pull_request:
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Actions can start jobs in this repo"
