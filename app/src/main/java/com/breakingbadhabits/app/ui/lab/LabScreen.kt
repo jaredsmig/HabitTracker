@@ -75,10 +75,6 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
         }
 
         when {
-            !vm.hasToken -> SystemPanel(Modifier.fillMaxWidth(), title = "NOT SET UP") {
-                Text("This build has no GitHub read token, so it can't see the builds. Add the UPDATE_READ_TOKEN " +
-                    "secret to the repo (see docs/IN_APP_UPDATES.md); the next build will have it.")
-            }
             ui.loading -> CircularProgressIndicator()
             ui.builds.isEmpty() -> Text("No feature builds right now. When I open a PR, it shows up here.", color = Bbh.TextDim)
         }

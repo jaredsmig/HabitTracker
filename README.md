@@ -36,8 +36,8 @@ recomputed from that history, so editing a past day re-derives everything. The r
 3. Like it? **Review & merge** opens the PR. Merging publishes the production build, and the real
    app offers it as an update the next time you open it.
 
-Details: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md). One-time setup for updates:
-[`docs/IN_APP_UPDATES.md`](docs/IN_APP_UPDATES.md). Where this is headed:
+Details: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md). How updates read releases (no
+token needed; the repo is public): [`docs/IN_APP_UPDATES.md`](docs/IN_APP_UPDATES.md). Where this is headed:
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Building

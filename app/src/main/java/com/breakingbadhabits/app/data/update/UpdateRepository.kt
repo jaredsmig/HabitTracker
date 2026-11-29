@@ -24,7 +24,7 @@ class UpdateRepository @Inject constructor(
      * offered as an update to the real app.
      */
     suspend fun latestProduction(): UpdateOffer? {
-        if (!AppChannel.isProduction || !github.enabled) return null
+        if (!AppChannel.isProduction) return null
         return runCatching {
             val release = github.latest()
             val manifestAsset = release.assets.firstOrNull { it.name == "latest.json" } ?: return null

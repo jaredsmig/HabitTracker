@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import com.breakingbadhabits.app.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,9 +16,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Downloads an APK from a release (with the token) and hands it to Android's installer. Android
+ * Downloads an APK from a release and hands it to Android's installer. Android
  * always asks you to confirm; nothing installs silently. If the clever path fails, it falls back
- * to the release's web page, which works in a browser that's signed in to GitHub.
+ * to the release's web page, where the APK is one tap away.
  *
  * The same code installs a production update over this app, or a Lab build into BBH Lab — which
  * app an APK lands in is decided by the package id inside it, not by who installs it.
@@ -49,11 +48,11 @@ class ApkInstaller @Inject constructor(
     }
 
     private suspend fun download(assetUrl: String): File? = withContext(Dispatchers.IO) {
-        if (assetUrl.isBlank() || BuildConfig.UPDATE_TOKEN.isBlank()) return@withContext null
+        if (assetUrl.isBlank()) return@withContext null
         runCatching {
             val request = Request.Builder().url(assetUrl)
                 .header("Accept", "application/octet-stream")
-                .header("Authorization", "Bearer ${BuildConfig.UPDATE_TOKEN}")
+                .withToken()
                 .build()
             client.newCall(request).execute().use { response ->
                 val body = response.body

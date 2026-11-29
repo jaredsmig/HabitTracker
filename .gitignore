@@ -10,3 +10,5 @@ build/
 local.properties
 *.keystore
 .kotlin/
+# Decrypted signing key: only ever exists inside a CI run.
+app/signing/bbh.jks

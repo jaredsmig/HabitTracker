@@ -43,9 +43,22 @@ fast/full speed selection if it's worth having.
 | Banner | update banner when a new version exists | permanent TEST LAB banner |
 | Build | `release` | `labFast` (default) or `lab` (minified) |
 
-Both are signed with the committed key in `app/signing/`. The shared key is what lets updates
-install in place, and it's what lets Lab read the real app's progress. That read goes through a
-signature-level permission, so no other app can make it.
+Both are signed with the same key. The shared key is what lets updates install in place, and
+it's what lets Lab read the real app's progress. That read goes through a signature-level
+permission, so no other app can make it.
+
+### Signing
+
+The repo is public, so the key is committed only **encrypted**: `app/signing/bbh.jks.enc`
+(AES-256, PBKDF2). CI unlocks it with the `BBH_SIGNING_PASSWORD` repository secret, which is also
+the keystore and key password. The decrypted `bbh.jks` exists only inside a CI run and is
+git-ignored. A build without the secret fails at the first step with a message pointing here.
+Local builds without the password fall back to Android's debug key. They run, but won't install
+over CI builds.
+
+**Don't lose the password.** Without it, future builds can't be signed with this key, and Android
+won't install them over the existing app. You'd have to uninstall it, which loses its data unless
+you export first.
 
 ### Why Lab is debuggable
 
@@ -59,6 +72,11 @@ R8 (minification) is most of a build's time. A PR gets the unminified `labFast` 
 changes dependencies, build config or proguard rules, or adds a `@Serializable` type. In those
 cases it gets the minified `lab` build, the same recipe as production. Add the `full-preview`
 label to force the full build.
+
+## One-time setup
+
+1. Add the `BBH_SIGNING_PASSWORD` repository secret (Settings → Secrets and variables → Actions).
+2. Keep the repo public, so Actions minutes are free and the app can read releases.
 
 ## Bootstrapping (first time only)
 

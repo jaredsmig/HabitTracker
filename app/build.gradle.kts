@@ -12,9 +12,8 @@ plugins {
 val ciVersionCode = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 1
 val ciVersionName = providers.environmentVariable("VERSION_NAME").orNull ?: "1.0"
 
-// Read-only token for this private repo's releases. Production uses it for the update banner,
-// both apps use it to list the Lab builds. Extractable from the APK — the accepted trade, same as
-// InfinityBottle: see docs/IN_APP_UPDATES.md. Empty locally, which turns those features off.
+// Optional GitHub token. The repo is public, so release reads work without one; a token only
+// raises the API rate limit. See docs/IN_APP_UPDATES.md.
 val updateToken = providers.environmentVariable("UPDATE_TOKEN").orNull.orEmpty()
 
 // Which PR (and which feature) a Lab build is. Digits only for the number.
@@ -60,17 +59,26 @@ android {
     }
 
     signingConfigs {
-        // A committed key so every build — local, Lab, production — is signed identically. That
-        // is what lets an update install over the last one, and what lets BBH Lab read the real
-        // app's progress (the snapshot permission is signature-level). A sideload key, not a
-        // Play Store key; the password is deliberately not a secret.
-        create("shared") {
-            storeFile = file("signing/bbh.jks")
-            storePassword = "breakingbad"
-            keyAlias = "bbh"
-            keyPassword = "breakingbad"
+        // One stable key signs every CI build — production and Lab — which is what lets an update
+        // install over the last one and lets BBH Lab read the real app's progress (the snapshot
+        // permission is signature-level).
+        //
+        // The repo is public, so the key is committed only ENCRYPTED (signing/bbh.jks.enc). CI
+        // decrypts it with the BBH_SIGNING_PASSWORD secret before building; the same password
+        // unlocks the keystore. See docs/RELEASE_PROCESS.md. Without it (a local build), builds
+        // fall back to Android's debug key: they run fine, but won't install over CI builds.
+        val keystore = file("signing/bbh.jks")
+        val password = providers.environmentVariable("BBH_SIGNING_PASSWORD").orNull
+        if (keystore.exists() && !password.isNullOrBlank()) {
+            create("shared") {
+                storeFile = keystore
+                storePassword = password
+                keyAlias = "bbh"
+                keyPassword = password
+            }
         }
     }
+    val signing = signingConfigs.findByName("shared") ?: signingConfigs.getByName("debug")
 
     buildTypes {
         release {
@@ -78,10 +86,10 @@ android {
             isShrinkResources = minify
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "UPDATE_CHANNEL", literal("production"))
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signing
         }
         debug {
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signing
         }
 
         // BBH Lab: every PR's build, one shared app beside the real one. Minified like release.
@@ -93,7 +101,7 @@ android {
             resValue("string", "app_name", "BBH Lab")
             buildConfigField("String", "UPDATE_CHANNEL", literal("lab"))
             isDebuggable = true
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signing
         }
         // The same Lab app without R8 — about a third of the build time. The default for a PR;
         // the `full-preview` label (or a risky diff) builds `lab` instead.
@@ -105,7 +113,7 @@ android {
             isDebuggable = true
             isMinifyEnabled = false
             isShrinkResources = false
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signing
         }
     }
 

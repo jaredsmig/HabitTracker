@@ -57,6 +57,19 @@ jobs:
 
       - run: chmod +x ./gradlew
 
+      # The repo is public, so the signing key is committed encrypted. One secret unlocks it.
+      - name: Unlock signing key
+        env:
+          BBH_SIGNING_PASSWORD: ${{ secrets.BBH_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BBH_SIGNING_PASSWORD:-}" ]; then
+            echo "::error::Missing the BBH_SIGNING_PASSWORD secret — see docs/RELEASE_PROCESS.md#signing"
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in app/signing/bbh.jks.enc -out app/signing/bbh.jks -pass env:BBH_SIGNING_PASSWORD
+
       - name: Compute version
         id: version
         run: |
@@ -120,6 +133,7 @@ jobs:
           PREVIEW_TITLE: ${{ github.event.pull_request.title }}
           PREVIEW_BRANCH: ${{ github.event.pull_request.head.ref }}
           UPDATE_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
+          BBH_SIGNING_PASSWORD: ${{ secrets.BBH_SIGNING_PASSWORD }}
           TASK: ${{ steps.scope.outputs.task }}
           DIR: ${{ steps.scope.outputs.dir }}
           PR: ${{ github.event.pull_request.number }}
@@ -230,6 +244,7 @@ jobs:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           UPDATE_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
+          BBH_SIGNING_PASSWORD: ${{ secrets.BBH_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
           ./gradlew --no-daemon assembleRelease

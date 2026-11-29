@@ -42,7 +42,6 @@ class LabViewModel @Inject constructor(
     private val _ui = MutableStateFlow(LabUi())
     val ui: StateFlow<LabUi> = _ui.asStateFlow()
 
-    val hasToken = AppChannel.hasToken
     val isLab = AppChannel.isLab
     val version: String = BuildConfig.VERSION_NAME
     val repo: String = BuildConfig.UPDATE_REPO

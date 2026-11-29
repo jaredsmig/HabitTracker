@@ -12,6 +12,11 @@ import okhttp3.Request
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Adds the optional token, if this build has one. */
+fun Request.Builder.withToken(): Request.Builder = apply {
+    if (BuildConfig.UPDATE_TOKEN.isNotBlank()) header("Authorization", "Bearer ${BuildConfig.UPDATE_TOKEN}")
+}
+
 @Serializable
 data class GithubRelease(
     @SerialName("tag_name") val tagName: String = "",
@@ -45,15 +50,17 @@ data class PreviewMetaDto(
 )
 
 /**
- * The few authenticated GitHub calls the app makes, all reads of this repo's releases with the
- * read-only token baked in at build time. See docs/IN_APP_UPDATES.md.
+ * The few GitHub calls the app makes, all reads of this public repo's releases. No token is
+ * needed; one baked in at build time (optional) only raises the API rate limit.
+ * See docs/IN_APP_UPDATES.md.
  */
 @Singleton
 class GithubReleases @Inject constructor(
     private val client: OkHttpClient,
     private val json: Json,
 ) {
-    val enabled: Boolean get() = BuildConfig.UPDATE_TOKEN.isNotBlank()
+    /** Local builds (channel "none") don't talk to GitHub at all. */
+    val enabled: Boolean get() = BuildConfig.UPDATE_CHANNEL != "none"
 
     private val api = "https://api.github.com/repos/${BuildConfig.UPDATE_REPO}"
 
@@ -61,8 +68,8 @@ class GithubReleases @Inject constructor(
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url(url)
                 .header("Accept", accept)
-                .header("Authorization", "Bearer ${BuildConfig.UPDATE_TOKEN}")
                 .header("X-GitHub-Api-Version", "2022-11-28")
+                .apply { withToken() }
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("GitHub said ${response.code}")

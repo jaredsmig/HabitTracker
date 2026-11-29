@@ -18,6 +18,4 @@ object AppChannel {
     /** The feature's name, as the PR titled it. */
     val labTitle: String
         get() = BuildConfig.PREVIEW_TITLE.ifBlank { labPr?.let { "PR #$it" } ?: "Local test build" }
-
-    val hasToken: Boolean get() = BuildConfig.UPDATE_TOKEN.isNotBlank()
 }
