@@ -55,14 +55,25 @@ class TodayViewModel @Inject constructor(
         TodayUi(game, date, game.ledger.habitsOn(date, game.habits))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
+    private var lastGame: GameState? = null
+
     private fun announce(game: GameState) {
+        // Changing the selected day re-emits the same game state; only a new one is news.
+        if (game === lastGame) return
+        lastGame = game
         val xp = game.ledger.totalXp
         val level = game.ledger.level.level
         val name = pending
-        if (name != null && lastXp != null && xp != lastXp) {
-            val delta = xp - lastXp!!
-            val sign = if (delta >= 0) "+" else "−"
-            _events.trySend(SystemEvent.Progress("$name  $sign${kotlin.math.abs(delta)} XP"))
+        val before = lastXp
+        if (name != null && before != null) {
+            // The first new state after a tap answers it, even when the tap earned nothing (a
+            // quest Health Connect had already completed) — otherwise the message would wait and
+            // attach itself to some later, unrelated change.
+            val delta = xp - before
+            if (delta != 0L) {
+                val sign = if (delta > 0) "+" else "−"
+                _events.trySend(SystemEvent.Progress("$name  $sign${kotlin.math.abs(delta)} XP"))
+            }
             pending = null
         }
         val previous = lastLevel
