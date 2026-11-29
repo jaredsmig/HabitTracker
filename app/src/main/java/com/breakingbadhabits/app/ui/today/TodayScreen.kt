@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -68,7 +69,7 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 @Composable
-fun TodayScreen(onEdit: (Long) -> Unit, vm: TodayViewModel = hiltViewModel()) {
+fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
@@ -90,7 +91,7 @@ fun TodayScreen(onEdit: (Long) -> Unit, vm: TodayViewModel = hiltViewModel()) {
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ui.game?.let { game -> item { PlayerBar(game) } }
+            ui.game?.let { game -> item { PlayerBar(game, onSettings) } }
             item { WeekStrip(ui.date, onSelect = vm::select) }
             item {
                 val done = ui.rows.count { it.due && it.complete }
@@ -155,7 +156,7 @@ private fun dayTitle(date: LocalDate): String {
 }
 
 @Composable
-private fun PlayerBar(game: GameState) {
+private fun PlayerBar(game: GameState, onSettings: () -> Unit) {
     val ledger = game.ledger
     val heat = ledger.heatLevel
     Row(
@@ -174,6 +175,7 @@ private fun PlayerBar(game: GameState) {
                 if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak}", Bbh.Hazmat)
             }
         }
+        IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = Bbh.TextDim) }
     }
 }
 
@@ -251,7 +253,13 @@ private fun HabitRow(
                     fontSize = 16.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("↻ " + HabitCodec.describe(row.habit.schedule), color = Bbh.TextDim, fontSize = 13.sp)
+                val sub = when {
+                    row.lateFor != null -> "⏰ make-up for " +
+                        row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " · half XP"
+                    row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this week"
+                    else -> "↻ " + HabitCodec.describe(row.habit.schedule)
+                }
+                Text(sub, color = if (row.lateFor != null) Bbh.Hazmat else Bbh.TextDim, fontSize = 13.sp)
                 if (row.streak > 1) Text("🔥${row.streak}", fontSize = 12.sp, color = Bbh.Hazmat)
                 if (row.autoCompleted) Chip("⚡ auto", Bbh.Crystal)
                 else if (row.habit.autoRule.describe.isNotEmpty()) Text("⚡", fontSize = 12.sp, color = Bbh.CrystalDim)

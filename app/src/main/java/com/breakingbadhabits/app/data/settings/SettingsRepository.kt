@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.breakingbadhabits.app.ui.theme.AppTheme
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -23,6 +24,15 @@ class SettingsRepository @Inject constructor(
         val trackingSince = stringPreferencesKey("tracking_since")
         val dismissedUpdate = intPreferencesKey("dismissed_update")
         val lastSeenBuild = stringPreferencesKey("last_seen_build")
+        val theme = stringPreferencesKey("theme")
+    }
+
+    val theme: Flow<AppTheme> = context.dataStore.data.map { prefs ->
+        AppTheme.entries.firstOrNull { it.name == prefs[Keys.theme] } ?: AppTheme.HEISENBERG
+    }
+
+    suspend fun setTheme(theme: AppTheme) {
+        context.dataStore.edit { it[Keys.theme] = theme.name }
     }
 
     /** First day the game counts — set once, on first launch. Days before it can't build heat. */

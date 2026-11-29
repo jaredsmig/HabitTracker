@@ -11,16 +11,23 @@ object HabitCodec {
     fun encode(schedule: Schedule): String = when (schedule) {
         Schedule.Daily -> "daily"
         Schedule.UntilDone -> "once"
-        is Schedule.Weekly -> "weekly:" + schedule.days.sorted().joinToString(",") { it.name.take(3) }
+        is Schedule.TimesPerWeek -> "perweek:${schedule.times}"
+        is Schedule.Weekly -> "weekly:" + schedule.days.sorted().joinToString(",") { it.name.take(3) } +
+            if (schedule.graceDays > 0) "+${schedule.graceDays}" else ""
     }
 
     fun decodeSchedule(code: String): Schedule {
         val c = code.trim()
         return when {
             c == "once" -> Schedule.UntilDone
+            c.startsWith("perweek:") ->
+                c.removePrefix("perweek:").toIntOrNull()?.takeIf { it in 1..7 }?.let { Schedule.TimesPerWeek(it) }
+                    ?: Schedule.Daily
             c.startsWith("weekly:") -> {
-                val days = c.removePrefix("weekly:").split(',').mapNotNull { day(it) }.toSet()
-                if (days.isEmpty()) Schedule.Daily else Schedule.Weekly(days)
+                val body = c.removePrefix("weekly:")
+                val grace = body.substringAfter('+', "0").toIntOrNull()?.coerceIn(0, 6) ?: 0
+                val days = body.substringBefore('+').split(',').mapNotNull { day(it) }.toSet()
+                if (days.isEmpty()) Schedule.Daily else Schedule.Weekly(days, grace)
             }
             else -> Schedule.Daily
         }
@@ -62,9 +69,14 @@ object HabitCodec {
     fun describe(schedule: Schedule): String = when (schedule) {
         Schedule.Daily -> "daily"
         Schedule.UntilDone -> "keep until complete"
-        is Schedule.Weekly -> if (schedule.days.size == 7) "daily" else
+        is Schedule.TimesPerWeek -> "${schedule.times}× a week"
+        is Schedule.Weekly -> (if (schedule.days.size == 7) "daily" else
             "weekly on " + schedule.days.sorted().joinToString(", ") {
                 it.name.take(1) + it.name.substring(1, 3).lowercase()
+            }) + when (schedule.graceDays) {
+                0 -> ""
+                1 -> " (+1 grace day)"
+                else -> " (+${schedule.graceDays} grace days)"
             }
     }
 }

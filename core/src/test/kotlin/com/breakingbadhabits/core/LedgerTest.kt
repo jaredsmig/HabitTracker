@@ -176,7 +176,9 @@ class LedgerTest {
 
     @Test fun `starter list carries the finch goals`() {
         val list = StarterHabits.list(mon)
-        assertEquals(22, list.size)
+        assertEquals(18, list.size)
+        assertEquals(Schedule.TimesPerWeek(3), list.first { it.name == "Darebee" }.schedule)
+        assertEquals(Schedule.TimesPerWeek(3), list.first { it.name == "Yoga" }.schedule)
         assertEquals(2, list.first { it.name == "Brush teeth" }.target)
         assertEquals(AutoRule.MealsLogged, list.first { it.name == "Track meal" }.autoRule)
         assertEquals(list.indices.toList(), list.map { it.sortOrder })

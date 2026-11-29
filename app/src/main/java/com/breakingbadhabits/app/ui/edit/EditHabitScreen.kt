@@ -76,7 +76,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ScheduleKind.entries.forEach { k ->
                     FilterChip(selected = f.scheduleKind == k, onClick = { vm.edit { it.copy(scheduleKind = k) } },
-                        label = { Text(when (k) { ScheduleKind.DAILY -> "Daily"; ScheduleKind.WEEKLY -> "Certain days"; ScheduleKind.ONCE -> "Until done" }) })
+                        label = { Text(k.label) })
                 }
             }
             if (f.scheduleKind == ScheduleKind.WEEKLY) {
@@ -87,6 +87,23 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                             label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
                     }
                 }
+                Text("Missed a day? Allow making it up later (half XP):", color = Bbh.TextDim, fontSize = 13.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days").forEach { (g, label) ->
+                        FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },
+                            label = { Text(label) })
+                    }
+                }
+            }
+            if (f.scheduleKind == ScheduleKind.PER_WEEK) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Days per week", Modifier.weight(1f))
+                    OutlinedButton(onClick = { vm.edit { it.copy(timesPerWeek = (it.timesPerWeek - 1).coerceAtLeast(1)) } }) { Text("−") }
+                    Text("${f.timesPerWeek}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    OutlinedButton(onClick = { vm.edit { it.copy(timesPerWeek = (it.timesPerWeek + 1).coerceAtMost(7)) } }) { Text("+") }
+                }
+                Text("Shows up every day until the week's quota is done. Only a week that ends short counts as missed.",
+                    color = Bbh.TextDim, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Times per day", Modifier.weight(1f))

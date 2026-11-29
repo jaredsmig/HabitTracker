@@ -14,9 +14,25 @@ sealed interface Schedule {
         override fun isDue(date: LocalDate) = true
     }
 
-    data class Weekly(val days: Set<DayOfWeek>) : Schedule {
-        init { require(days.isNotEmpty()) { "A weekly habit needs at least one day" } }
+    /**
+     * Pinned to certain weekdays. With [graceDays] > 0, a missed day can still be made up for
+     * that many days afterwards, for half XP, before it counts as a miss.
+     */
+    data class Weekly(val days: Set<DayOfWeek>, val graceDays: Int = 0) : Schedule {
+        init {
+            require(days.isNotEmpty()) { "A weekly habit needs at least one day" }
+            require(graceDays in 0..6) { "graceDays must be 0..6" }
+        }
         override fun isDue(date: LocalDate) = date.dayOfWeek in days
+    }
+
+    /**
+     * Any [times] days a week (Monday–Sunday). Shows up every day until the week's quota is met;
+     * only a week that ends short counts as missed.
+     */
+    data class TimesPerWeek(val times: Int) : Schedule {
+        init { require(times in 1..7) { "times must be 1..7" } }
+        override fun isDue(date: LocalDate) = true
     }
 
     /**

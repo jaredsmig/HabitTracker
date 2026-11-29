@@ -6,14 +6,11 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
-import com.breakingbadhabits.app.data.db.BbhDatabase
-import com.breakingbadhabits.app.data.settings.SettingsRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
@@ -28,8 +25,7 @@ class SnapshotProvider : ContentProvider() {
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Deps {
-        fun db(): BbhDatabase
-        fun settings(): SettingsRepository
+        fun store(): SnapshotStore
     }
 
     override fun onCreate(): Boolean = true
@@ -41,15 +37,8 @@ class SnapshotProvider : ContentProvider() {
             throw SecurityException("BBH snapshot requires $PERMISSION")
         }
         val deps = EntryPointAccessors.fromApplication(ctx.applicationContext, Deps::class.java)
-        val snapshot = runBlocking {
-            Snapshot(
-                trackingSince = deps.settings().trackingSinceOrNull()?.toString(),
-                habits = deps.db().habits().all(),
-                checkins = deps.db().checkins().all(),
-                healthDays = deps.db().healthDays().all(),
-            )
-        }
-        return Bundle().apply { putString(KEY_JSON, json.encodeToString(snapshot)) }
+        val text = runBlocking { deps.store().let { it.encode(it.build()) } }
+        return Bundle().apply { putString(KEY_JSON, text) }
     }
 
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null

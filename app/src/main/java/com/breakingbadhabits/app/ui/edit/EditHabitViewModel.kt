@@ -19,7 +19,9 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import javax.inject.Inject
 
-enum class ScheduleKind { DAILY, WEEKLY, ONCE }
+enum class ScheduleKind(val label: String) {
+    DAILY("Daily"), WEEKLY("Certain days"), PER_WEEK("N times a week"), ONCE("Until done")
+}
 enum class AutoKind(val label: String) {
     NONE("Manual only"),
     STEPS("Steps reach…"),
@@ -36,6 +38,10 @@ data class EditForm(
     val emoji: String = "⭐",
     val scheduleKind: ScheduleKind = ScheduleKind.DAILY,
     val days: Set<DayOfWeek> = emptySet(),
+    /** Fixed days only: how many days late a missed day can still be made up (half XP). */
+    val graceDays: Int = 0,
+    /** N-a-week only. */
+    val timesPerWeek: Int = 3,
     val target: Int = 1,
     val stat: Stat = Stat.DISCIPLINE,
     val autoKind: AutoKind = AutoKind.NONE,
@@ -76,8 +82,11 @@ class EditHabitViewModel @Inject constructor(
                     Schedule.Daily -> ScheduleKind.DAILY
                     Schedule.UntilDone -> ScheduleKind.ONCE
                     is Schedule.Weekly -> ScheduleKind.WEEKLY
+                    is Schedule.TimesPerWeek -> ScheduleKind.PER_WEEK
                 },
                 days = (h.schedule as? Schedule.Weekly)?.days.orEmpty(),
+                graceDays = (h.schedule as? Schedule.Weekly)?.graceDays ?: 0,
+                timesPerWeek = (h.schedule as? Schedule.TimesPerWeek)?.times ?: 3,
                 target = h.target,
                 stat = h.stat,
                 autoKind = when (val r = h.autoRule) {
@@ -109,7 +118,8 @@ class EditHabitViewModel @Inject constructor(
         val schedule = when (f.scheduleKind) {
             ScheduleKind.DAILY -> Schedule.Daily
             ScheduleKind.ONCE -> Schedule.UntilDone
-            ScheduleKind.WEEKLY -> Schedule.Weekly(f.days)
+            ScheduleKind.WEEKLY -> Schedule.Weekly(f.days, f.graceDays)
+            ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
         }
         val auto = when (f.autoKind) {
             AutoKind.NONE -> AutoRule.None

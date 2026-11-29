@@ -33,6 +33,7 @@ class Bootstrapper @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: BbhDatabase,
     private val settings: SettingsRepository,
+    private val store: SnapshotStore,
 ) {
     private val lock = Mutex()
     @Volatile private var done: LabSeed? = null
@@ -55,13 +56,9 @@ class Bootstrapper @Inject constructor(
         val uri = Uri.parse("content://" + SnapshotProvider.authorityFor(BuildConfig.PRODUCTION_PACKAGE))
         val bundle = context.contentResolver.call(uri, SnapshotProvider.METHOD, null, null) ?: return false
         val json = bundle.getString(SnapshotProvider.KEY_JSON) ?: return false
-        val snap = SnapshotProvider.json.decodeFromString(Snapshot.serializer(), json)
+        val snap = store.decode(json)
         if (snap.habits.isEmpty()) return false
-        db.habits().insertAll(snap.habits)
-        db.checkins().upsertAll(snap.checkins)
-        db.healthDays().upsertAll(snap.healthDays)
-        snap.trackingSince?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            ?.let { settings.setTrackingSince(it) }
+        store.replaceAll(snap)
         true
     }.getOrDefault(false)
 }

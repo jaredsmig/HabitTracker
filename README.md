@@ -11,13 +11,16 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 
 | Thing | How it works |
 |---|---|
-| **Quests** | Daily, certain weekdays, or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
+| **Quests** | Daily; fixed weekdays (optionally with a grace day or two to make up a miss for half XP); N days a week, any days (Darebee and Yoga are 3× a week); or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
 | **XP** | 10 per unit, +15 for finishing a quest, +50 for a perfect day. Streaks add up to +50%. |
 | **Levels & ranks** | Mr. White → Desert Cook → Heisenberg Rising → Heisenberg (the hat, ~2 weeks in) → The Superlab → Empire Business → The One Who Knocks → Say My Name (~5 months). |
-| **Heat** | Each missed quest adds heat; perfect days burn it off. Running hot taxes your XP (−15%, then −40% when Wanted). |
+| **Heat** | Each missed quest adds heat; perfect days burn it off. Running hot taxes your XP (−15%, then −40% when Wanted). Progress is never taken away. A miss is judged at day's end, when a grace period runs out, or on Sunday night for N-a-week quests. |
 | **Purity** | Share of quests done over the last 7 days. |
 | **Attributes** | Chemistry, Muscle, Stamina, Discipline — each quest trains one. |
 | **Auto-complete** | A quest can complete itself from Health Connect: steps ≥ N, any weigh-in, meals logged, calories ≤ N, or a workout type. |
+
+**Settings** (gear on Today): switch the look between **Heisenberg** and **System** themes, and
+export or import your progress as a file. Android's own Google backup covers the app too.
 
 Nothing but your taps and the Health Connect numbers is stored. XP, level, heat and streaks are all
 recomputed from that history, so editing a past day re-derives everything. The rules live in

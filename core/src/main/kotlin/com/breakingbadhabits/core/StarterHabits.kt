@@ -1,11 +1,9 @@
 package com.breakingbadhabits.core
 
 import java.time.DayOfWeek
-import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SUNDAY
 import java.time.DayOfWeek.THURSDAY
-import java.time.DayOfWeek.TUESDAY
 import java.time.DayOfWeek.WEDNESDAY
 import java.time.LocalDate
 
@@ -34,17 +32,9 @@ object StarterHabits {
                 link = "https://cronometer.com"),
         Triple("YNAB categorization", "💰", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, link = "https://app.ynab.com"),
-        Triple("Darebee - 1", "🏋️", weekly(SUNDAY)) to Extra(stat = Stat.MUSCLE,
+        Triple("Darebee", "🏋️", Schedule.TimesPerWeek(3)) to Extra(stat = Stat.MUSCLE,
             link = "https://darebee.com"),
-        Triple("Darebee - 2", "🏋️", weekly(TUESDAY)) to Extra(stat = Stat.MUSCLE,
-            link = "https://darebee.com"),
-        Triple("Darebee - 3", "🏋️", weekly(THURSDAY)) to Extra(stat = Stat.MUSCLE,
-            link = "https://darebee.com"),
-        Triple("Yoga - 1", "🧘", weekly(MONDAY)) to
-            Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.YOGA))),
-        Triple("Yoga - 2", "🧘", weekly(WEDNESDAY)) to
-            Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.YOGA))),
-        Triple("Yoga - 3", "🧘", weekly(FRIDAY)) to
+        Triple("Yoga", "🧘", Schedule.TimesPerWeek(3)) to
             Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.YOGA))),
         Triple("Pilates", "🤸", weekly(MONDAY)) to
             Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.PILATES))),

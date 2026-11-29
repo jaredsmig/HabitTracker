@@ -10,6 +10,15 @@ at a time.
 - Health Connect: steps, Cronometer nutrition, weight, workouts → auto-complete + Vitals tab
 - Optional link per quest (website or app link) — tap to jump to Duolingo, YNAB, Cronometer…
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
+- Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
+- Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
+
+## Decisions so far
+
+- Two apps (real + BBH Lab), not one swapped in place: unfinished code never touches real data.
+- Misses tax XP (heat) but never take progress away.
+- Backup: Android auto-backup + manual export file; no cloud backend for now.
+- Look-only choices get built both ways with a switch in Settings rather than a question.
 
 ## Next (rough order, open to change)
 

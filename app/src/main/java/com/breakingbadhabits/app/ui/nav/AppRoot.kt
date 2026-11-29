@@ -45,6 +45,7 @@ import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
 import com.breakingbadhabits.app.ui.edit.EditHabitScreen
 import com.breakingbadhabits.app.ui.lab.LabScreen
+import com.breakingbadhabits.app.ui.settings.SettingsScreen
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.today.TodayScreen
 import com.breakingbadhabits.app.ui.vitals.VitalsScreen
@@ -101,7 +102,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             }
         },
         bottomBar = {
-            if (route?.startsWith("edit") != true) {
+            if (route?.startsWith("edit") != true && route != "settings") {
                 NavigationBar(containerColor = Bbh.Surface) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
@@ -133,7 +134,10 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             return@Scaffold
         }
         NavHost(nav, startDestination = "today", modifier = Modifier.padding(padding)) {
-            composable("today") { TodayScreen(onEdit = { id -> nav.navigate("edit/$id") }) }
+            composable("today") {
+                TodayScreen(onEdit = { id -> nav.navigate("edit/$id") }, onSettings = { nav.navigate("settings") })
+            }
+            composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
             composable("character") { CharacterScreen() }
             composable("vitals") { VitalsScreen() }
             composable("lab") { LabScreen(onBackToMain = onBackToMain) }

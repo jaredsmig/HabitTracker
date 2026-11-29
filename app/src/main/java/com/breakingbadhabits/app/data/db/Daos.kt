@@ -36,6 +36,9 @@ interface HabitDao {
 
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM habits")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -60,6 +63,9 @@ interface CheckinDao {
 
     @Query("DELETE FROM checkins WHERE habitId = :habitId")
     suspend fun deleteForHabit(habitId: Long)
+
+    @Query("DELETE FROM checkins")
+    suspend fun deleteAll()
 }
 
 @Dao
@@ -72,4 +78,7 @@ interface HealthDayDao {
 
     @Upsert
     suspend fun upsertAll(days: List<HealthDayEntity>)
+
+    @Query("DELETE FROM health_days")
+    suspend fun deleteAll()
 }
