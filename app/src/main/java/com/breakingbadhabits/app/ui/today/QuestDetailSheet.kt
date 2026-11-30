@@ -215,7 +215,8 @@ fun QuestDetailSheet(
                         Text("Right now: " + (autoStatus ?: "no data yet"), style = BbhType.BodySmall,
                             color = if (row.complete) Bbh.Success else Bbh.Primary)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Lift workouts are logged in this app: there is nothing to sync.
+                    if (rule.source != AutoSource.LIFTING) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Last ${sourceName(rule.source)} sync: " + (at?.let(::ago) ?: "never"),
                             Modifier.weight(1f), style = BbhType.Caption, color = Bbh.Muted)
                         TextButton(onClick = onSync, enabled = !sync.busy) {

@@ -10,6 +10,7 @@ import com.breakingbadhabits.app.data.video.YoutubeRepository
 import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.VideoLength
 import com.breakingbadhabits.core.YouTubeChannel
+import com.breakingbadhabits.app.data.lift.LiftRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -40,6 +41,7 @@ enum class AutoKind(val label: String) {
     EXERCISE("Workout of type…"),
     YNAB_CLEAN("YNAB: categorized & covered"),
     YNAB_RECONCILED("YNAB: accounts reconciled"),
+    LIFT("Workout logged in Lift"),
 }
 
 /** What a quest's open button does, as the editor's Link picker offers it. */
@@ -78,6 +80,8 @@ data class EditForm(
     val channel: String = "",
     /** The picker's default length; null asks each time. */
     val videoLength: VideoLength? = null,
+    /** Lift quests only: the routine a workout must come from; null means any workout. */
+    val liftRoutine: Long? = null,
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
 ) {
@@ -112,8 +116,13 @@ class EditHabitViewModel @Inject constructor(
     private val repo: HabitRepository,
     private val ynab: YnabRepository,
     private val youtube: YoutubeRepository,
+    lift: LiftRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** Lift routines to pick from for a "Workout logged" quest, as (id, name). */
+    val liftRoutines: StateFlow<List<Pair<Long, String>>> =
+        lift.routines.map { rs -> rs.map { it.id to it.name } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** YNAB budget accounts to pick from for a reconcile quest (names stay on the phone). */
     val ynabAccounts: StateFlow<List<YnabAccount>> =
         ynab.state.map { it.accounts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -167,6 +176,7 @@ class EditHabitViewModel @Inject constructor(
                     is AutoRule.Exercise -> AutoKind.EXERCISE
                     AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
                     is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
+                    is AutoRule.WorkoutLogged -> AutoKind.LIFT
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
@@ -176,6 +186,7 @@ class EditHabitViewModel @Inject constructor(
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
                 handToo = h.handToo,
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
+                liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
             ).withLink(h.link)
@@ -203,6 +214,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
             AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
+            AutoKind.LIFT -> AutoRule.WorkoutLogged(f.liftRoutine)
         }
         val habit = Habit(
             id = f.id,

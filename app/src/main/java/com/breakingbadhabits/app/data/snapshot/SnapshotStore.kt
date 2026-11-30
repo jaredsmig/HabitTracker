@@ -31,6 +31,11 @@ class SnapshotStore @Inject constructor(
         milestones = db.milestones().all(),
         milestoneEntries = db.milestoneEntries().all(),
         targets = Target.encode(settings.targets.first()),
+        exercises = db.lift().allExercises(),
+        routines = db.lift().allRoutines(),
+        routineExercises = db.lift().allRoutineExercises(),
+        workouts = db.lift().allWorkouts(),
+        workoutSets = db.lift().allSets(),
     )
 
     /** Replace everything with [snap]. All or nothing. */
@@ -50,6 +55,17 @@ class SnapshotStore @Inject constructor(
             db.budgetDays().upsertAll(snap.budgetDays)
             db.milestones().insertAll(snap.milestones)
             db.milestoneEntries().upsertAll(snap.milestoneEntries)
+            // The Lift tab. The built-in exercises come back on their own when it opens.
+            db.lift().deleteAllSets()
+            db.lift().deleteAllWorkouts()
+            db.lift().deleteAllRoutineExercises()
+            db.lift().deleteAllRoutines()
+            db.lift().deleteAllExercises()
+            db.lift().upsertExercises(snap.exercises)
+            db.lift().insertRoutines(snap.routines)
+            db.lift().upsertRoutineExercises(snap.routineExercises)
+            db.lift().insertWorkouts(snap.workouts)
+            db.lift().insertSets(snap.workoutSets)
         }
         snap.trackingSince?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?.let { settings.setTrackingSince(it) }

@@ -64,12 +64,16 @@ import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.today.TodayScreen
 import com.breakingbadhabits.app.ui.vitals.VitalsScreen
+import com.breakingbadhabits.app.ui.lift.LiftRoutes
+import com.breakingbadhabits.app.ui.lift.liftGraph
+import androidx.compose.material.icons.filled.FitnessCenter
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
+    Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter),
     // Shown as Stats; the route keeps its old name.
     Tab("vitals", "Stats", Icons.Filled.BarChart),
     Tab("settings", "Settings", Icons.Filled.Settings),
@@ -154,7 +158,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         bottomBar = {
             // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
             if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true &&
-                route?.startsWith("questHistory") != true) {
+                route?.startsWith("questHistory") != true && route?.startsWith("lift/") != true) {
                 Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
                 NavigationBar(containerColor = Bbh.Surface1, tonalElevation = 0.dp) {
@@ -234,6 +238,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("milestoneEdit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 MilestoneEditScreen(onDone = { nav.popBackStack() })
             }
+            liftGraph(nav)
             composable("vitals") { VitalsScreen(onOpenSync = { openSyncSettings() }) }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 EditHabitScreen(onDone = { nav.popBackStack() })

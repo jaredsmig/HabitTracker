@@ -200,6 +200,28 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         Text("None of the chosen accounts are open any more; pick again.", color = Bbh.Hazmat, fontSize = 13.sp)
                     }
                 }
+                if (f.autoKind == AutoKind.LIFT) {
+                    Text("Completes when you finish a workout in the Lift tab with at least one set checked off. " +
+                        "Pick a routine to count only workouts started from it.", color = Bbh.TextDim, fontSize = 13.sp)
+                    val routines by vm.liftRoutines.collectAsStateWithLifecycle()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = f.liftRoutine == null,
+                            onClick = { vm.edit { it.copy(liftRoutine = null) } },
+                            label = { Text("Any workout") },
+                        )
+                        routines.forEach { (id, name) ->
+                            FilterChip(
+                                selected = f.liftRoutine == id,
+                                onClick = { vm.edit { it.copy(liftRoutine = id) } },
+                                label = { Text(name) },
+                            )
+                        }
+                    }
+                    if (f.liftRoutine != null && routines.isNotEmpty() && routines.none { it.first == f.liftRoutine }) {
+                        Text("That routine was deleted; pick again.", color = Bbh.Hazmat, fontSize = 13.sp)
+                    }
+                }
                 if (f.autoKind != AutoKind.NONE && f.autoKind != AutoKind.DIARY) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

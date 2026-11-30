@@ -1,0 +1,73 @@
+package com.breakingbadhabits.app.ui.lift
+
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
+
+/**
+ * The Lift tab's pages. "lift" is the tab itself; everything under "lift/" is a page opened from
+ * it, and hides the bottom bar (see AppRoot).
+ */
+object LiftRoutes {
+    const val HOME = "lift"
+    const val WORKOUT = "lift/workout"
+    const val HISTORY = "lift/history"
+    const val EXERCISES = "lift/exercises"
+    fun routine(id: Long) = "lift/routine/$id"
+    fun session(id: Long) = "lift/session/$id"
+    fun finished(id: Long) = "lift/finished/$id"
+    fun exercise(id: Long) = "lift/exercise/$id"
+}
+
+fun NavGraphBuilder.liftGraph(nav: NavHostController) {
+    val idArg = listOf(navArgument("id") { type = NavType.LongType })
+    // Leaves the workout page only if it is still open, so a late "nothing to show" can't pop
+    // whatever page came after it.
+    val leaveWorkout: () -> Unit = { nav.popBackStack(LiftRoutes.WORKOUT, inclusive = true) }
+
+    composable(LiftRoutes.HOME) {
+        LiftHomeScreen(
+            onWorkout = { nav.navigate(LiftRoutes.WORKOUT) { launchSingleTop = true } },
+            onRoutine = { nav.navigate(LiftRoutes.routine(it)) },
+            onSession = { nav.navigate(LiftRoutes.session(it)) },
+            onHistory = { nav.navigate(LiftRoutes.HISTORY) },
+            onExercises = { nav.navigate(LiftRoutes.EXERCISES) },
+        )
+    }
+    composable(LiftRoutes.WORKOUT) {
+        ActiveWorkoutScreen(
+            onBack = leaveWorkout,
+            // The summary replaces the workout page, so Back from it lands on the Lift tab.
+            onFinished = { id -> nav.navigate(LiftRoutes.finished(id)) { popUpTo(LiftRoutes.HOME) } },
+            onExercise = { nav.navigate(LiftRoutes.exercise(it)) },
+        )
+    }
+    composable("lift/routine/{id}", arguments = idArg) {
+        RoutineEditScreen(onDone = { nav.popBackStack() })
+    }
+    composable("lift/session/{id}", arguments = idArg) {
+        WorkoutDetailScreen(
+            justFinished = false,
+            onBack = { nav.popBackStack() },
+            onExercise = { nav.navigate(LiftRoutes.exercise(it)) },
+        )
+    }
+    composable("lift/finished/{id}", arguments = idArg) {
+        WorkoutDetailScreen(
+            justFinished = true,
+            onBack = { nav.popBackStack() },
+            onExercise = { nav.navigate(LiftRoutes.exercise(it)) },
+        )
+    }
+    composable("lift/exercise/{id}", arguments = idArg) {
+        ExerciseDetailScreen(onBack = { nav.popBackStack() }, onSession = { nav.navigate(LiftRoutes.session(it)) })
+    }
+    composable(LiftRoutes.HISTORY) {
+        WorkoutHistoryScreen(onBack = { nav.popBackStack() }, onSession = { nav.navigate(LiftRoutes.session(it)) })
+    }
+    composable(LiftRoutes.EXERCISES) {
+        ExercisesScreen(onBack = { nav.popBackStack() }, onExercise = { nav.navigate(LiftRoutes.exercise(it)) })
+    }
+}

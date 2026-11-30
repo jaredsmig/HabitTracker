@@ -39,7 +39,7 @@ at a time.
   still breaks).
 - Smart goals (approved): an "at least" target can Ramp to a goal by a date (from the recent
   median, a step each Monday) or Beat recent (each Monday: the median of the 14 days with data
-  before it, plus a percentage, never below a floor). The calorie limit stays fixed. Choosing a
+  before it, plus a percentage, never below a floor). The calorie limit got its own modes (below). Choosing a
   mode records its start date (and a ramp its baseline), so past days keep the goal they had.
   Targets pay no XP (see Leveling below).
 - The calorie ring shows what's left by default ("Budget"), with a red overflow arc and a red
@@ -58,6 +58,10 @@ at a time.
   only when its name looks like the old one. Nothing else about it changes.
 - Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
   sentence of each "What changed" bullet), with the full notes behind a toggle.
+- Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
+  to the day you began it); the first session of an exercise sets no PRs (there is nothing to
+  beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only
+  (it buzzes if the app is running, no notification).
 - Leveling that makes sense (approved): XP means quests done, a flat 20 a quest (a share per
   unit for multi-count quests; make-ups pay the same). No streak multiplier, perfect-day bonus,
   target XP or half-XP make-ups. Milestones, the heat tax and Classic's drain stay. A level costs
