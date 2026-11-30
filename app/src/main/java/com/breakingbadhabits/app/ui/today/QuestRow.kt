@@ -269,7 +269,7 @@ fun QuestRow(
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (row.streak > 1) Text("🔥 ${row.streak}", style = BbhType.Caption, color = Bbh.Rust,
                     fontWeight = FontWeight.SemiBold)
-                if (row.habit.autoRule != AutoRule.None) Chip("⚡ auto", Bbh.Primary)
+                if (row.habit.autoRule != AutoRule.None && !row.habit.autoRule.manual) Chip("⚡ auto", Bbh.Primary)
             }
             if (autoStatus != null && !future && !Bbh.compact) {
                 Text(autoStatus, style = BbhType.Caption, color = if (row.complete) Bbh.Success else Bbh.Primary,

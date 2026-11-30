@@ -104,6 +104,11 @@ data class DaySummary(
      * of [xp], which is only what the day earned.
      */
     val xpDrained: Long = 0,
+    /**
+     * Whether a Food diary complete quest was checked this day (and food had arrived), or null
+     * when there is no such quest. What a calorie limit was judged against.
+     */
+    val diaryComplete: Boolean? = null,
 ) {
     // A paused day and an excused quest are both "not judged", so neither counts toward purity.
     private val judged get() = if (paused) emptyList() else habits.filter { it.due && it.strict && !it.excused }
@@ -393,11 +398,19 @@ class Ledger private constructor(
             // A check-in from before tracking started (backfilling last week) still counts.
             val start = (checkins.map { it.date } + since).min().let { minOf(it, today) }
             val ordered = habits.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val diaryQuests = ordered.filter { it.autoRule is AutoRule.FoodDiaryComplete }
             val milestoneTracker = MilestoneTracker(milestones, milestoneEntries, health, start, today)
             var date = start
             while (!date.isAfter(today)) {
                 val heatLevel = HeatLevel.of(heat)
                 val healthDay = health[date]
+                // What the quests' rules see: the day's data, plus whether the food diary was
+                // checked complete (a hand check on another quest), which a calorie limit needs.
+                val diaryToday = diaryQuests.filter { !it.archived && !date.isBefore(it.createdOn) }
+                val diaryComplete = if (diaryToday.isEmpty()) null else
+                    healthDay?.foodLogged == true && diaryToday.any { (manual[it.id to date] ?: 0) > 0 }
+                val ruleDay = if (diaryComplete == null) healthDay
+                    else (healthDay ?: HealthDay(date)).copy(diaryComplete = diaryComplete)
                 val dayOver = date.isBefore(today)
                 val rows = ArrayList<HabitDay>()
                 // The day's heat count (see heatFor). Today's is what midnight would judge if
@@ -429,9 +442,10 @@ class Ledger private constructor(
                 for (habit in ordered) {
                     if (date.isBefore(habit.createdOn)) continue
                     val schedule = habit.schedule
-                    val tapped = (manual[habit.id to date] ?: 0).coerceAtLeast(0)
+                    // A hand check only counts where the rule allows it (the diary needs food first).
+                    val tapped = if (habit.autoRule.allowsHand(ruleDay)) (manual[habit.id to date] ?: 0).coerceAtLeast(0) else 0
                     val periodStart = periodStartFor(schedule, date, habit.createdOn)
-                    val auto = if (habit.archived) 0 else habit.autoRule.progress(healthDay, habit.target, periodStart)
+                    val auto = if (habit.archived) 0 else habit.autoRule.progress(ruleDay, habit.target, periodStart)
                     val progress = maxOf(tapped, auto).coerceAtMost(habit.target)
                     val complete = progress >= habit.target
                     val streakBefore = streaks[habit.id] ?: 0
@@ -562,7 +576,8 @@ class Ledger private constructor(
                                             // Logging always wins: a calorie limit missed on a fully
                                             // logged day is honest. Judged, no heat, no grace window.
                                             val calories = habit.autoRule as? AutoRule.CaloriesAtMost
-                                            val honest = !done && calories != null && healthDay?.fullyLogged == true
+                                            val honest = !done && calories != null && ruleDay?.diaryComplete == true &&
+                                                ruleDay.foodLogged
                                             val streakAfter = when {
                                                 done -> streakBefore + 1
                                                 !dayOver -> streakBefore
@@ -575,7 +590,7 @@ class Ledger private constructor(
                                             streaks[habit.id] = streakAfter
                                             record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
                                                 owed = owed, carried = carry > 0, excused = excused,
-                                                honestMiss = honest, overByKcal = if (honest) calories?.overBy(healthDay) else null))
+                                                honestMiss = honest, overByKcal = if (honest) calories?.overBy(ruleDay) else null))
                                             // Today is counted as if it ended now: an undone quest is
                                             // what midnight would judge a miss.
                                             if (done || honest) {
@@ -757,7 +772,7 @@ class Ledger private constructor(
                     paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption,
                     milestoneEvents = milestoneDay.events,
                     heatJudged = judgedCount, heatMisses = settledMisses, heatSkips = skips,
-                    heatJudgedBy = judgedBy.toMap(), xpDrained = xpDrained)
+                    heatJudgedBy = judgedBy.toMap(), xpDrained = xpDrained, diaryComplete = diaryComplete)
                 carryIn = carryOut
                 carryOut = HashMap()
                 date = date.plusDays(1)

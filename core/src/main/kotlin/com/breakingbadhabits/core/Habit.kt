@@ -93,5 +93,5 @@ data class Habit(
     init { require(target >= 1) { "target must be at least 1" } }
 
     /** Whether a tap or swipe may check it off. */
-    val checkableByHand: Boolean get() = autoRule == AutoRule.None || handToo
+    val checkableByHand: Boolean get() = autoRule == AutoRule.None || autoRule.manual || handToo
 }

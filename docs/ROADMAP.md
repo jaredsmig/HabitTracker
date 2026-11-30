@@ -32,10 +32,11 @@ at a time.
   snapshots load; nothing reads it.
 - Sync detail (what each source sent, permissions, the raw food log) lives only in Settings →
   Sync & connections; Today and Vitals show one "Synced 3m ago" line with a Sync button.
-- Meals are counted by meal label, and food with no label by time: records less than 45
-  minutes apart are one meal, and join a labelled meal that close (`core/Meals`).
-- Logging always wins: a calorie limit passes only on a day with breakfast, lunch and dinner all
-  logged, and going over on such a day is an honest miss (judged, no heat, streak still breaks).
+- No meal guessing: Cronometer sends Health Connect no meal names and unreliable times, so food
+  data gives only the day's kcal and whether any food (with calories) was logged.
+- Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
+  on a day it's checked, and going over on such a day is an honest miss (judged, no heat, streak
+  still breaks).
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its

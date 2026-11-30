@@ -31,7 +31,7 @@ enum class AutoKind(val label: String) {
     NONE("Manual only"),
     STEPS("Steps reach…"),
     WEIGHT("Any weigh-in"),
-    MEALS("Meals logged (Cronometer)"),
+    DIARY("Food diary complete (Cronometer)"),
     CALORIES("Calories at most…"),
     EXERCISE("Workout of type…"),
     YNAB_CLEAN("YNAB: categorized & covered"),
@@ -122,7 +122,7 @@ class EditHabitViewModel @Inject constructor(
                 autoKind = when (val r = h.autoRule) {
                     AutoRule.None -> AutoKind.NONE
                     AutoRule.WeightLogged -> AutoKind.WEIGHT
-                    AutoRule.MealsLogged -> AutoKind.MEALS
+                    AutoRule.FoodDiaryComplete -> AutoKind.DIARY
                     is AutoRule.Steps -> AutoKind.STEPS
                     is AutoRule.CaloriesAtMost -> AutoKind.CALORIES
                     is AutoRule.Exercise -> AutoKind.EXERCISE
@@ -159,7 +159,7 @@ class EditHabitViewModel @Inject constructor(
         val auto = when (f.autoKind) {
             AutoKind.NONE -> AutoRule.None
             AutoKind.WEIGHT -> AutoRule.WeightLogged
-            AutoKind.MEALS -> AutoRule.MealsLogged
+            AutoKind.DIARY -> AutoRule.FoodDiaryComplete
             AutoKind.STEPS -> AutoRule.Steps(f.autoNumber.toLong())
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
@@ -171,13 +171,14 @@ class EditHabitViewModel @Inject constructor(
             name = f.name.trim(),
             emoji = f.emoji.ifBlank { "⭐" },
             schedule = schedule,
-            target = f.target,
+            // The food diary is one check a day.
+            target = if (auto == AutoRule.FoodDiaryComplete) 1 else f.target,
             stat = f.stat,
             autoRule = auto,
             createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
             sortOrder = f.sortOrder,
             link = f.link.trim().ifBlank { null },
-            handToo = f.handToo && auto != AutoRule.None,
+            handToo = f.handToo && auto != AutoRule.None && !auto.manual,
         )
         viewModelScope.launch {
             repo.save(habit)

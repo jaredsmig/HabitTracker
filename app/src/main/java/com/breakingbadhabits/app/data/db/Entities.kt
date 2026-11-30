@@ -53,8 +53,6 @@ data class HealthDayEntity(
     val syncedAt: Long = 0,
     /** Added in v3. */
     val activeCalories: Double? = null,
-    /** Added in v7: breakfast, lunch and dinner logged, as "B,L,D" (core: MealSlot). Null on older days. */
-    val mealSlots: String? = null,
 )
 
 /** A skip or snooze of one habit on one day (core: DayMark). One row per (habit, day). */

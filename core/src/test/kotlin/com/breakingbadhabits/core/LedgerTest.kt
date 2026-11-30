@@ -65,9 +65,10 @@ class LedgerTest {
     }
 
     @Test fun `manual and auto take the larger, not the sum`() {
-        val h = habit(1, target = 3, auto = AutoRule.MealsLogged)
-        val l = ledger(listOf(h), listOf(Checkin(1, mon, 1)), mapOf(mon to HealthDay(mon, mealsLogged = 2)))
-        assertEquals(2, l.day(mon)!!.habits.single().progress)
+        val h = habit(1, target = 10_000, auto = AutoRule.Steps(1))
+        // Steps(1) gives the full target once any steps arrive; the hand count (3) doesn't add to it.
+        val l = ledger(listOf(h), listOf(Checkin(1, mon, 3)), mapOf(mon to HealthDay(mon, steps = 5)))
+        assertEquals(10_000, l.day(mon)!!.habits.single().progress)
     }
 
     @Test fun `streak grows on done days and resets on a missed past day`() {
@@ -173,7 +174,7 @@ class LedgerTest {
         assertEquals(Schedule.TimesPerWeek(3), list.first { it.name == "Darebee" }.schedule)
         assertEquals(Schedule.TimesPerWeek(3), list.first { it.name == "Yoga" }.schedule)
         assertEquals(2, list.first { it.name == "Brush teeth" }.target)
-        assertEquals(AutoRule.MealsLogged, list.first { it.name == "Track meal" }.autoRule)
+        assertEquals(AutoRule.FoodDiaryComplete, list.first { it.name == "Food diary complete" }.autoRule)
         assertEquals(list.indices.toList(), list.map { it.sortOrder })
     }
 }

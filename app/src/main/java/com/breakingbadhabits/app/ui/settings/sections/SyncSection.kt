@@ -16,8 +16,6 @@ import com.breakingbadhabits.app.ui.components.syncAgo
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
-import com.breakingbadhabits.core.MealSlot
-import com.breakingbadhabits.core.Meals
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -168,18 +166,20 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
     }
 }
 
-/** Today's food records exactly as they arrived, and the meal each was counted under. */
+/** Today's food records exactly as they arrived: time, name, kcal and the app that sent them. */
 @Composable
 private fun FoodPanel(vm: SettingsViewModel) {
     val food by vm.todayFood.collectAsStateWithLifecycle()
     SystemPanel(Modifier.fillMaxWidth(), title = "TODAY'S FOOD FROM CRONOMETER") {
+        Text("Cronometer doesn't send meal names to Health Connect, so the app doesn't guess meals.",
+            style = BbhType.Caption, color = Bbh.Muted)
         if (food.isEmpty()) {
             Text("Nothing from Health Connect yet today. Log something in Cronometer, open Cronometer once so it " +
                 "exports, then tap Sync now.", color = Bbh.Muted, style = BbhType.BodySmall)
         } else {
-            val meals = food.map { it.countedAs }.filter { it.isNotBlank() }.distinct().size
-            Text("${food.size} record${if (food.size == 1) "" else "s"} → counted as $meals " +
-                "meal${if (meals == 1) "" else "s"}", style = BbhType.Body, fontWeight = FontWeight.Bold)
+            val kcal = food.sumOf { it.kcal ?: 0.0 }
+            Text("${food.size} record${if (food.size == 1) "" else "s"} · %,.0f kcal".format(kcal),
+                style = BbhType.Body, fontWeight = FontWeight.Bold)
             val fmt = DateTimeFormatter.ofPattern("h:mm a")
             food.take(60).forEach { e ->
                 Column(
@@ -187,25 +187,15 @@ private fun FoodPanel(vm: SettingsViewModel) {
                         .padding(horizontal = Space.sm, vertical = Space.xs),
                 ) {
                     Text(
-                        listOfNotNull(e.time.format(fmt), e.name?.takeIf { it.isNotBlank() } ?: "(no name)",
-                            e.kcal?.let { "%,.0f kcal".format(it) }).joinToString(" · "),
+                        listOf(e.time.format(fmt), e.name?.takeIf { it.isNotBlank() } ?: "(no name)",
+                            e.kcal?.let { "%,.0f kcal".format(it) } ?: "no kcal").joinToString(" · "),
                         style = BbhType.BodySmall,
                     )
-                    Text("Label: ${e.mealType} · counted as ${e.countedAs.ifBlank { "—" }} · " +
-                        (e.slot?.let { "fills ${it.label}" } ?: "fills no meal slot") + " · from ${e.source}",
-                        style = BbhType.Caption, color = Bbh.Muted)
+                    Text("from ${e.source}", style = BbhType.Caption, color = Bbh.Muted)
                 }
             }
-            val slots = food.mapNotNull { it.slot }.toSet()
-            Text(
-                MealSlot.entries.joinToString(" · ") { if (it in slots) "${it.label} ✓" else "${it.label} missing" },
-                style = BbhType.BodySmall, fontWeight = FontWeight.SemiBold,
-                color = if (slots.size == MealSlot.entries.size) Bbh.Success else Bbh.Hazmat,
-            )
-            Text("Records with no meal label are grouped by time: anything within " +
-                "${Meals.GAP_MINUTES} minutes of the one before is the same meal, and joins a labelled meal " +
-                "that close. A Breakfast, Lunch or Dinner label fills that meal; a Snack fills none; unlabelled " +
-                "food fills breakfast before 11, lunch until 4, dinner after.", style = BbhType.Caption, color = Bbh.Muted)
+            Text("Records with no calories (a vitamin, say) don't count as food.", style = BbhType.Caption,
+                color = Bbh.Muted)
         }
     }
 }

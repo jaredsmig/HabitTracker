@@ -35,6 +35,10 @@ class HandTooTest {
     @Test fun `starter workouts allow a tap, synced chores do not`() {
         val starters = StarterHabits.list(LocalDate.of(2026, 1, 5))
         assertTrue(starters.filter { it.autoRule is AutoRule.Exercise }.all { it.handToo })
-        assertTrue(starters.filter { it.autoRule == AutoRule.BudgetClean || it.autoRule == AutoRule.MealsLogged }.none { it.handToo })
+        assertTrue(starters.filter { it.autoRule == AutoRule.BudgetClean }.none { it.handToo })
+        // The food diary is a hand check by nature, without the switch.
+        val diary = starters.single { it.autoRule == AutoRule.FoodDiaryComplete }
+        assertFalse(diary.handToo)
+        assertTrue(diary.checkableByHand)
     }
 }

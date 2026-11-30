@@ -123,7 +123,8 @@ class TodayViewModel @Inject constructor(
             }
         }
         val done = rows.count { it.due && it.complete }
-        val day = game.health[date]
+        // What the rules see: the day's data plus whether the food diary was checked complete.
+        val day = game.health[date]?.copy(diaryComplete = game.ledger.day(date)?.diaryComplete)
         val status = rows.filter { it.habit.autoRule != AutoRule.None }.mapNotNull { row ->
             val h = row.habit
             val since = Ledger.periodStartFor(h.schedule, date, h.createdOn)
@@ -211,6 +212,12 @@ class TodayViewModel @Inject constructor(
         if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
         // Automatic quests complete from their data, never from a tap.
         if (!row.habit.checkableByHand) return
+        // The food diary can only be checked once Cronometer has sent some food with calories.
+        if (row.progress < row.target && !row.habit.autoRule.allowsHand(lastGame?.health?.get(date))) {
+            _linkError.trySend("${row.habit.name}: no food with calories from Cronometer for this day yet. Log it " +
+                "in Cronometer, open Cronometer so it exports, then Sync.")
+            return
+        }
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row

@@ -211,7 +211,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         Text("None of the chosen accounts are open any more; pick again.", color = Bbh.Hazmat, fontSize = 13.sp)
                     }
                 }
-                if (f.autoKind != AutoKind.NONE) {
+                if (f.autoKind != AutoKind.NONE && f.autoKind != AutoKind.DIARY) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Let me also check it off by hand")
@@ -224,9 +224,10 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         Switch(checked = f.handToo, onCheckedChange = { on -> vm.edit { it.copy(handToo = on) } })
                     }
                 }
-                if (f.autoKind == AutoKind.MEALS) {
-                    Text("Counts breakfast, lunch and dinner logged in Cronometer (food with no meal label goes by the time " +
-                        "it was eaten). Set \"Times per day\" to 3 to track all three.",
+                if (f.autoKind == AutoKind.DIARY) {
+                    Text("Check it off yourself once the whole day is in Cronometer. It can be checked once " +
+                        "Cronometer has sent some food with calories. A calorie limit only counts on a day it's checked. " +
+                        "(Cronometer doesn't send meal names to Health Connect, so the app doesn't guess meals.)",
                         color = Bbh.TextDim, fontSize = 13.sp)
                 }
             }

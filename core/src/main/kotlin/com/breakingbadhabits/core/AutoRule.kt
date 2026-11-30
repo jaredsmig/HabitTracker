@@ -34,6 +34,12 @@ sealed interface AutoRule {
     /** Where the rule's data comes from, so a day the source said nothing can be told apart. */
     val source: AutoSource get() = AutoSource.HEALTH
 
+    /** Checked by hand by its nature, not completed by the data: [FoodDiaryComplete]. */
+    val manual: Boolean get() = false
+
+    /** Whether a hand check counts on [day]. Only the food diary waits for food to arrive. */
+    fun allowsHand(day: HealthDay?): Boolean = true
+
     data object None : AutoRule {
         override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) = 0
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String? = null
@@ -64,54 +70,52 @@ sealed interface AutoRule {
     }
 
     /**
-     * One unit per main meal logged: breakfast, lunch and dinner (see [Meals] for how food fills
-     * them). "Track all 3 meals" is this with a target of 3.
+     * "Food diary complete": checked by hand once the whole day is in Cronometer. Cronometer sends
+     * no meal names and its times aren't reliable, so the app never guesses meals; your tap says
+     * the day is complete. The tap only counts on a day Health Connect has some food with calories
+     * ([allowsHand]). A calorie limit needs it ticked to pass (see [CaloriesAtMost]).
      */
-    data object MealsLogged : AutoRule {
-        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) = day?.slotsFilled ?: 0
-        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
-            if (day == null) return "No food logged yet"
-            val slots = day.mealSlots
-                ?: return "${day.mealsLogged} of $target meal${if (target == 1) "" else "s"} logged in Cronometer"
-            return MealSlot.entries.joinToString(" · ") { if (it in slots) "${it.label} ✓" else "${it.label} missing" }
-        }
-        override val describe = "Auto: breakfast, lunch and dinner logged"
-        override val explain = "Each of breakfast, lunch and dinner logged in Cronometer counts once. Food with no " +
-            "meal label counts by the time it was eaten: before 11 is breakfast, 11 to 4 is lunch, after 4 is dinner. " +
-            "A snack doesn't fill a meal."
+    data object FoodDiaryComplete : AutoRule {
+        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) = 0
+        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String =
+            if (day?.foodLogged == true) "%,.0f kcal logged in Cronometer today".format(day.caloriesIn)
+            else "No food logged yet"
+        override fun allowsHand(day: HealthDay?): Boolean = day?.foodLogged == true
+        override val manual get() = true
+        override val describe = "Food diary complete (Cronometer)"
+        override val explain = "Check it off once the whole day is logged in Cronometer. It can be checked once " +
+            "Cronometer has sent some food with calories for the day. A calorie limit only counts on a day it's checked."
     }
 
     /**
-     * Done on a fully logged day ([HealthDay.fullyLogged]: breakfast, lunch and dinner) whose intake
-     * is at or under [maxKcal]. A day that isn't fully logged never passes: stopping logging at
-     * lunch must not look like a good day. Missing it on a fully logged day is an honest miss
-     * (no heat; see [Ledger]).
+     * Done when the day's logged intake is at or under [maxKcal]. With a [FoodDiaryComplete] quest,
+     * only on a day that quest is checked: stopping logging at lunch must not look like a good day.
+     * Missing it on such a day is an honest miss (no heat; see [Ledger]). Without one, any day
+     * with some food logged counts.
      */
     data class CaloriesAtMost(val maxKcal: Int) : AutoRule {
         override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?): Int {
-            val kcal = day?.caloriesIn ?: return 0
-            if (!day.fullyLogged) return 0
-            return if (kcal <= maxKcal) target else 0
+            if (day == null || !day.foodLogged) return 0
+            if (day.diaryComplete == false) return 0
+            return if (day.caloriesIn!! <= maxKcal) target else 0
         }
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
-            if (day == null || (day.caloriesIn == null && day.slotsFilled == 0)) return "No food logged yet"
-            val kcal = day.caloriesIn ?: 0.0
-            if (!day.fullyLogged) {
-                val missing = day.missingSlots.joinToString(" and ") { it.label.lowercase() }
-                return "Log breakfast, lunch and dinner to count · $missing missing"
-            }
-            val over = overBy(day)
-            return "%,.0f of %,d kcal".format(kcal, maxKcal) + (over?.let { " · over by %,d".format(it) } ?: "")
+            if (day == null || !day.foodLogged) return "No food logged yet"
+            val base = "%,.0f of %,d kcal".format(day.caloriesIn, maxKcal)
+            if (day.diaryComplete == false) return "$base · Mark Food diary complete to count"
+            val over = ((day.caloriesIn ?: 0.0) - maxKcal).takeIf { it > 0 }
+            return base + (over?.let { " · over by %,.0f".format(it) } ?: "")
         }
         override val describe get() = "Auto: ≤ ${"%,d".format(maxKcal)} kcal"
-        override val explain get() = "Done when breakfast, lunch and dinner are all logged and the day's food is at " +
-            "or under ${"%,d".format(maxKcal)} kcal. Logged everything and went over? That's an honest miss: no heat."
+        override val explain get() = "Done when the day's logged food is at or under ${"%,d".format(maxKcal)} kcal " +
+            "and, if you have a Food diary complete quest, it's checked. Checked and still over? That's an honest " +
+            "miss: no heat."
 
-        /** Kcal over the limit on a fully logged day, or null when under it or not fully logged. */
+        /** Kcal over the limit on a day the diary is marked complete, or null otherwise. */
         fun overBy(day: HealthDay?): Int? {
-            val kcal = day?.caloriesIn ?: return null
-            if (!day.fullyLogged || kcal <= maxKcal) return null
-            return kotlin.math.ceil(kcal - maxKcal).toInt()
+            if (day?.diaryComplete != true || !day.foodLogged) return null
+            val over = day.caloriesIn!! - maxKcal
+            return if (over > 0) kotlin.math.ceil(over).toInt() else null
         }
     }
 

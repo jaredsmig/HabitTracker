@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class,
         BudgetDayEntity::class, MilestoneEntity::class, MilestoneEntryEntity::class,
     ],
-    version = 7,
+    version = 6,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -59,13 +59,6 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `budget_days` ADD COLUMN `reconciled` TEXT")
-            }
-        }
-
-        /** v7: which main meals each health day has logged. Nullable: older days have none. */
-        val MIGRATION_6_7 = object : Migration(6, 7) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `health_days` ADD COLUMN `mealSlots` TEXT")
             }
         }
 

@@ -19,8 +19,6 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.core.ExerciseKind
-import com.breakingbadhabits.core.MealSlot
-import com.breakingbadhabits.core.Meals
 import com.breakingbadhabits.core.HealthDay
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,10 +45,6 @@ data class FoodEntry(
     val kcal: Double?,
     /** Package of the app that wrote it. */
     val source: String,
-    /** The meal it was counted under ("Lunch", "Meal 2 (no label)"); see [Meals]. */
-    val countedAs: String = "",
-    /** The main meal it filled (breakfast, lunch, dinner), or null for a snack. */
-    val slot: MealSlot? = null,
 )
 
 /** What the last sync saw, so the Vitals screen can say exactly what happened. */
@@ -217,23 +211,21 @@ class HealthConnectManager @Inject constructor(
 
             if (has(NutritionRecord::class)) {
                 val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, instantRange)).records
-                val todays = meals.filter { it.startTime.atZone(zone).toLocalDate() == today }.sortedBy { it.startTime }
-                val todayCount = countMeals(todays, zone)
-                _todayFood.value = todays.mapIndexed { i, r ->
-                    FoodEntry(
-                        time = r.startTime.atZone(zone).toLocalTime(),
-                        mealType = mealLabel(r.mealType) ?: "No meal label",
-                        name = r.name,
-                        kcal = r.energy?.inKilocalories,
-                        source = r.metadata.dataOrigin.packageName,
-                        countedAs = todayCount.countedAs.getOrElse(i) { "" },
-                        slot = todayCount.slotOf.getOrNull(i),
-                    )
-                }
+                _todayFood.value = meals
+                    .filter { it.startTime.atZone(zone).toLocalDate() == today }
+                    .sortedBy { it.startTime }
+                    .map { r ->
+                        FoodEntry(
+                            time = r.startTime.atZone(zone).toLocalTime(),
+                            mealType = mealLabel(r.mealType),
+                            name = r.name,
+                            kcal = r.energy?.inKilocalories,
+                            source = r.metadata.dataOrigin.packageName,
+                        )
+                    }
                 meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
-                    val count = countMeals(records, zone)
-                    byDay[date] = current.copy(mealsLogged = count.meals, mealSlots = count.slots)
+                    byDay[date] = current.copy(mealsLogged = foodEntries(records))
                 }
             }
 
@@ -281,17 +273,21 @@ class HealthConnectManager @Inject constructor(
         }
     }
 
-    /** Meals in a day's records: the rule lives in core ([Meals]); this only hands it times and labels. */
-    private fun countMeals(records: List<NutritionRecord>, zone: ZoneId): Meals.Count =
-        Meals.count(records.map { Meals.Record(it.startTime.atZone(zone).toLocalTime(), mealLabel(it.mealType)) })
+    /**
+     * Food records with calories: zero-kcal records (a vitamin, a supplement) aren't food. Not a
+     * meal count: Cronometer sends no meal names to Health Connect and its times aren't reliable
+     * (a whole day can be logged at once), so the app doesn't guess meals.
+     */
+    private fun foodEntries(records: List<NutritionRecord>): Int =
+        records.count { (it.energy?.inKilocalories ?: 0.0) > 0.0 }
 
-    /** The record's meal type as a name, or null when it has none. */
-    private fun mealLabel(type: Int): String? = when (type) {
+    /** The record's meal type as Health Connect gave it, for the raw food list. */
+    private fun mealLabel(type: Int): String = when (type) {
         MealType.MEAL_TYPE_BREAKFAST -> "Breakfast"
         MealType.MEAL_TYPE_LUNCH -> "Lunch"
         MealType.MEAL_TYPE_DINNER -> "Dinner"
         MealType.MEAL_TYPE_SNACK -> "Snack"
-        else -> null
+        else -> "No meal label"
     }
 
     private fun kindOf(type: Int): ExerciseKind = when (type) {

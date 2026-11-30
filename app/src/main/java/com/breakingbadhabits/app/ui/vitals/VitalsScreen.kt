@@ -116,7 +116,7 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
                 StatTile(today?.weightLb?.let { "%.1f".format(it) } ?: "—", "lb", Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                StatTile(today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—", "Meals", Modifier.weight(1f))
+                StatTile(today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—", "Food entries", Modifier.weight(1f))
                 StatTile(today?.exercises?.takeIf { it.isNotEmpty() }?.joinToString { it.label } ?: "—", "Workouts",
                     Modifier.weight(2f))
             }

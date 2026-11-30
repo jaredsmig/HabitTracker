@@ -40,7 +40,7 @@ object HabitCodec {
     fun encode(rule: AutoRule): String = when (rule) {
         AutoRule.None -> "none"
         AutoRule.WeightLogged -> "weight"
-        AutoRule.MealsLogged -> "meals"
+        AutoRule.FoodDiaryComplete -> "diary"
         is AutoRule.Steps -> "steps:${rule.min}"
         is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
@@ -62,7 +62,8 @@ object HabitCodec {
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged
-            "meals" -> AutoRule.MealsLogged
+            // "meals" was the old meal-count rule; those quests are the food diary now.
+            "diary", "meals" -> AutoRule.FoodDiaryComplete
             "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
             "ynabclean" -> AutoRule.BudgetClean
             // "ynabrecon:N" was the old "within N days" form; it now means "since this period began",
