@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +42,8 @@ import com.breakingbadhabits.app.ui.theme.SystemFont
 
 /**
  * BBH Lab's banner: one thin hazard stripe that's always there (a test build must never pass for
- * the real app), tap to expand the details. Never dismissable.
+ * the real app). Tap it to expand the details and the Back to main / Switch build buttons.
+ * Never dismissable.
  */
 @Composable
 fun LabBanner(
@@ -69,9 +73,6 @@ fun LabBanner(
                     Text("↑ Update", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
-            TextButton(onClick = onBackToMain, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
-                Text("← Main", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
             Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Details",
                 tint = Color.Black, modifier = Modifier.padding(end = 6.dp))
         }
@@ -85,8 +86,17 @@ fun LabBanner(
                     },
                     color = Color.Black.copy(alpha = .8f), fontSize = 12.sp, lineHeight = 15.sp,
                 )
-                TextButton(onClick = onSwitchBuild, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("Switch to another feature build →", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                // Leaving the Lab lives here, behind a tap on the stripe, so it can't be hit by
+                // accident while reaching for the top of the screen.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = onBackToMain,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Bbh.Hazmat),
+                    ) { Text("← Back to main") }
+                    OutlinedButton(
+                        onClick = onSwitchBuild,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
+                    ) { Text("Switch build") }
                 }
             }
         }
