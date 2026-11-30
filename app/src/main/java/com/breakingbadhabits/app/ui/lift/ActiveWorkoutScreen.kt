@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -169,13 +170,16 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     fun setReps(id: Long, text: String) = write { repo.setReps(id, text.toIntOrNull() ?: 0) }
 
+    // Steps read the stored value inside the write queue, so quick double taps both count.
     fun stepWeight(row: SetRow, delta: Double) = write {
-        val from = row.set.weight.takeIf { it > 0 } ?: row.weightHint ?: 0.0
+        val now = repo.set(row.set.id)?.weight ?: return@write
+        val from = now.takeIf { it > 0 } ?: row.weightHint ?: 0.0
         repo.setWeight(row.set.id, (from + delta).coerceAtLeast(0.0))
     }
 
     fun stepReps(row: SetRow, delta: Int) = write {
-        val from = row.set.reps.takeIf { it > 0 } ?: row.repsHint ?: 0
+        val now = repo.set(row.set.id)?.reps ?: return@write
+        val from = now.takeIf { it > 0 } ?: row.repsHint ?: 0
         repo.setReps(row.set.id, (from + delta).coerceAtLeast(0))
     }
 
@@ -194,14 +198,21 @@ class ActiveWorkoutViewModel @Inject constructor(
      */
     fun toggleDone(row: SetRow, block: ExerciseBlock): Boolean {
         val s = row.set
+        // The stored row is read inside the write queue, so a weight typed a moment ago is kept.
         if (s.done) {
-            write { repo.setDone(s.id, false, s.weight, s.reps) }
+            write {
+                val cur = repo.set(s.id) ?: return@write
+                repo.setDone(s.id, false, cur.weight, cur.reps)
+            }
             return true
         }
-        val weight = s.weight.takeIf { it > 0 } ?: row.weightHint ?: 0.0
-        val reps = s.reps.takeIf { it > 0 } ?: row.repsHint ?: 0
-        if (reps <= 0) return false
-        write { repo.setDone(s.id, true, weight, reps) }
+        if (s.reps <= 0 && (row.repsHint ?: 0) <= 0) return false
+        write {
+            val cur = repo.set(s.id) ?: return@write
+            val weight = cur.weight.takeIf { it > 0 } ?: row.weightHint ?: 0.0
+            val reps = cur.reps.takeIf { it > 0 } ?: row.repsHint ?: 0
+            if (reps > 0) repo.setDone(s.id, true, weight, reps)
+        }
         rest.start(block.restSeconds, block.exerciseId)
         return true
     }
@@ -431,7 +442,7 @@ private fun ExerciseBlockCard(
             Head("REPS", Modifier.width(60.dp))
             Head("✓", Modifier.width(48.dp))
         }
-        block.rows.forEach { row ->
+        block.rows.forEach { row -> key(row.set.id) {
             SetRowView(
                 row = row,
                 onSelect = { onSelect(row.set.id) },
@@ -455,7 +466,7 @@ private fun ExerciseBlockCard(
                     StepButton("+1 rep", { vm.stepReps(row, 1) }, Modifier.weight(1f))
                 }
             }
-        }
+        } }
         TextButton(onClick = { vm.addSet(block) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
             Text("+ Add set")
         }
