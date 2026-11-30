@@ -15,6 +15,9 @@ object AppChannel {
     /** The PR this Lab build came from, or null. */
     val labPr: Int? get() = BuildConfig.PREVIEW_PR.toIntOrNull()
 
+    /** The branch this Lab build was made from, or blank. */
+    val labBranch: String get() = BuildConfig.PREVIEW_BRANCH
+
     /** The feature's name, as the PR titled it. */
     val labTitle: String
         get() = BuildConfig.PREVIEW_TITLE.ifBlank { labPr?.let { "PR #$it" } ?: "Local test build" }

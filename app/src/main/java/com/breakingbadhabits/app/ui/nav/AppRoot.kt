@@ -120,6 +120,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     onBackToMain = onBackToMain,
                     onSwitchBuild = { openLabBuilds() },
                     updateAvailable = labUpdate,
+                    branch = AppChannel.labBranch,
                 )
             } else if (offer != null) {
                 Row(
