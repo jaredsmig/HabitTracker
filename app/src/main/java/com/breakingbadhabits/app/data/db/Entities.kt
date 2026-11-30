@@ -82,3 +82,38 @@ data class BudgetDayEntity(
     val unapproved: Int = 0,
     val checkedAt: Long = 0,
 )
+
+/**
+ * A goal with a deadline (core: Milestone). Only the goal itself is stored: checkpoints and
+ * payouts are worked out again from history every time, never saved.
+ */
+@Serializable
+@Entity(tableName = "milestones")
+data class MilestoneEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String,
+    /** MilestoneMeasure name. */
+    val measure: String,
+    val unit: String,
+    val startValue: Double,
+    val targetValue: Double,
+    /** ISO dates. */
+    val startDate: String,
+    val dueDate: String,
+    /** For the quest measures: which quest. */
+    val habitId: Long? = null,
+    /** The reward for reaching it, fixed when the milestone is made. */
+    val rewardXp: Long,
+    /** Set when this continues a milestone whose date passed. */
+    val extendedFrom: Long? = null,
+)
+
+/** A number entered by hand for a milestone on a day. One row per (milestone, day). */
+@Serializable
+@Entity(tableName = "milestone_entries", primaryKeys = ["milestoneId", "date"])
+data class MilestoneEntryEntity(
+    val milestoneId: Long,
+    val date: String,
+    val value: Double,
+)

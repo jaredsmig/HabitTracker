@@ -38,14 +38,9 @@ own pull request, listed by name in the Lab tab, tried in BBH Lab, and merged wh
 
 ## Next (rough order, open to change)
 
-0. **Milestones**: a goal with a deadline rather than a daily habit, e.g. "reach 185 lb by
-   March 1". Its own screen: start value, target value, target date, a progress line against
-   the pace needed, and what Health Connect measures it from (weight first; could also be a
-   step total, a streak length, a lift). Reaching one pays a large one-off reward (much bigger
-   than a day's XP) and possibly something else: a badge, a rank flourish, or a cash payout
-   once cash buys things. Questions to settle before building: what the reward is; what
-   happens if the date passes (extend, fail, partial credit); whether there are checkpoints
-   along the way; which measures beyond weight.
+0. **Milestones** (in the "Milestones" PR): decided as big XP + heat wiped on reaching it,
+   partial credit + extend when the date passes, automatic 25/50/75% checkpoints with a pace
+   line, and weight, hand-entered, Health Connect total and quest count/streak measures.
 1. **Reminders**: a daily "[SYSTEM] quests available" notification, plus a nudge when heat is rising.
 2. **Deeper per-quest integrations**: many goals are links out to other apps or sites. Make each
    one smarter where an API or Health Connect signal exists (e.g. pushups/situps from a workout

@@ -34,6 +34,7 @@ import com.breakingbadhabits.app.ui.components.ElementTile
 import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.PauseControl
 import com.breakingbadhabits.app.ui.components.SystemPanel
+import com.breakingbadhabits.app.ui.milestones.MilestonesPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
@@ -68,7 +69,7 @@ class CharacterViewModel @Inject constructor(
 }
 
 @Composable
-fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
+fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewModel()) {
     val game by vm.state.collectAsStateWithLifecycle()
     val ledger = game?.ledger ?: return
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
@@ -108,6 +109,8 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
                 }
             }
         }
+
+        MilestonesPanel(ledger.milestones, onOpenAll = onMilestones)
 
         HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume)
 

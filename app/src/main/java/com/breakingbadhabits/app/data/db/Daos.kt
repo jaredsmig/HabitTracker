@@ -124,3 +124,54 @@ interface BudgetDayDao {
     @Query("DELETE FROM budget_days")
     suspend fun deleteAll()
 }
+
+@Dao
+interface MilestoneDao {
+    @Query("SELECT * FROM milestones ORDER BY dueDate, id")
+    fun observeAll(): Flow<List<MilestoneEntity>>
+
+    @Query("SELECT * FROM milestones")
+    suspend fun all(): List<MilestoneEntity>
+
+    @Query("SELECT * FROM milestones WHERE id = :id")
+    suspend fun byId(id: Long): MilestoneEntity?
+
+    @Insert
+    suspend fun insert(milestone: MilestoneEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(milestones: List<MilestoneEntity>)
+
+    @Update
+    suspend fun update(milestone: MilestoneEntity)
+
+    @Query("DELETE FROM milestones WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM milestones")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface MilestoneEntryDao {
+    @Query("SELECT * FROM milestone_entries")
+    fun observeAll(): Flow<List<MilestoneEntryEntity>>
+
+    @Query("SELECT * FROM milestone_entries")
+    suspend fun all(): List<MilestoneEntryEntity>
+
+    @Upsert
+    suspend fun upsert(entry: MilestoneEntryEntity)
+
+    @Upsert
+    suspend fun upsertAll(entries: List<MilestoneEntryEntity>)
+
+    @Query("DELETE FROM milestone_entries WHERE milestoneId = :milestoneId AND date = :date")
+    suspend fun delete(milestoneId: Long, date: String)
+
+    @Query("DELETE FROM milestone_entries WHERE milestoneId = :milestoneId")
+    suspend fun deleteFor(milestoneId: Long)
+
+    @Query("DELETE FROM milestone_entries")
+    suspend fun deleteAll()
+}

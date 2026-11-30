@@ -11,11 +11,15 @@ import com.breakingbadhabits.app.data.db.toCheckin
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.app.data.db.toHabit
 import com.breakingbadhabits.app.data.db.toHealthDay
+import com.breakingbadhabits.app.data.db.toEntry
+import com.breakingbadhabits.app.data.db.toMilestone
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.Milestone
+import com.breakingbadhabits.core.MilestoneEntry
 import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.Reorder
 import com.breakingbadhabits.core.Target
@@ -61,6 +65,12 @@ class HabitRepository @Inject constructor(
         db.budgetDays().observeAll(),
     ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) }
 
+    /** Milestones and their hand-entered values, already in core form. */
+    private val milestoneInputs: Flow<Pair<List<Milestone>, List<MilestoneEntry>>> = combine(
+        db.milestones().observeAll(),
+        db.milestoneEntries().observeAll(),
+    ) { goals, entries -> goals.mapNotNull { it.toMilestone() } to entries.map { it.toEntry() } }
+
     /** The settings the replay depends on, gathered so `state` stays within combine's arity. */
     private data class Play(
         val since: LocalDate,
@@ -73,7 +83,8 @@ class HabitRepository @Inject constructor(
         settings.trackingSince, settings.targets, settings.penaltyStyle, settings.pausedDays,
     ) { since, targets, style, paused -> Play(since, targets, PenaltyRules.of(style), paused) }
 
-    val state: Flow<GameState> = combine(inputs, play, today) { input, play, day ->
+    val state: Flow<GameState> = combine(inputs, play, today, milestoneInputs) { input, play, day, goals ->
+        val (milestones, milestoneEntries) = goals
         val habits = input.habits.map { it.toHabit() }
         val health = input.health.map { it.toHealthDay() }.associateBy { it.date }.toMutableMap()
         // YNAB's per-day facts ride on the same per-day record the auto rules read.
@@ -88,6 +99,8 @@ class HabitRepository @Inject constructor(
             play.targets,
             play.rules,
             play.paused,
+            milestones,
+            milestoneEntries,
         )
         GameState(habits, ledger)
     }
