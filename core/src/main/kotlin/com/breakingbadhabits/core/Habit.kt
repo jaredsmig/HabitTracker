@@ -16,7 +16,7 @@ sealed interface Schedule {
 
     /**
      * Pinned to certain weekdays. With [graceDays] > 0, a missed day can still be made up for
-     * that many days afterwards, for half XP, before it counts as a miss.
+     * that many days afterwards (for the usual XP) before it counts as a miss.
      */
     data class Weekly(val days: Set<DayOfWeek>, val graceDays: Int = 0) : Schedule {
         init {

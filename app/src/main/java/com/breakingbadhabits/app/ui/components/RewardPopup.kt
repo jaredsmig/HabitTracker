@@ -44,6 +44,7 @@ import com.breakingbadhabits.app.ui.theme.SystemFont
  * @param header the small caps line ("QUEST CLEARED", "SKIPPED")
  * @param amount the big figure on the right ("+25 XP"), or null
  * @param undoable whether to offer Undo for the action that caused it
+ * @param detail where it came from, in small print ("+20 XP · quest done · −15% heat tax"), or null
  */
 data class Reward(
     val id: Long,
@@ -53,6 +54,7 @@ data class Reward(
     val amount: String?,
     val positive: Boolean,
     val undoable: Boolean,
+    val detail: String? = null,
 )
 
 /**
@@ -107,6 +109,9 @@ private fun SystemCard(r: Reward, onUndo: () -> Unit) {
             Text(r.header, color = accent, fontFamily = SystemFont, fontSize = 11.sp, letterSpacing = 2.sp,
                 fontWeight = FontWeight.Bold)
             Text(r.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            r.detail?.let {
+                Text(it, color = Bbh.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         r.amount?.let {
             Text(it, color = accent, fontWeight = FontWeight.Bold, fontSize = 18.sp, fontFamily = SystemFont)
@@ -130,7 +135,7 @@ private fun MinimalPill(r: Reward, onUndo: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            listOfNotNull(r.amount ?: r.header.lowercase(), r.name).joinToString(" · "),
+            listOfNotNull(r.amount ?: r.header.lowercase(), r.name, r.detail?.substringAfter(" · ")).joinToString(" · "),
             color = if (r.positive) Bbh.Crystal else Bbh.TextDim, fontSize = 13.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp).weight(1f, fill = false),
         )

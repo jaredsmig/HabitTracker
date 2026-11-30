@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -70,6 +71,38 @@ class SettingsRepository @Inject constructor(
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
         val penaltyStyle = stringPreferencesKey("penalty_style")
         val pausedDays = stringSetPreferencesKey("paused_days")
+        val lastSeenLevel = intPreferencesKey("last_seen_level")
+        val lastSeenDrained = longPreferencesKey("last_seen_drained")
+    }
+
+    /**
+     * The level the owner last saw, and the total XP heat had drained by then, so a level gained
+     * or lost while the app was closed is announced once on the next open. Not game data (the
+     * level is always replayed), so it is in no backup or snapshot.
+     *
+     * BBH Lab never writes it: Lab keeps its own copy in memory, so each Lab run starts from
+     * whatever level it first shows, and nothing it does can touch the real app's record.
+     */
+    data class SeenLevel(val level: Int, val drained: Long)
+
+    @Volatile private var labSeenLevel: SeenLevel? = null
+
+    suspend fun lastSeenLevel(): SeenLevel? {
+        if (AppChannel.isLab) return labSeenLevel
+        val prefs = context.dataStore.data.first()
+        val level = prefs[Keys.lastSeenLevel] ?: return null
+        return SeenLevel(level, prefs[Keys.lastSeenDrained] ?: 0L)
+    }
+
+    suspend fun setLastSeenLevel(seen: SeenLevel) {
+        if (AppChannel.isLab) {
+            labSeenLevel = seen
+            return
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.lastSeenLevel] = seen.level
+            prefs[Keys.lastSeenDrained] = seen.drained
+        }
     }
 
     /** Which penalty rules the game runs under. Forgiving unless the owner picks Classic. */

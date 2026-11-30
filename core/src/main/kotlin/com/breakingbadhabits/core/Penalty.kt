@@ -121,7 +121,7 @@ data class Redemption(val needed: Int, val done: Int, val coolsBy: Int) {
 
 /**
  * Pause mode: days the owner marked as off (sick, travelling). A paused day is not judged: no
- * heat either way, no streak broken, no perfect-day bonus. Quests can still be checked for XP.
+ * heat either way, no streak broken, no perfect day. Quests can still be checked for XP.
  */
 object Pause {
     /** Every day from [from] to [until], both included. Empty if [until] is before [from]. */

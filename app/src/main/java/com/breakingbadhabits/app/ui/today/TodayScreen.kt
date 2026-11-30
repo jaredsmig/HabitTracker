@@ -121,6 +121,7 @@ fun TodayScreen(
                     name = event.name, emoji = event.emoji,
                     amount = (if (event.xpDelta >= 0) "+" else "−") + kotlin.math.abs(event.xpDelta) + " XP",
                     positive = event.xpDelta >= 0, undoable = true,
+                    detail = xpSource(event),
                 )
                 is SystemEvent.Parked -> reward = Reward(
                     id = ++n,
@@ -380,6 +381,23 @@ fun TodayScreen(
             containerColor = Bbh.Surface1,
         )
     }
+}
+
+/**
+ * Where a popup's XP came from: "+20 XP · quest done", "+10 XP · 1 of 2 done", with
+ * "· −15% heat tax" when heat took a cut. Null when the quest's own XP didn't move.
+ */
+internal fun xpSource(event: SystemEvent.Progress): String? {
+    val xp = event.questXp
+    if (xp == 0L) return null
+    val what = when {
+        xp < 0 -> "check taken back"
+        event.done && event.makeUp -> "make-up done"
+        event.done -> "quest done"
+        else -> "${event.progress} of ${event.target} done"
+    }
+    val tax = if (event.taxPercent > 0) " · −${event.taxPercent}% heat tax" else ""
+    return (if (xp > 0) "+" else "−") + kotlin.math.abs(xp) + " XP · " + what + tax
 }
 
 private fun dayTitle(date: LocalDate): String {

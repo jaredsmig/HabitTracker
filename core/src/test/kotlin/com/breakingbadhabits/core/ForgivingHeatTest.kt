@@ -62,8 +62,9 @@ class ForgivingHeatTest {
         val l = ledger(habits, listOf(Checkin(1, wed, 1)), today = wed)
         assertEquals(2 * blankDay, l.day(wed)!!.heatAtStart)
         assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(wed)!!.heatAtStart))
-        val raw = Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE
-        assertEquals(Math.round(raw * forgiving.wantedMultiplier), l.day(wed)!!.xp)
+        // 20 × 0.75 = 15.
+        assertEquals(Math.round(Leveling.XP_PER_QUEST * forgiving.wantedMultiplier), l.day(wed)!!.xp)
+        assertEquals(15L, l.day(wed)!!.xp)
     }
 
     @Test fun `heat fades a little every finished day under forgiving only`() {
@@ -191,14 +192,13 @@ class ForgivingHeatTest {
         }
     }
 
-    @Test fun `pause freezes heat both ways and pays xp without the perfect bonus`() {
+    @Test fun `pause freezes heat both ways and still pays for quests done`() {
         val habits = (1L..5L).map { habit(it) }
         // Monday: five misses. Tuesday: paused, everything done anyway.
         val l = ledger(habits, all(1L..5L, tue), today = wed, rules = classic, paused = setOf(tue))
         assertEquals("no cooling on a pause day", Ledger.HEAT_FOR_BLANK_DAY, l.heat)
         assertFalse(l.day(tue)!!.perfect)
-        val each = (Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE).toLong()
-        assertEquals(5 * each, l.day(tue)!!.xp)
+        assertEquals(5L * Leveling.XP_PER_QUEST, l.day(tue)!!.xp)
     }
 
     @Test fun `a pause keeps streaks alive`() {

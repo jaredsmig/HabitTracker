@@ -11,11 +11,18 @@ name: Android CI
 # deletes. See docs/RELEASE_PROCESS.md.
 #
 # ITERATION MODE (current): built for cheap, fast loops while the app takes shape.
-#   - unit tests are OFF in CI (RUN_TESTS below); they still run locally
-#   - no R8/minification anywhere (bbh.minify=false in gradle.properties)
+#   - the core unit tests (the game rules in core/, plain JVM, well under a minute) run on EVERY
+#     build, PR and production alike, before anything is built; a failing rule fails the run.
+#     The app module has no unit tests yet.
+#   - no R8/minification anywhere (bbh.minify=false in gradle.properties). PR Lab builds stay
+#     unminified for speed. Production stays unminified too, on purpose: the app uses Room, Hilt,
+#     kotlinx.serialization, Health Connect and OkHttp, and the first minified build would be the
+#     one that ships, with no Lab run of the minified recipe and no way to check keep-rules
+#     before merging. Turn it on in its own PR that builds `lab` (minified) for a Lab try first.
 #   - docs-only changes and PR title edits don't trigger a build
-# To lock it in later: set RUN_TESTS to 'true', set bbh.minify=true, and restore the
-# `full-preview` speed selection if wanted.
+# To lock it in later: set bbh.minify=true (after a minified Lab build has been tried), add
+# :app:testDebugUnitTest once the app has tests, and restore the `full-preview` speed selection
+# if wanted.
 
 on:
   push:
@@ -28,8 +35,9 @@ on:
     paths-ignore: ['docs/**', '**.md']
 
 env:
-  # Flip to 'true' to enforce the unit tests on every run.
-  RUN_TESTS: 'false'
+  # The core rules' tests run on every build. 'false' skips them (don't, except to unblock a
+  # broken runner).
+  RUN_TESTS: 'true'
 
 permissions:
   contents: write
@@ -133,12 +141,13 @@ jobs:
             APP=true; else APP=false; fi
           {
             echo "app_changed=$APP"; echo "speed=fast"; echo "task=assembleLabFast"; echo "dir=labFast"
-            echo "reason=iteration mode: no R8, no tests"
+            echo "reason=iteration mode: no R8; core tests ran"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Run unit tests
+      # The game rules (core/) only: plain JVM, no Android build needed, so it is quick.
+      - name: Run core unit tests
         if: env.RUN_TESTS == 'true'
-        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest
+        run: ./gradlew --no-daemon :core:test
 
       # ---------------------------------------------------------------- PR → BBH Lab
 

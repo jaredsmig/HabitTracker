@@ -67,7 +67,7 @@ private fun short(value: Double?): String = when {
 }
 
 private fun status(p: TargetProgress): String = when {
-    p.hit -> "✓ +${Targets.XP_PER_TARGET} XP"
+    p.hit -> "✓ hit"
     p.over -> "over limit"
     p.target.kind.atMost -> "max %,d".format(p.target.goal)
     else -> "of %,d".format(p.target.goal)

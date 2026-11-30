@@ -17,6 +17,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -51,8 +52,10 @@ import com.breakingbadhabits.app.ui.milestones.MilestonesPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
+import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.Leveling
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Rank
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -130,6 +133,8 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
             }
         }
 
+        XpPanel(ledger, game?.habits.orEmpty())
+
         MilestonesPanel(ledger.milestones, onOpenAll = onMilestones)
 
         HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume)
@@ -151,6 +156,70 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
                         color = if (reached) Bbh.Text else Bbh.Muted)
                 }
             }
+        }
+    }
+}
+
+/**
+ * How XP works, with your own numbers: what a quest pays, what a good day of your list is worth,
+ * how far the next level is, today's XP so far, and the heat tax or Classic drain when they apply.
+ */
+@Composable
+private fun XpPanel(ledger: Ledger, habits: List<Habit>) {
+    val rules = ledger.rules
+    // Today's tax comes from the heat the day started at, the same as the replay uses.
+    val todayHeat = HeatLevel.of(ledger.day(ledger.today)?.heatAtStart ?: ledger.heat)
+    val tax = rules.taxPercent(todayHeat)
+    val multiplier = rules.xpMultiplier(todayHeat)
+    val goodDay = Leveling.goodDayXpFor(habits)
+    val todayXp = ledger.day(ledger.today)?.xp ?: 0L
+    val next = ledger.level.level + 1
+    val daysLeft = Leveling.goodDaysToNext(ledger.totalXp, goodDay, multiplier)
+    val count = NumberFormat.getIntegerInstance()
+
+    SystemPanel(Modifier.fillMaxWidth(), title = "HOW XP WORKS") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("+${Leveling.XP_PER_QUEST} XP", style = BbhType.Title, color = Bbh.Primary, fontFamily = SystemFont)
+            Spacer(Modifier.width(Space.sm))
+            Text("for each quest you finish", style = BbhType.Body, color = Bbh.Text)
+        }
+        Text(
+            "A quest done more than once a day pays its share each time: Brush teeth 0/2 pays " +
+                "+${Leveling.questXp(1, 2)} a brush. A make-up pays the same. Nothing else pays: no streak or " +
+                "perfect-day bonus, and targets are just measures. Milestones pay their own one-off reward.",
+            style = BbhType.Caption, color = Bbh.Muted,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            StatTile("+" + count.format(todayXp), "XP today", Modifier.weight(1f), color = Bbh.Primary)
+            StatTile(count.format(goodDay), "A good day", Modifier.weight(1f), color = Bbh.Crystal)
+            StatTile(count.format(ledger.level.xpToGo), "XP to level $next", Modifier.weight(1f), color = Bbh.Hazmat)
+        }
+        if (daysLeft != null) {
+            Text("${Leveling.goodDaysText(daysLeft)} to Level $next", style = BbhType.Body, color = Bbh.Hazmat,
+                fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            "A good day is every quest due that day done: about ${Leveling.questsPerDay(goodDay)} quests on your list. " +
+                "Levels are sized for ${Leveling.TYPICAL_QUESTS} quests a day (${Leveling.GOOD_DAY_XP} XP): level 1 " +
+                "takes one good day, each level a little more, and from level ${Leveling.FLAT_FROM_LEVEL} every " +
+                "level takes a week.",
+            style = BbhType.Caption, color = Bbh.Muted,
+        )
+        if (tax > 0) {
+            Text(
+                "Heat tax: −$tax% while ${todayHeat.label}. A quest pays " +
+                    "${Math.round(Leveling.XP_PER_QUEST * multiplier)} XP until you cool off.",
+                style = BbhType.BodySmall, color = heatColor(todayHeat), fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
+            Text(
+                "${rules.style.label} drain: at your level a night that ends Hot takes " +
+                    "${rules.xpDrain(HeatLevel.HOT.min, ledger.totalXp)} XP, Wanted " +
+                    "${rules.xpDrain(HeatLevel.WANTED.min, ledger.totalXp)}." +
+                    if (ledger.tonightDrain > 0) " Tonight: −${ledger.tonightDrain} XP if the day ended now." else "",
+                style = BbhType.Caption, color = Bbh.Danger, fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

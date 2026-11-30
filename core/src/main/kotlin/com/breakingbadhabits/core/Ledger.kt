@@ -123,7 +123,7 @@ data class DaySummary(
  *
  * When a miss is judged depends on the schedule:
  *  - daily / fixed weekdays: at the end of the day
- *  - fixed weekdays with grace: when the grace period runs out (a make-up earns half XP)
+ *  - fixed weekdays with grace: when the grace period runs out (a make-up pays like any quest)
  *  - N a week: at the end of Sunday, by however many sessions the week fell short
  *  - until done: never
  *
@@ -270,7 +270,6 @@ class Ledger private constructor(
         const val HEAT_COOL_PERFECT = 25
         const val HEAT_COOL_ACTIVE = 5
         const val HEAT_MAX = 100
-        const val LATE_XP_FACTOR = 0.5
 
         /**
          * The heat one day adds: `round(HEAT_FOR_BLANK_DAY × (misses + skips / 3) / judged)`.
@@ -458,10 +457,8 @@ class Ledger private constructor(
                     // An auto quest can't be failed on a day its source never spoke.
                     val excusable = rules.excuseMissingData && source != AutoSource.NONE && !arrived
 
-                    fun xpFor(factor: Double = 1.0): Long {
-                        val base = progress * Leveling.XP_PER_UNIT + if (complete) Leveling.XP_HABIT_COMPLETE else 0
-                        return (base * Leveling.streakMultiplier(streakBefore) * factor).roundToLong()
-                    }
+                    // XP is quests done, nothing else: see Leveling.questXp.
+                    fun xpFor(): Long = Leveling.questXp(progress, habit.target)
 
                     fun record(row: HabitDay) {
                         rows += row
@@ -569,9 +566,7 @@ class Ledger private constructor(
                                             val owed = habit.target * occurrences
                                             val got = maxOf(tapped, auto).coerceAtMost(owed)
                                             val done = got >= owed
-                                            val base = got * Leveling.XP_PER_UNIT +
-                                                (got / habit.target) * Leveling.XP_HABIT_COMPLETE
-                                            val xp = (base * Leveling.streakMultiplier(streakBefore)).roundToLong()
+                                            val xp = Leveling.questXp(got, habit.target)
                                             val excused = excusable && dayOver && !done
                                             // Logging always wins: a calorie limit missed on a fully
                                             // logged day is honest. Judged, no heat, no grace window.
@@ -630,7 +625,7 @@ class Ledger private constructor(
                                             judge(habit.id, 1)
                                         }
                                         record(HabitDay(habit, true, tapped, auto, progress, streaks[habit.id] ?: 0,
-                                            xpFor(LATE_XP_FACTOR), strict = false, lateFor = pending))
+                                            xpFor(), strict = false, lateFor = pending))
                                         val windowOver = !date.isBefore(pending.plusDays(grace.toLong()))
                                         if (!complete && windowOver) {
                                             settledMisses++
@@ -680,9 +675,9 @@ class Ledger private constructor(
                 // Targets are bonus only: XP when hit, nothing at all when missed. Days before
                 // tracking started don't count.
                 val targetRows = if (date.isBefore(since)) emptyList() else Targets.evaluate(targets, healthDay, dayOver)
-                var dayXp = rows.sumOf { it.xp } + targetRows.sumOf { it.xp } +
-                    if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
-                dayXp = (dayXp * rules.xpMultiplier(heatLevel)).roundToLong()
+                // XP is quests done: targets are measures and a perfect day pays nothing extra
+                // (it still earns shields and cools heat). Heat taxes the lot.
+                val dayXp = (rows.sumOf { it.xp } * rules.xpMultiplier(heatLevel)).roundToLong()
                 totalXp += dayXp
                 // Milestone payouts are added after the heat tax: a long-earned reward isn't docked.
                 val milestoneDay = milestoneTracker.advance(date, rows)

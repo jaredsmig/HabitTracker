@@ -14,7 +14,7 @@ at a time.
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
 - Skip (a third of a miss's heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
-  bonus XP when hit, no penalty when missed
+  measures only (no XP since "Leveling that makes sense"), no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
 - XP popups restyled as a slide-in system card (or minimal pill, or off); thin, expandable Lab banner
 - Reminders (morning, and an evening warning before heat rises) and hourly background sync
@@ -37,6 +37,12 @@ at a time.
 - Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
   on a day it's checked, and going over on such a day is an honest miss (judged, no heat, streak
   still breaks).
+- Leveling that makes sense (approved): XP means quests done, a flat 20 a quest (a share per
+  unit for multi-count quests; make-ups pay the same). No streak multiplier, perfect-day bonus,
+  target XP or half-XP make-ups. Milestones, the heat tax and Classic's drain stay. A level costs
+  good days on a fixed curve sized for ~15 quests a day (300 XP): 1 good day at level 1, +⅓ a
+  level, a week from level 19. Fixed rather than sized from the quest list because the list isn't
+  versioned (archiving or rescheduling rewrites the past). Ranks at levels 3/5/7/11/16/20/27.
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its

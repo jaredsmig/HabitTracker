@@ -45,7 +45,7 @@ data class EditForm(
     val emoji: String = "⭐",
     val scheduleKind: ScheduleKind = ScheduleKind.DAILY,
     val days: Set<DayOfWeek> = emptySet(),
-    /** Fixed days only: how many days late a missed day can still be made up (half XP). */
+    /** Fixed days only: how many days late a missed day can still be made up (for the usual XP). */
     val graceDays: Int = 0,
     /** N-a-week only. */
     val timesPerWeek: Int = 3,

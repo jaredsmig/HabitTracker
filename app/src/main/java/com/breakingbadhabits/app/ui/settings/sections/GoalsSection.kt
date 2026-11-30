@@ -35,7 +35,7 @@ fun GoalsSection(vm: SettingsViewModel) {
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "DAILY TARGETS") {
-        Text("Measured by your phone, not checked off. Hitting one earns bonus XP; missing one costs nothing.",
+        Text("Measured by your phone, not checked off. They pay no XP and missing one costs nothing.",
             color = Bbh.TextDim, fontSize = 12.sp)
         targets.forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -47,13 +47,14 @@ class TargetsTest {
         assertTrue(Targets.evaluate(listOf(steps.copy(enabled = false)), HealthDay(mon, steps = 20_000), true).isEmpty())
     }
 
-    @Test fun `targets add bonus xp and a miss costs nothing`() {
+    @Test fun `targets are measures only - a hit pays no xp and a miss costs nothing`() {
         val habit = Habit(1, "h", "•", Schedule.Daily, createdOn = mon)
         val checkins = listOf(Checkin(1, mon, 1), Checkin(1, mon.plusDays(1), 1))
         val health = mapOf(mon to HealthDay(mon, steps = 12_000))
         val with = Ledger.compute(listOf(habit), checkins, health, mon, mon.plusDays(2), targets = listOf(steps))
         val without = Ledger.compute(listOf(habit), checkins, health, mon, mon.plusDays(2))
-        assertEquals(without.totalXp + Targets.XP_PER_TARGET, with.totalXp)
+        assertEquals("XP is quests done; a hit target adds nothing", without.totalXp, with.totalXp)
+        assertEquals(with.day(mon)!!.habits.sumOf { it.xp }, with.day(mon)!!.xp)
         // Tuesday missed the step target: still a perfect day, still no heat.
         assertTrue(with.day(mon.plusDays(1))!!.perfect)
         assertEquals(0, with.heat)

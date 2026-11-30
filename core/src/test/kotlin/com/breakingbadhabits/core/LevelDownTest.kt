@@ -21,6 +21,7 @@ class LevelDownTest {
 
     private fun habit(id: Long) = Habit(id, "h$id", "•", Schedule.Daily, createdOn = mon)
     private val two = listOf(habit(1), habit(2))
+    private val ten = (1L..10L).map { habit(it) }
 
     private fun ledger(
         habits: List<Habit>,
@@ -34,12 +35,15 @@ class LevelDownTest {
     // ------------------------------------------------------------------ the numbers
 
     @Test fun `the drain is a share of the current level's span`() {
-        val level15 = Leveling.totalXpFor(15) + 10 // span 150 + 40 × 14 = 710
-        assertEquals(710L, Leveling.xpToNext(15))
-        assertEquals(14L, classic.xpDrain(heat = 50, totalXp = level15))  // 2% of 710 = 14.2
-        assertEquals(36L, classic.xpDrain(heat = 75, totalXp = level15))  // 5% of 710 = 35.5
-        assertEquals(0L, classic.xpDrain(heat = 49, totalXp = level15))   // Warm: nothing
-        assertEquals(0L, forgiving.xpDrain(heat = 100, totalXp = level15))
+        val level20 = Leveling.totalXpFor(20) + 10 // a week of good days: 7 × 300 = 2,100
+        assertEquals(2_100L, Leveling.xpToNext(20))
+        assertEquals(42L, classic.xpDrain(heat = 50, totalXp = level20))   // 2% of 2,100
+        assertEquals(105L, classic.xpDrain(heat = 75, totalXp = level20))  // 5% of 2,100
+        assertEquals(0L, classic.xpDrain(heat = 49, totalXp = level20))    // Warm: nothing
+        assertEquals(0L, forgiving.xpDrain(heat = 100, totalXp = level20))
+        // Level 1 (one good day, 300): 6 and 15.
+        assertEquals(6L, classic.xpDrain(heat = 50, totalXp = 100))
+        assertEquals(15L, classic.xpDrain(heat = 75, totalXp = 100))
         assertEquals(0, forgiving.drainPercent(HeatLevel.WANTED))
         assertEquals(2, classic.drainPercent(HeatLevel.HOT))
         assertEquals(5, classic.drainPercent(HeatLevel.WANTED))
@@ -50,53 +54,55 @@ class LevelDownTest {
     // ------------------------------------------------------------------ the replay
 
     @Test fun `a night that ends hot drains 2 percent of the span`() {
-        // Monday perfect (100 XP), Tuesday blank (heat 40, Warm: no drain), Wednesday half done:
-        // 40 + 20 − 5 = 55, Hot. Level 1's span is 150: 2% is 3.
+        // Monday perfect (2 × 20 = 40 XP), Tuesday blank (heat 40, Warm: no drain), Wednesday
+        // half done: 40 + 20 − 5 = 55, Hot. Level 1's span is 300: 2% is 6.
         val l = ledger(two, done(1L..2L, mon) + done(1L..1L, wed), today = thu)
         assertEquals(0L, l.day(tue)!!.xpDrained)
         val wedDay = l.day(wed)!!
         assertEquals(55, l.heat)
-        assertEquals(3L, wedDay.xpDrained)
-        assertEquals("earned XP is not mixed with the drain", 25L, wedDay.xp)
-        assertEquals(100L + 25L - 3L, l.totalXp)
+        assertEquals(6L, wedDay.xpDrained)
+        assertEquals("earned XP is not mixed with the drain", 20L, wedDay.xp)
+        assertEquals(40L + 20L - 6L, l.totalXp)
     }
 
     @Test fun `a night that ends wanted drains 5 percent of the span`() {
-        // Monday perfect (100 XP), Tuesday and Wednesday blank: 80, Wanted. 5% of 150 is 7.5 → 8.
+        // Monday perfect (40 XP), Tuesday and Wednesday blank: 80, Wanted. 5% of 300 is 15.
         val l = ledger(two, done(1L..2L, mon), today = thu)
         assertEquals(80, l.heat)
-        assertEquals(8L, l.day(wed)!!.xpDrained)
-        assertEquals(92L, l.totalXp)
+        assertEquals(15L, l.day(wed)!!.xpDrained)
+        assertEquals(25L, l.totalXp)
     }
 
     @Test fun `forgiving drains nothing`() {
         val l = ledger(two, done(1L..2L, mon), today = mon.plusDays(10), rules = forgiving)
         assertEquals(HeatLevel.WANTED, l.heatLevel)
         assertTrue(l.days.values.all { it.xpDrained == 0L })
-        assertEquals(100L, l.totalXp)
+        assertEquals(40L, l.totalXp)
         assertEquals(0L, l.tonightDrain)
     }
 
     @Test fun `the drain can take you down a level`() {
-        // Monday and Tuesday perfect: 100 + 102 = 202 XP, level 2 (from 150). Then blank days.
-        val checkins = done(1L..2L, mon, tue)
-        val before = ledger(two, checkins, today = wed)
-        assertEquals(202L, before.totalXp)
+        // Ten quests, Monday and Tuesday perfect: 2 × 200 = 400 XP, level 2 (from 300). Then blank.
+        val checkins = done(1L..10L, mon, tue)
+        val before = ledger(ten, checkins, today = wed)
+        assertEquals(400L, before.totalXp)
         assertEquals(2, before.level.level)
-        // Thursday night on: Wanted, 5% of level 2's span (190) = 10 a night, until below 150.
-        val after = ledger(two, checkins, today = mon.plusDays(9))
+        // Thursday night on: Wanted, 5% of level 2's span (400) = 20 a night, until below 300.
+        val after = ledger(ten, checkins, today = mon.plusDays(10))
         assertEquals(1, after.level.level)
         assertEquals(Rank.MR_WHITE, after.rank)
         val drained = after.days.values.sumOf { it.xpDrained }
         assertEquals(after.days.values.sumOf { it.xp } - drained, after.totalXp)
-        assertTrue(after.days.values.any { it.xpDrained == 10L })
+        assertTrue(after.days.values.any { it.xpDrained == 20L })
+        // Back in level 1, the drain is 5% of its span (300): 15.
+        assertTrue(after.days.values.any { it.xpDrained == 15L })
     }
 
     @Test fun `xp never goes below zero`() {
-        // One perfect day (75 XP), then three weeks of nothing.
+        // One quest done once (20 XP), then three weeks of nothing.
         val l = ledger(listOf(habit(1)), done(1L..1L, mon), today = mon.plusDays(22))
         assertEquals(0L, l.totalXp)
-        assertEquals(75L, l.days.values.sumOf { it.xpDrained })
+        assertEquals(20L, l.days.values.sumOf { it.xpDrained })
         assertTrue(l.days.values.all { it.xpDrained >= 0 })
         assertEquals(1, l.level.level)
     }
@@ -105,17 +111,19 @@ class LevelDownTest {
         // Tue, Wed blank (80, Wanted). Thursday perfect: 80 − 25 = 55, still Hot. Friday perfect:
         // 30, Warm, and the drain stops.
         val l = ledger(two, done(1L..2L, mon, thu, fri), today = fri.plusDays(1))
-        assertEquals(8L, l.day(wed)!!.xpDrained)
-        // Thursday's 60 XP (taxed 40% while Wanted) lifts 92 to 152, level 2: 2% of 190 is 4.
-        assertEquals(60L, l.day(thu)!!.xp)
-        assertEquals(4L, l.day(thu)!!.xpDrained)
+        assertEquals(15L, l.day(wed)!!.xpDrained)
+        // Thursday's 40 XP is taxed 40% while Wanted: 24. Then 2% of level 1's 300 is 6.
+        assertEquals(24L, l.day(thu)!!.xp)
+        assertEquals(6L, l.day(thu)!!.xpDrained)
+        // Friday starts Hot: 40 taxed 15% is 34. It ends Warm, so nothing drains.
+        assertEquals(34L, l.day(fri)!!.xp)
         assertEquals(0L, l.day(fri)!!.xpDrained)
         assertEquals(30, l.heat)
     }
 
     @Test fun `a pause day drains nothing`() {
         val l = Ledger.compute(two, done(1L..2L, mon), emptyMap(), mon, fri, rules = classic, paused = setOf(thu))
-        assertEquals(8L, l.day(wed)!!.xpDrained)
+        assertEquals(15L, l.day(wed)!!.xpDrained)
         assertEquals(0L, l.day(thu)!!.xpDrained)
     }
 
@@ -140,7 +148,7 @@ class LevelDownTest {
         // Tuesday blank (40). Today is Wednesday, nothing done yet: tonight would end at 80.
         val today = ledger(two, done(1L..2L, mon), today = wed)
         assertEquals(80, today.tonightHeat)
-        assertEquals(8L, today.tonightDrain)
+        assertEquals(15L, today.tonightDrain)
         assertEquals(today.tonightDrain, ledger(two, done(1L..2L, mon), today = thu).day(wed)!!.xpDrained)
         // Doing the whole day cools it to 15: no drain tonight.
         val worked = ledger(two, done(1L..2L, mon, wed), today = wed)
@@ -154,8 +162,8 @@ class LevelDownTest {
             id = 1, name = "Lighter", emoji = "•", measure = MilestoneMeasure.WEIGHT,
             startValue = 200.0, targetValue = 180.0, startDate = day0, dueDate = day0.plusDays(40),
         )
-        val habits = listOf(habit(1))
-        val checkins = done(1L..1L, day0) // 75 XP on day 0, then nothing: Wanted from day 2
+        val habits = ten
+        val checkins = done(1L..10L, day0) // 200 XP on day 0, then nothing: Wanted from day 2
         val reached = day0.plusDays(6)
         val health = mapOf(reached to HealthDay(reached, weightLb = 179.0))
         val without = Ledger.compute(habits, checkins, health, day0, day0.plusDays(8), rules = classic)
