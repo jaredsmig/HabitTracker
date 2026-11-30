@@ -21,6 +21,7 @@ import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Leveling
 import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.Rank
+import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,6 +51,8 @@ data class TodayUi(
     /** Counts for the header, taken before hiding anything. */
     val doneCount: Int = 0,
     val dueCount: Int = 0,
+    /** Skipped or snoozed today: in [dueCount], not done. */
+    val parkedCount: Int = 0,
     /** Habit id → what its automatic rule sees right now ("6,212 of 8,000 steps"). */
     val autoStatus: Map<Long, String> = emptyMap(),
 )
@@ -193,7 +196,10 @@ class TodayViewModel @Inject constructor(
             hideCompleted = hide,
             hiddenDone = if (hide) rows.count { it.complete } else 0,
             doneCount = done,
-            dueCount = rows.count { it.due && !it.skipped && !it.snoozed },
+            // Skipped and snoozed quests stay in the count: they pay nothing today, so they count
+            // as not done, the same as the share the XP comes from. (A parked one-off isn't owed.)
+            dueCount = rows.count { it.due && !(it.snoozed && it.habit.schedule is Schedule.UntilDone) },
+            parkedCount = rows.count { it.skipped || (it.snoozed && it.habit.schedule !is Schedule.UntilDone) },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
