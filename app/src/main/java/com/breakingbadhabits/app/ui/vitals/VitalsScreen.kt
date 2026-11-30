@@ -1,7 +1,6 @@
 package com.breakingbadhabits.app.ui.vitals
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,46 +8,90 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.health.HealthStatus
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
-import com.breakingbadhabits.app.ui.components.EmptyState
 import com.breakingbadhabits.app.ui.components.QuickSyncLine
 import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.components.StatTile
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
-import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.HealthDay
+import com.breakingbadhabits.core.TargetKind
+import com.breakingbadhabits.core.TrendBar
+import com.breakingbadhabits.core.TrendPeriod
+import com.breakingbadhabits.core.Trends
+import com.breakingbadhabits.core.WeightChange
+import com.breakingbadhabits.core.XpBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
+
+/**
+ * The Stats charts for one period, worked out from the replay and the stored Health Connect days
+ * (see core [Trends]). Nothing here is stored.
+ */
+data class StatsUi(
+    val loaded: Boolean = false,
+    val period: TrendPeriod = TrendPeriod.MONTH,
+    /** The period's days, oldest first: one slot each on the weight chart. */
+    val dates: List<LocalDate> = emptyList(),
+    val weights: List<Double?> = emptyList(),
+    /** 7-day moving average of the weigh-ins; null where there were none that week. */
+    val average: List<Double?> = emptyList(),
+    val weightChange: WeightChange? = null,
+    val steps: List<TrendBar> = emptyList(),
+    val calories: List<TrendBar> = emptyList(),
+    /** Null while that target is switched off. */
+    val activeMinutes: List<TrendBar>? = null,
+    val activeCalories: List<TrendBar>? = null,
+    val xp: List<XpBar> = emptyList(),
+)
+
+private fun statsFor(game: GameState, period: TrendPeriod): StatsUi {
+    val ledger = game.ledger
+    val today = ledger.today
+    val dates = Trends.dates(today, period)
+    val weights = game.health.values.mapNotNull { d -> d.weightLb?.let { d.date to it } }.toMap()
+    fun bars(kind: TargetKind) = Trends.bars(kind, today, period, ledger.days, game.health)
+    fun ifOn(kind: TargetKind) = if (Trends.targetOn(ledger.days, today, kind)) bars(kind) else null
+    return StatsUi(
+        loaded = true,
+        period = period,
+        dates = dates,
+        weights = dates.map { weights[it] },
+        average = Trends.movingAverage(weights, dates),
+        weightChange = Trends.weightChange(weights, dates),
+        steps = bars(TargetKind.STEPS),
+        calories = bars(TargetKind.CALORIES_MAX),
+        activeMinutes = ifOn(TargetKind.ACTIVE_MINUTES),
+        activeCalories = ifOn(TargetKind.ACTIVE_CALORIES),
+        xp = Trends.xpBars(ledger, period),
+    )
+}
 
 @HiltViewModel
 class VitalsViewModel @Inject constructor(
@@ -62,6 +105,16 @@ class VitalsViewModel @Inject constructor(
 
     private val _healthDays = MutableStateFlow<List<HealthDay>>(emptyList())
     val healthDays: StateFlow<List<HealthDay>> = _healthDays.asStateFlow()
+
+    /** Week, month or three months; a month to start with. Not saved: it's how you look, not a setting. */
+    private val period = MutableStateFlow(TrendPeriod.MONTH)
+
+    val stats: StateFlow<StatsUi> = combine(repo.state, period) { game, p -> statsFor(game, p) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUi())
+
+    fun setPeriod(p: TrendPeriod) {
+        period.value = p
+    }
 
     val permissionContract = health.permissionContract()
     val permissions = health.permissions
@@ -77,14 +130,17 @@ class VitalsViewModel @Inject constructor(
 }
 
 /**
- * What your phone measured: today's numbers and the last two weeks. How syncing went, source by
- * source, is in Settings → Sync & connections ([onOpenSync]); here it's one line.
+ * The Stats tab (route "vitals", its old name): today's numbers, then how things went over a
+ * week, a month or three months: weight, steps, calories, active time, XP and heat, all drawn
+ * from what is already stored. How syncing went, source by source, is in Settings → Sync &
+ * connections ([onOpenSync]); here it's one line.
  */
 @Composable
 fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) {
     val status by vm.status.collectAsStateWithLifecycle()
     val days by vm.healthDays.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val stats by vm.stats.collectAsStateWithLifecycle()
     val launcher = rememberLauncherForActivityResult(vm.permissionContract) { vm.syncNow() }
 
     Column(
@@ -92,7 +148,7 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
             .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
-        ScreenHeader("Vitals", subtitle = "What your phone measured", edge = 0.dp)
+        ScreenHeader("Stats", subtitle = "How you're doing over time", edge = 0.dp)
         when (status) {
             HealthStatus.CONNECTED -> QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync)
             HealthStatus.NEEDS_PERMISSION -> SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
@@ -122,32 +178,23 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
             }
         }
 
-        if (days.isEmpty()) {
-            EmptyState(
-                emoji = "📡",
-                title = "Nothing synced yet",
-                body = "Once Health Connect is connected, the last two weeks of steps, food and weight show up here.",
-            )
-        } else {
-            SystemPanel(Modifier.fillMaxWidth(), title = "LAST 14 DAYS") {
-                Row(Modifier.fillMaxWidth()) {
-                    listOf("Day" to 1.1f, "Steps" to 1f, "kcal" to 1f, "lb" to .8f).forEach { (h, w) ->
-                        Text(h.uppercase(), Modifier.weight(w), style = BbhType.Label, letterSpacing = 1.sp, color = Bbh.Muted)
-                    }
-                }
-                days.forEachIndexed { i, d ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.xs))
-                            .background(if (i % 2 == 0) Bbh.Surface2 else Color.Transparent)
-                            .padding(vertical = Space.xs),
-                    ) {
-                        Text(d.date.format(DateTimeFormatter.ofPattern("EEE M/d")), Modifier.weight(1.1f), style = BbhType.Caption)
-                        Text(d.steps?.let { "%,d".format(it) } ?: "—", Modifier.weight(1f), style = BbhType.Caption)
-                        Text(d.caloriesIn?.let { "%,.0f".format(it) } ?: "—", Modifier.weight(1f), style = BbhType.Caption)
-                        Text(d.weightLb?.let { "%.1f".format(it) } ?: "—", Modifier.weight(.8f), style = BbhType.Caption)
-                    }
-                }
+        // ---- over time
+        PeriodSwitch(stats.period, onPick = vm::setPeriod)
+        if (stats.loaded) {
+            WeightChart(stats)
+            TargetChart(TargetKind.STEPS, "STEPS", stats.steps, stats.period,
+                "Steps from your phone or watch show up here once Health Connect sends them.")
+            TargetChart(TargetKind.CALORIES_MAX, "CALORIES", stats.calories, stats.period,
+                "Log food in Cronometer and each day's total shows up here, against your limit.")
+            stats.activeMinutes?.let {
+                TargetChart(TargetKind.ACTIVE_MINUTES, "ACTIVE TIME", it, stats.period,
+                    "Workouts from Health Connect show up here as minutes a day.")
             }
+            stats.activeCalories?.let {
+                TargetChart(TargetKind.ACTIVE_CALORIES, "ACTIVITY BURN", it, stats.period,
+                    "Activity calories from Health Connect show up here.")
+            }
+            XpHeatChart(stats.xp, stats.period)
         }
     }
 }

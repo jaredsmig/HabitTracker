@@ -31,7 +31,7 @@ class PrivacyActivity : ComponentActivity() {
                     Text(
                         "It reads your steps, food (including what Cronometer logs), weight and workouts from " +
                             "Health Connect, so habits like \"Weigh myself\" and \"Track meal\" can tick themselves off " +
-                            "and the Vitals tab can show your day.\n\n" +
+                            "and the Stats tab can show your day.\n\n" +
                             "It only reads. Nothing is written to Health Connect, and nothing leaves your phone — " +
                             "the data is stored in the app's own database on this device."
                     )

@@ -7,7 +7,7 @@ at a time.
 
 - The Finch goal list, editable: daily, weekly days, until-done, multi-count (0/2, 0/3)
 - Week strip with check-offs on past days, levels/ranks/heat/purity/attributes, drawn avatar
-- Health Connect: steps, Cronometer nutrition, weight, workouts → auto-complete + Vitals tab
+- Health Connect: steps, Cronometer nutrition, weight, workouts → auto-complete + Stats tab (was Vitals)
 - Optional link per quest (website or app link) — tap to jump to Duolingo, YNAB, Cronometer…
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
 - Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
@@ -31,7 +31,7 @@ at a time.
   from the app: too much to maintain. Each quest still stores its old value so backups and Lab
   snapshots load; nothing reads it.
 - Sync detail (what each source sent, permissions, the raw food log) lives only in Settings →
-  Sync & connections; Today and Vitals show one "Synced 3m ago" line with a Sync button.
+  Sync & connections; Today and Stats show one "Synced 3m ago" line with a Sync button.
 - No meal guessing: Cronometer sends Health Connect no meal names and unreliable times, so food
   data gives only the day's kcal and whether any food (with calories) was logged.
 - Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
@@ -85,5 +85,9 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
    (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
    notifications?
 6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).
-7. **History & charts**: weight trend, steps, calories vs target, per-quest streak calendar.
+7. **History & charts** (in the "History & charts" PR): the Vitals tab becomes **Stats**, with a
+   Week / Month / 3 months switch and hand-drawn charts (weight trend with a 7-day average, steps
+   and calories against each day's goal or limit as the replay judged it, active time and activity
+   burn when on, XP with heat and level-ups); each quest gets a full history page (month calendars,
+   streaks, 30/90-day completion, total XP). No new data: all read from the replay.
 
