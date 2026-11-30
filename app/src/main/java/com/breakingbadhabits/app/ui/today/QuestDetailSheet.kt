@@ -69,6 +69,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import com.breakingbadhabits.app.ui.components.HintLine
 
 /**
  * A quest up close, Finch-style: big emoji and name, the day's progress with large controls,
@@ -163,8 +164,9 @@ fun QuestDetailSheet(
                         }
                     }
                 } else if (auto && !habit.checkableByHand && !parked) {
-                    Text("⚡ Checks itself off from ${sourceName(habit.autoRule.source)}. You can't check it by hand.",
-                        style = BbhType.Caption, color = Bbh.Muted)
+                    HintLine("⚡ Checks itself off from ${sourceName(habit.autoRule.source)}",
+                        "You can't check it by hand. Some days the data won't show it? Edit → Auto-complete → " +
+                            "\"Also check off by hand\".")
                     if (row.manual > 0) {
                         TextButton(onClick = onMinus) { Text("Clear an old hand check", color = Bbh.Muted) }
                     }
@@ -227,8 +229,8 @@ fun QuestDetailSheet(
                     }
                     sync.phase?.let { Text("⟳ $it", style = BbhType.Caption, color = Bbh.Primary) }
                     if (!habit.checkableByHand) {
-                        Text("Some days the data won't show it? Edit → Auto-complete → \"Let me also check it off by hand\".",
-                            style = BbhType.Caption, color = Bbh.Muted)
+                        HintLine("Data won't show it some days?", "Edit → Auto-complete → \"Also check off by hand\", " +
+                            "and you can tap it done yourself.")
                     }
                 }
             }
@@ -270,8 +272,8 @@ fun QuestDetailSheet(
                     style = BbhType.Caption, color = Bbh.Muted,
                 )
             } else {
-                Text("Skip and snooze are for quests on a fixed schedule. This one is already flexible.",
-                    style = BbhType.Caption, color = Bbh.Muted)
+                HintLine("No skip or snooze here", "Skip and snooze are for quests on a fixed schedule. This one is " +
+                    "already flexible.")
             }
         }
     }

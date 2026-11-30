@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.height
+import com.breakingbadhabits.app.Features
+import com.breakingbadhabits.app.ui.components.HintLine
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
 import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.components.Stepper
 import com.breakingbadhabits.app.ui.theme.Space
@@ -100,7 +103,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                                 label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
                         }
                     }
-                    Text("Missed a day? Allow making it up later:", color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Make-up days", "Missed a day? Allow making it up later, for the usual XP. " +
+                        "+1 day: you can still check it off the day after.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days").forEach { (g, label) ->
                             FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },
@@ -114,8 +118,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         onMinus = { vm.edit { it.copy(timesPerWeek = (it.timesPerWeek - 1).coerceAtLeast(1)) } },
                         onPlus = { vm.edit { it.copy(timesPerWeek = (it.timesPerWeek + 1).coerceAtMost(7)) } },
                     )
-                    Text("Shows up every day until the week's quota is done. Only a week that ends short counts as missed.",
-                        color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Shows daily until done", "Shows up every day until the week's quota is done. " +
+                        "Only a week that ends short counts as missed.")
                 }
                 if (f.scheduleKind == ScheduleKind.PER_MONTH) {
                     Stepper(
@@ -123,8 +127,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         onMinus = { vm.edit { it.copy(timesPerMonth = (it.timesPerMonth - 1).coerceAtLeast(1)) } },
                         onPlus = { vm.edit { it.copy(timesPerMonth = (it.timesPerMonth + 1).coerceAtMost(31)) } },
                     )
-                    Text("Shows up every day until the month's quota is done. Only a month that ends short counts as missed.",
-                        color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Shows daily until done", "Shows up every day until the month's quota is done. " +
+                        "Only a month that ends short counts as missed.")
                 }
                 Stepper(
                     "Times per day", f.target,
@@ -135,7 +139,9 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
 
             SystemPanel(title = "AUTO-COMPLETE") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AutoKind.entries.forEach { k ->
+                    // Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
+                    // uses it still shows its choice, so it can be kept or changed.
+                    AutoKind.entries.filter { it != AutoKind.LIFT || Features.LIFT_ENABLED || f.autoKind == it }.forEach { k ->
                         FilterChip(selected = f.autoKind == k, onClick = { vm.edit { it.copy(autoKind = k) } },
                             label = { Text(k.label) })
                     }
@@ -162,14 +168,14 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                 }
                 if (f.autoKind == AutoKind.YNAB_CLEAN) {
-                    Text("Completes each day YNAB has nothing left to categorize or approve and no category is " +
-                        "overspent. Connect YNAB in Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Needs YNAB connected in Settings", "Completes each day YNAB has nothing left to " +
+                        "categorize or approve and no category is overspent. Connect YNAB in Settings first.")
                 }
                 if (f.autoKind == AutoKind.YNAB_RECONCILED) {
-                    Text("Completes once the accounts below have all been reconciled since the period began: since " +
-                        "Monday for once a week, since the 1st for once a month. Pick one account, a group, or all. " +
-                        "Want them separate? Make one reconcile quest per account or group.",
-                        color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Pick the accounts", "Completes once the accounts below have all been reconciled " +
+                        "since the period began: since Monday for once a week, since the 1st for once a month. " +
+                        "Pick one account, a group, or all. Want them separate? Make one reconcile quest per " +
+                        "account or group.")
                     val accounts by vm.ynabAccounts.collectAsStateWithLifecycle()
                     val connected by vm.ynabConnected.collectAsStateWithLifecycle()
                     LaunchedEffect(Unit) { vm.loadYnabAccounts() }
@@ -201,8 +207,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                 }
                 if (f.autoKind == AutoKind.LIFT) {
-                    Text("Completes when you finish a workout in the Lift tab with at least one set checked off. " +
-                        "Pick a routine to count only workouts started from it.", color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Pick a routine, or any workout", "Completes when you finish a workout in the Lift " +
+                        "tab with at least one set checked off. Pick a routine to count only workouts started from it.")
                     val routines by vm.liftRoutines.collectAsStateWithLifecycle()
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
@@ -224,20 +230,17 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 }
                 if (f.autoKind != AutoKind.NONE && f.autoKind != AutoKind.DIARY) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Let me also check it off by hand")
-                            Text(
-                                if (f.handToo) "Completes from the data, or when you tap it. For days the data won't show it."
-                                else "Only the data completes it; tapping explains what it's waiting for.",
-                                color = Bbh.TextDim, fontSize = 13.sp,
-                            )
-                        }
+                        LabelWithInfo(
+                            "Also check off by hand",
+                            "On: completes from the data, or when you tap it. For days the data won't show it.\n\n" +
+                                "Off: only the data completes it; tapping explains what it's waiting for.",
+                            Modifier.weight(1f),
+                        )
                         Switch(checked = f.handToo, onCheckedChange = { on -> vm.edit { it.copy(handToo = on) } })
                     }
                 }
                 if (f.autoKind == AutoKind.DIARY) {
-                    Text("Check it once your whole day is in Cronometer. It isn't per meal.",
-                        color = Bbh.TextDim, fontSize = 13.sp)
+                    HintLine("Once a day, not per meal", "Check it once your whole day is in Cronometer. It isn't per meal.")
                 }
             }
 

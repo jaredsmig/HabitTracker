@@ -58,6 +58,12 @@ at a time.
   only when its name looks like the old one. Nothing else about it changes.
 - Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
   sentence of each "What changed" bullet), with the full notes behind a toggle.
+- Lift is built but hidden behind a flag until the owner wants it (`Features.LIFT_ENABLED`). The
+  tables, the migration and the backup fields stay; a quest already using "Workout logged in Lift"
+  still loads and completes.
+- Less text: screens show a short label and at most one short helper line; the longer "why" and
+  "how" sit behind a small ⓘ that opens on tap. Errors stay visible. The Game guide keeps its full
+  text.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only

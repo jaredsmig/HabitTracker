@@ -30,6 +30,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToLong
+import com.breakingbadhabits.app.ui.components.InfoTip
+import androidx.compose.ui.Alignment
 
 // ---- formatting, in the app's usual style: "8,412", "198.2"
 
@@ -116,7 +118,8 @@ internal fun WeightChart(ui: StatsUi) {
                     selected, { selected = it }, { reveal.value }, m,
                 )
             }
-            Legend {
+            Legend("Each dot is a weigh-in. The line is the 7-day average, which smooths out day-to-day swings. " +
+                "Tap the chart to read a day.") {
                 LegendItem(Bbh.Muted, "Weigh-in", dot = true)
                 LegendItem(Bbh.Primary, "7-day average", line = true)
             }
@@ -176,7 +179,16 @@ internal fun TargetChart(kind: TargetKind, title: String, bars: List<TrendBar>, 
                     selected, { selected = it }, { reveal.value }, m,
                 )
             }
-            Legend {
+            Legend(
+                listOfNotNull(
+                    "Each bar is a day's ${kind.label.lowercase()}; over three months, each bar is a 7-day average.",
+                    if (anyGoal) "The tick across a bar is that day's ${if (kind.atMost) "limit" else "goal"}." else null,
+                    if (kind.atMost && anyGoal) "Green: under the limit. Red: over it." else null,
+                    if (!kind.atMost && anyGoal) "Green: goal hit." else null,
+                    if (bars.any { it.dimmed }) "Faded: the food diary wasn't marked complete that day." else null,
+                    "Tap a bar to read it.",
+                ).joinToString(" "),
+            ) {
                 if (kind.atMost && !anyGoal) {
                     // Show only: no limit was set on any of these days, so nothing to be under.
                     LegendItem(normal, "Logged")
@@ -278,7 +290,8 @@ internal fun XpHeatChart(bars: List<XpBar>, period: TrendPeriod) {
                     selected, { selected = it }, { reveal.value }, m,
                 )
             }
-            Legend {
+            Legend("Bars are the XP earned (scale on the left). The red line is heat, 0 to ${Ledger.HEAT_MAX} " +
+                "(scale on the right). Dots mark level-ups. Tap a bar to read it.") {
                 LegendItem(Bbh.Primary, "XP (left)")
                 LegendItem(Bbh.Danger, "Heat (right)", line = true)
                 if (ups.isNotEmpty()) LegendItem(Bbh.Warning, "Level up", dot = true)
@@ -289,10 +302,13 @@ internal fun XpHeatChart(bars: List<XpBar>, period: TrendPeriod) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Legend(content: @Composable () -> Unit) {
+private fun Legend(info: String? = null, content: @Composable () -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Space.md),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
-    ) { content() }
+    ) {
+        content()
+        if (info != null) InfoTip(info, Modifier.align(Alignment.CenterVertically), title = "Reading this chart")
+    }
 }

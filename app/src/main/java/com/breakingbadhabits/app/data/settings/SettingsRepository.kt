@@ -39,7 +39,7 @@ enum class TargetStyle(val label: String) { RINGS("Rings"), BARS("Bars") }
  * Either way, going over shows the red warning on Today.
  */
 enum class CalorieRingStyle(val label: String, val blurb: String) {
-    BUDGET("Budget (empties)", "Shows what's left. Starts full, drains as you eat, and turns red past the limit"),
+    BUDGET("Budget (empties)", "Shows what's left; red past the limit"),
     EATEN("Eaten (fills)", "Fills up as you eat, like the other rings"),
 }
 

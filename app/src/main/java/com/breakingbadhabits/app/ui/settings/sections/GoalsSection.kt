@@ -47,6 +47,8 @@ import com.breakingbadhabits.core.Targets
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import com.breakingbadhabits.app.ui.components.HintLine
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
 
 /**
  * Goals & targets: milestones (goals with a deadline, on their own pages), the daily targets
@@ -70,9 +72,10 @@ fun GoalsSection(vm: SettingsViewModel, onMilestones: () -> Unit) {
         onClick = onMilestones,
     )
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "DAILY TARGETS") {
-        Text("Measured by your phone, not checked off. They pay no XP and missing one costs nothing.",
-            color = Bbh.TextDim, fontSize = 12.sp)
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "DAILY TARGETS",
+        info = "Measured by your phone, not checked off. They pay no XP and missing one costs nothing.",
+    ) {
         targets.forEachIndexed { i, t ->
             if (i > 0) HorizontalDivider(color = Bbh.Outline)
             TargetEditor(t, history, vm)
@@ -141,11 +144,12 @@ private fun TargetEditor(t: Target, history: Map<LocalDate, HealthDay>, vm: Sett
             when (t.mode) {
                 GoalMode.FIXED -> Unit
                 GoalMode.SHOW_ONLY ->
-                    Caption("No limit. Today shows what Cronometer logged; tap it there to open Cronometer.")
+                    HintLine("No limit", "Today shows what Cronometer logged; tap it there to open Cronometer.")
                 GoalMode.RAMP -> {
-                    Caption(
+                    HintLine(
+                        "A step each Monday",
                         if (down) "Comes down from what you eat now to your goal, a step each Monday."
-                        else "Climbs from where you are now to your goal, a step each Monday."
+                        else "Climbs from where you are now to your goal, a step each Monday.",
                     )
                     LabeledRow("Goal") {
                         GoalField(t.endGoal ?: t.goal, t.kind) { g -> vm.updateTarget(t.kind) { it.copy(endGoal = g) } }
@@ -180,9 +184,10 @@ private fun TargetEditor(t: Target, history: Map<LocalDate, HealthDay>, vm: Sett
                     }
                 }
                 GoalMode.BEAT_RECENT -> {
-                    Caption(
+                    HintLine(
+                        "Resets each Monday",
                         if (down) "Each Monday: your median intake of the last 14 days with food logged, minus a bit."
-                        else "Each Monday: your median of the last 14 days with data, plus a bit."
+                        else "Each Monday: your median of the last 14 days with data, plus a bit.",
                     )
                     Stepper(
                         if (down) "Below your median, %" else "Above your median, %", t.pct,
@@ -232,14 +237,14 @@ private fun LabeledRow(label: String, content: @Composable () -> Unit) {
     }
 }
 
-@Composable
-private fun Caption(text: String) {
-    Text(text, style = BbhType.Caption, color = Bbh.Muted)
-}
+/** A goal preview: one short line in view, the full sentence behind the ⓘ. */
+private data class GoalPreview(val short: String, val detail: String)
 
 @Composable
-private fun Preview(text: String) {
-    if (text.isNotBlank()) Text(text, style = BbhType.BodySmall, color = Bbh.Primary, fontWeight = FontWeight.Medium)
+private fun Preview(p: GoalPreview?) {
+    if (p == null) return
+    LabelWithInfo(p.short, p.detail, style = BbhType.BodySmall, color = Bbh.Primary, fontWeight = FontWeight.Medium,
+        infoTitle = "How it's worked out")
 }
 
 private fun n(value: Int) = "%,d".format(value)
@@ -249,10 +254,10 @@ private fun n(value: Int) = "%,d".format(value)
  * reads the same way going down: "Starts at 2,350 (your recent median) → 1,900 kcal by Mar 1,
  * −50 a week."
  */
-private fun rampPreview(t: Target, history: Map<LocalDate, HealthDay>, today: LocalDate): String {
-    val end = t.endGoal ?: return ""
-    val endDate = t.endDate ?: return ""
-    val baseline = t.baseline ?: return ""
+private fun rampPreview(t: Target, history: Map<LocalDate, HealthDay>, today: LocalDate): GoalPreview? {
+    val end = t.endGoal ?: return null
+    val endDate = t.endDate ?: return null
+    val baseline = t.baseline ?: return null
     val start = t.startDate ?: today
     val unit = t.kind.unit
     val by = endDate.format(shortDate)
@@ -260,9 +265,10 @@ private fun rampPreview(t: Target, history: Map<LocalDate, HealthDay>, today: Lo
     val median = Targets.recentMedian(t.kind, history, before = start)
     val from = if (median != null) "your recent median" else "your old goal; too little recent data"
     if (if (t.kind.atMost) baseline <= end else baseline >= end) {
-        return "Your starting point (${n(baseline)}, $from) is already at ${n(end)} $unit, so the goal is ${n(end)} every day."
+        return GoalPreview("Goal: ${n(end)} $unit every day",
+            "Your starting point (${n(baseline)}, $from) is already at ${n(end)} $unit, so the goal is ${n(end)} every day.")
     }
-    if (today.isAfter(endDate)) return "Reached ${n(end)} $unit on $by. It stays there."
+    if (today.isAfter(endDate)) return GoalPreview("Reached ${n(end)} $unit", "Reached ${n(end)} $unit on $by. It stays there.")
     val first = Targets.goalFor(t, start, history)
     val perWeek = Targets.rampPerWeek(t)?.roundToInt()
     val line = "Starts at ${n(first)} ($from) → ${n(end)} $unit by $by" + when {
@@ -271,19 +277,22 @@ private fun rampPreview(t: Target, history: Map<LocalDate, HealthDay>, today: Lo
         else -> "."
     }
     val now = Targets.goalFor(t, today, history)
-    return if (now != first) "$line This week: ${n(now)}." else line
+    return GoalPreview(
+        "This week: ${n(now)} → ${n(end)} $unit by $by",
+        if (now != first) "$line This week: ${n(now)}." else line,
+    )
 }
 
 /**
  * "This week: 7,200 steps (your median 6,500 + 10%)." For the calorie limit: "This week:
  * 1,890 kcal (your median 2,100 − 10%)."
  */
-private fun beatPreview(t: Target, history: Map<LocalDate, HealthDay>, today: LocalDate): String {
+private fun beatPreview(t: Target, history: Map<LocalDate, HealthDay>, today: LocalDate): GoalPreview? {
     val g = Targets.goalDetail(t, today, history)
     val unit = t.kind.unit
     val median = g.median?.roundToInt()
     val sign = if (t.kind.atMost) "−" else "+"
-    return when {
+    val detail = when {
         g.basis == GoalBasis.MEDIAN && median != null ->
             "This week: ${n(g.goal)} $unit (your median ${n(median)} $sign ${t.pct}%). Sets itself again each Monday."
         g.basis == GoalBasis.FLOOR && median != null && t.kind.atMost ->
@@ -294,6 +303,7 @@ private fun beatPreview(t: Target, history: Map<LocalDate, HealthDay>, today: Lo
             "This week: ${n(g.goal)} $unit, your floor. Too little recent data for a median yet."
         t.kind.atMost ->
             "This week: ${n(g.goal)} $unit, your typed limit. Too little food logged for a median yet."
-        else -> ""
+        else -> return null
     }
+    return GoalPreview("This week: ${n(g.goal)} $unit", detail)
 }

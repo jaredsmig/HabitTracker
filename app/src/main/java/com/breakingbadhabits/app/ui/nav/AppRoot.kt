@@ -47,6 +47,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.breakingbadhabits.app.AppChannel
+import com.breakingbadhabits.app.Features
 import com.breakingbadhabits.app.MainViewModel
 import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
@@ -70,10 +71,11 @@ import androidx.compose.material.icons.filled.FitnessCenter
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
-private val tabs = listOf(
+private val tabs = listOfNotNull(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
-    Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter),
+    // Lift is built but hidden until the owner wants it (Features.LIFT_ENABLED).
+    if (Features.LIFT_ENABLED) Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter) else null,
     // Shown as Stats; the route keeps its old name.
     Tab("vitals", "Stats", Icons.Filled.BarChart),
     Tab("settings", "Settings", Icons.Filled.Settings),
@@ -238,7 +240,8 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("milestoneEdit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 MilestoneEditScreen(onDone = { nav.popBackStack() })
             }
-            liftGraph(nav)
+            // Lift pages are only reached from the Lift tab, so they go when it does.
+            if (Features.LIFT_ENABLED) liftGraph(nav)
             composable("vitals") { VitalsScreen(onOpenSync = { openSyncSettings() }) }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 EditHabitScreen(onDone = { nav.popBackStack() })

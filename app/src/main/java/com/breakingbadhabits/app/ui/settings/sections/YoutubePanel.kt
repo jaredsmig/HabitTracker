@@ -40,6 +40,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.breakingbadhabits.app.ui.components.HintLine
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
+import com.breakingbadhabits.app.ui.components.InfoTip
+import androidx.compose.ui.Alignment
 
 /** The YouTube key and the saved video lists. Its own view model, so Settings' stays as it was. */
 @HiltViewModel
@@ -81,13 +85,14 @@ fun YoutubePanel(vm: YoutubeSettingsViewModel = hiltViewModel()) {
     val quests by vm.pickerQuests.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "YOUTUBE") {
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "YOUTUBE",
+        info = "Lets a quest pick a random video from a YouTube channel, by how long you've got: a 20-minute " +
+            "Yoga With Adriene, say. The app only reads public video lists.",
+    ) {
         if (!yt.connected) {
-            Text("Lets a quest pick a random video from a YouTube channel, by how long you've got: a 20-minute " +
-                "Yoga With Adriene, say. The app only reads public video lists.", style = BbhType.BodySmall)
-            Text("HOW TO GET A KEY (free, about 5 minutes)", color = Bbh.Crystal, style = BbhType.Caption,
-                fontWeight = FontWeight.Bold)
-            Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+            LabelWithInfo(
+                "How to get a key (free, 5 min)",
                 listOf(
                     "Open console.cloud.google.com and sign in with any Google account.",
                     "Project picker at the top → New project. Any name. Create, then select it.",
@@ -95,14 +100,12 @@ fun YoutubePanel(vm: YoutubeSettingsViewModel = hiltViewModel()) {
                     "APIs & Services → Credentials → Create credentials → API key.",
                     "Edit the key → API restrictions → Restrict key → tick YouTube Data API v3 → Save.",
                     "Copy the key and paste it below.",
-                ).forEachIndexed { i, step ->
-                    Text("${i + 1}. $step", style = BbhType.Caption, color = Bbh.Muted)
-                }
-            }
+                ).mapIndexed { i, step -> "${i + 1}. $step" }.joinToString("\n") +
+                    "\n\nIt's stored encrypted on this phone only and never leaves it. A full channel list costs " +
+                    "about 40 of the 10,000 free units a day, and is fetched again at most weekly.",
+                style = BbhType.BodySmall, infoTitle = "How to get a key",
+            )
             TextButton(onClick = { Links.open(context, CONSOLE) }) { Text("Open Google Cloud console") }
-            Text("It's stored encrypted on this phone only and never leaves it. A full channel list costs about " +
-                "40 of the 10,000 free units a day, and is fetched again at most weekly.",
-                color = Bbh.TextDim, style = BbhType.Caption)
             var key by remember { mutableStateOf("") }
             OutlinedTextField(
                 value = key, onValueChange = { key = it.trim() }, singleLine = true,
@@ -116,8 +119,7 @@ fun YoutubePanel(vm: YoutubeSettingsViewModel = hiltViewModel()) {
         } else {
             Text("Connected", fontWeight = FontWeight.Bold)
             if (yt.lists.isEmpty()) {
-                Text("No video lists saved yet. A list is fetched the first time a video quest is opened.",
-                    color = Bbh.TextDim, style = BbhType.Caption)
+                HintLine("No video lists yet", "A list is fetched the first time a video quest is opened.")
             } else {
                 yt.lists.forEach { l ->
                     Text("✓ ${l.title.ifBlank { l.channel }} · " + "%,d videos".format(l.count) + " · fetched " + agoText(l.fetchedAt),
@@ -129,15 +131,14 @@ fun YoutubePanel(vm: YoutubeSettingsViewModel = hiltViewModel()) {
                     Button(onClick = vm::refresh, enabled = !yt.busy) { Text(if (yt.busy) "Refreshing…" else "Refresh lists") }
                 }
                 OutlinedButton(onClick = vm::disconnect) { Text("Disconnect") }
+                InfoTip("Disconnect forgets the key and the saved video lists.", Modifier.align(Alignment.CenterVertically))
             }
-            Text("Disconnect forgets the key and the saved video lists.", color = Bbh.TextDim, style = BbhType.Caption)
         }
         yt.error?.let { Text(it, color = Bbh.Heat, style = BbhType.Caption) }
 
         Text("QUESTS", color = Bbh.Crystal, style = BbhType.Caption, fontWeight = FontWeight.Bold)
         if (quests.isEmpty()) {
-            Text("No quest picks videos yet. In a quest's editor: Link → YouTube video picker.",
-                color = Bbh.TextDim, style = BbhType.Caption)
+            HintLine("No quest picks videos yet", "In a quest's editor: Link → YouTube video picker.")
         } else {
             quests.mapNotNull { h -> (LinkSpec.decode(h.link) as? LinkSpec.VideoPicker)?.let { h to it } }.forEach { (h, spec) ->
                 Text("▶ ${h.emoji} ${h.name} · ${spec.channel}" + (spec.length?.let { " · ${it.label}" } ?: ""),

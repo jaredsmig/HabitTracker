@@ -53,15 +53,15 @@ fun PauseControl(
                 else "⏸ Paused until " + pausedUntil.format(DateTimeFormatter.ofPattern("EEE, MMM d")),
                 fontWeight = FontWeight.Bold, color = Bbh.Hazmat,
             )
-            Text("Nothing is judged while paused: no heat, no broken streaks. Quests you check off still pay XP.",
-                color = Bbh.TextDim, fontSize = 12.sp)
+            HintLine("Nothing is judged", "Nothing is judged while paused: no heat, no broken streaks. Quests " +
+                "you check off still pay XP.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onResume) { Text("Resume now") }
                 OutlinedButton(onClick = { picking = true }) { Text("Change date") }
             }
         } else {
-            Text("Sick or travelling? Pause, and nothing is judged: no heat, no broken streaks.",
-                color = Bbh.TextDim, fontSize = 12.sp)
+            HintLine("Sick or travelling? Pause.", "Pause, and nothing is judged: no heat, no broken streaks. " +
+                "Quests you check off still pay XP.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onPause(today) }) { Text("Pause today") }
                 OutlinedButton(onClick = { picking = true }) { Text("Pause until…") }

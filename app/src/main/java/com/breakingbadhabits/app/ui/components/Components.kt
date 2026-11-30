@@ -118,6 +118,8 @@ fun SystemPanel(
     modifier: Modifier = Modifier,
     title: String? = null,
     accent: Color = Bbh.Crystal,
+    /** What this panel is for, behind an ⓘ at the end of the title. */
+    info: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BbhCard(modifier, accent = accent, spacing = Space.sm + Space.xxs) {
@@ -125,7 +127,8 @@ fun SystemPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
                 Spacer(Modifier.width(Space.sm))
-                Text("[ $title ]", color = accent, style = BbhType.Label)
+                Text("[ $title ]", color = accent, style = BbhType.Label, modifier = Modifier.weight(1f, fill = false))
+                if (!info.isNullOrBlank()) InfoTip(info, title = title.lowercase().replaceFirstChar { it.uppercase() })
             }
         }
         content()
@@ -231,6 +234,8 @@ fun OptionRow(
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
+    /** The full story behind this choice, behind an ⓘ before the radio button. */
+    info: String? = null,
 ) {
     val shape = RoundedCornerShape(Radius.md)
     Row(
@@ -250,6 +255,7 @@ fun OptionRow(
             if (!blurb.isNullOrBlank()) Text(blurb, style = BbhType.Caption, color = Bbh.Muted)
             if (extra != null) extra()
         }
+        if (!info.isNullOrBlank()) InfoTip(info, title = title)
         RadioButton(
             selected = selected, onClick = null,
             colors = RadioButtonDefaults.colors(selectedColor = Bbh.Primary, unselectedColor = Bbh.Muted),

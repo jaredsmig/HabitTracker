@@ -221,10 +221,12 @@ fun VideoPickerSheet(
 
             if (ui.noKey) {
                 BbhCard(Modifier.fillMaxWidth(), accent = Bbh.Hazmat) {
-                    Text("Add a YouTube key in Settings → Sync & connections", style = BbhType.Body,
-                        fontWeight = FontWeight.SemiBold)
-                    Text("With a key, this picks a random video of the length you choose. Until then you can " +
-                        "browse the channel yourself.", style = BbhType.Caption, color = Bbh.Muted)
+                    com.breakingbadhabits.app.ui.components.LabelWithInfo(
+                        "Add a YouTube key in Settings → Sync & connections",
+                        "With a key, this picks a random video of the length you choose. Until then you can " +
+                            "browse the channel yourself.",
+                        fontWeight = FontWeight.SemiBold, infoTitle = "YouTube key",
+                    )
                     TextButton(onClick = {
                         Links.open(context, YouTubeChannel.url(spec.channel))?.let(onError) ?: onDismiss()
                     }) {

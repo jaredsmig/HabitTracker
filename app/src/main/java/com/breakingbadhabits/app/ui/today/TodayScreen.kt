@@ -92,6 +92,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import com.breakingbadhabits.app.ui.components.InfoTip
 
 @Composable
 fun TodayScreen(
@@ -549,15 +550,27 @@ private fun PlayerBar(game: GameState) {
             verticalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
             Chip("Heat ${ledger.heat} · ${heat.label}", heatColor(heat))
-            if (ledger.pendingHeat > 0) Chip("+${ledger.pendingHeat} tonight if left undone", Bbh.Hazmat)
+            if (ledger.pendingHeat > 0) Chip("+${ledger.pendingHeat} heat tonight", Bbh.Hazmat)
             // A day below the safe line loses XP tonight (unless a shield takes it).
-            if (ledger.tonightLoss > 0) Chip("−${ledger.tonightLoss} XP tonight if left like this", Bbh.Danger)
+            if (ledger.tonightLoss > 0) Chip("−${ledger.tonightLoss} XP tonight", Bbh.Danger)
             ledger.purity?.let { Chip("Purity %.1f%%".format(it), Bbh.Crystal) }
             if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak} clean", Bbh.Rust)
             ledger.rules.shieldChip(ledger.shields, ledger.shieldProgress)?.let { Chip(it, Bbh.Crystal) }
+            InfoTip(chipsHelp(ledger), Modifier.align(Alignment.CenterVertically), title = "What these mean")
         }
     }
 }
+
+/** The longer story behind the player bar's chips, for its ⓘ. Only the chips on show are explained. */
+private fun chipsHelp(ledger: com.breakingbadhabits.core.Ledger): String = listOfNotNull(
+    "Heat ${ledger.heat} of 100: ${ledger.rules.blurb(ledger.heatLevel)}",
+    if (ledger.pendingHeat > 0) "+${ledger.pendingHeat} heat tonight: what today's open quests add at midnight if left undone." else null,
+    if (ledger.tonightLoss > 0) "−${ledger.tonightLoss} XP tonight: what a day this far below " +
+        "${Math.round(ledger.rules.safeShare * 100)}% done loses if left like this, unless a shield takes it." else null,
+    ledger.purity?.let { "Purity: share of quests done over the last 7 finished days." },
+    if (ledger.cleanStreak > 0) "🔥 clean: perfect days in a row." else null,
+    if (ledger.rules.shields) "🛡 shields held, and your progress toward the next one: one per ${ledger.rules.shieldRule}." else null,
+).joinToString("\n\n")
 
 fun heatColor(heat: HeatLevel): Color = when (heat) {
     HeatLevel.COLD -> Bbh.Crystal

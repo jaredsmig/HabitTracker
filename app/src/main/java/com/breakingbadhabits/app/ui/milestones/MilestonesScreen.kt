@@ -149,9 +149,11 @@ fun MilestoneDetailScreen(
             }
         }
 
-        SystemPanel(Modifier.fillMaxWidth(), title = "PROGRESS") {
+        SystemPanel(
+            Modifier.fillMaxWidth(), title = "PROGRESS",
+            info = "Solid line: what happened. Dashed line: the pace needed to finish on time.",
+        ) {
             MilestoneChart(status)
-            Text("Solid: what happened. Dashed: the pace needed to finish on time.", color = Bbh.TextDim, fontSize = 11.sp)
         }
 
         if (m.measure == MilestoneMeasure.MANUAL) {
@@ -170,15 +172,18 @@ fun MilestoneDetailScreen(
             }
         }
 
-        SystemPanel(Modifier.fillMaxWidth(), title = "REWARD") {
-            Text("Reaching it: +${"%,d".format(m.rewardXp)} XP, and your heat is wiped to zero.", fontWeight = FontWeight.SemiBold)
+        SystemPanel(
+            Modifier.fillMaxWidth(), title = "REWARD",
+            info = "Reaching it pays +${"%,d".format(m.rewardXp)} XP and wipes your heat to zero. Checkpoints at " +
+                "25%, 50% and 75% pay +${"%,d".format(Milestones.checkpointXp(m))} XP each. If the date passes " +
+                "first, you're paid for how far you got and can set a new date for the rest.",
+        ) {
+            Text("Reaching it: +${"%,d".format(m.rewardXp)} XP, heat to zero", fontWeight = FontWeight.SemiBold)
             Text(
-                "Checkpoints at 25%, 50% and 75% pay +${"%,d".format(Milestones.checkpointXp(m))} XP each" +
-                    if (status.checkpoints.isEmpty()) "." else " (passed: ${status.checkpoints.sorted().joinToString { "$it%" }}).",
+                "+${"%,d".format(Milestones.checkpointXp(m))} XP at 25%, 50%, 75%" +
+                    if (status.checkpoints.isEmpty()) "" else " · passed ${status.checkpoints.sorted().joinToString { "$it%" }}",
                 fontSize = 13.sp,
             )
-            Text("If the date passes first, you're paid for how far you got and can set a new date for the rest.",
-                color = Bbh.TextDim, fontSize = 12.sp)
             Text("Earned so far: +${"%,d".format(status.xpEarned)} XP", color = Bbh.Crystal, fontFamily = SystemFont, fontSize = 13.sp)
         }
 
