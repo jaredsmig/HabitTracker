@@ -47,7 +47,7 @@ private val weekdayName = DateTimeFormatter.ofPattern("EEEE")
  * calendar and from "Tomorrow ›" at the bottom of Today.
  *
  * The list is split by what changed since the day before ([Ledger.upcomingDelta]): new that day,
- * still on, and gone (names only). Tomorrow is compared with what is still open today. Tapping
+ * still on, and gone (names only). Tomorrow is compared with today's whole list. Tapping
  * any quest opens its editor ([onEdit]); the caller closes the sheet first.
  *
  * @param paused whether [date] is already a pause day
@@ -85,7 +85,7 @@ fun UpcomingSheet(
                         style = BbhType.ScreenTitle, color = Bbh.Text,
                     )
                     Text("Coming up, as things stand now. Nothing here is scored yet. Tap a quest to edit it." +
-                        if (delta.previous == today) " Compared with what's still open today." else "",
+                        if (delta.previous == today) " Compared with today's list." else "",
                         style = BbhType.BodySmall, color = Bbh.Muted)
                 }
             }
@@ -132,9 +132,6 @@ fun UpcomingSheet(
             if (delta.gone.isNotEmpty()) {
                 item(key = "gone") {
                     SystemPanel(Modifier.fillMaxWidth(), title = "GONE SINCE ${since.uppercase()}") {
-                        if (delta.previous == today) {
-                            Text("Open today, not on tomorrow's list.", style = BbhType.Caption, color = Bbh.Muted)
-                        }
                         delta.gone.forEach { GoneLine(it, onEdit) }
                     }
                 }

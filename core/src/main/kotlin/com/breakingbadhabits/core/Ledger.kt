@@ -317,14 +317,15 @@ class Ledger private constructor(
     }
 
     /**
-     * Quests still open today, in your own order: due today (or sliding in from an earlier day),
-     * not done, not skipped, not snoozed or moved to tomorrow. What tomorrow's [upcomingDelta]
-     * is compared with. Display only.
+     * Everything on today's list, in your own order: due today (or sliding in from an earlier
+     * day), whether it's done, skipped, snoozed or still open, plus anything worked on today.
+     * What tomorrow's [upcomingDelta] is compared with, so a daily quest done today isn't "new"
+     * tomorrow. Display only.
      */
-    fun openToday(habits: List<Habit>): List<Habit> {
+    fun onToday(habits: List<Habit>): List<Habit> {
         val live = habits.filter { !it.archived }.associateBy { it.id }
         return days[today]?.habits.orEmpty()
-            .filter { it.due && !it.complete && !it.skipped && !it.snoozed }
+            .filter { it.due || it.progress > 0 }
             .mapNotNull { live[it.habit.id] }
             .distinctBy { it.id }
             .sortedWith(compareBy({ it.sortOrder }, { it.id }))
@@ -333,14 +334,14 @@ class Ledger private constructor(
     /**
      * What changes on a future [date] compared with the day before: quests new that day, quests
      * gone since, and those carrying on. The day before tomorrow is today, so tomorrow is
-     * compared with what is still open today ([openToday]). Null for today and earlier.
+     * compared with today's whole list ([onToday]). Null for today and earlier.
      */
     fun upcomingDelta(date: LocalDate, habits: List<Habit>): UpcomingDelta? {
         if (!date.isAfter(today)) return null
         val previous = date.minusDays(1)
         val list = upcoming(date, habits)
         val before: List<Habit> =
-            if (previous == today) openToday(habits) else upcoming(previous, habits).map { it.habit }
+            if (previous == today) onToday(habits) else upcoming(previous, habits).map { it.habit }
         val beforeIds = before.map { it.id }.toSet()
         val ids = list.map { it.habit.id }.toSet()
         val (continuing, new) = list.partition { it.habit.id in beforeIds }

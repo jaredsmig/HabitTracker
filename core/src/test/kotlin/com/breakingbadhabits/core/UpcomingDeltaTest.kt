@@ -47,12 +47,12 @@ class UpcomingDeltaTest {
         assertEquals(listOf(3L, 1L), ids(d.all))
     }
 
-    @Test fun `tomorrow is compared with what is still open today`() {
+    @Test fun `tomorrow is compared with today's whole list`() {
         val habits = listOf(
-            habit(1, Schedule.Daily), // done today: not open, so new tomorrow
+            habit(1, Schedule.Daily), // done today and due tomorrow: continuing, not new
             habit(2, Schedule.Daily), // open today and due tomorrow: continuing
-            habit(3, Schedule.Weekly(setOf(DayOfWeek.MONDAY))), // open today only: gone
-            habit(4, Schedule.Weekly(setOf(DayOfWeek.MONDAY))), // skipped today: not open
+            habit(3, Schedule.Weekly(setOf(DayOfWeek.MONDAY))), // today only: gone
+            habit(4, Schedule.Weekly(setOf(DayOfWeek.MONDAY))), // skipped today, today only: gone
             habit(5, Schedule.Weekly(setOf(DayOfWeek.TUESDAY))), // tomorrow's own: new
         )
         val l = ledger(
@@ -60,28 +60,28 @@ class UpcomingDeltaTest {
             checkins = listOf(Checkin(1, mon, 1)),
             marks = listOf(DayMark(4, mon, MarkKind.SKIP)),
         )
-        assertEquals(listOf(2L, 3L), l.openToday(habits).map { it.id })
+        assertEquals(listOf(1L, 2L, 3L, 4L), l.onToday(habits).map { it.id })
         val d = l.upcomingDelta(day(1), habits)!!
         assertEquals(mon, d.previous)
-        assertEquals(setOf(1L, 5L), ids(d.new).toSet())
-        assertEquals(listOf(2L), ids(d.continuing))
-        assertEquals(listOf(3L), d.gone.map { it.id })
+        assertEquals(listOf(5L), ids(d.new))
+        assertEquals(setOf(1L, 2L), ids(d.continuing).toSet())
+        assertEquals(listOf(3L, 4L), d.gone.map { it.id })
     }
 
-    @Test fun `a quest moved to tomorrow is new there, not continuing`() {
+    @Test fun `a quest moved to tomorrow carries on, marked as moved`() {
         val garbage = habit(1, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))
         val l = ledger(listOf(garbage), today = mon, marks = listOf(DayMark(1, mon, MarkKind.SNOOZE)))
-        assertTrue(l.openToday(listOf(garbage)).isEmpty())
+        assertEquals(listOf(1L), l.onToday(listOf(garbage)).map { it.id })
         val d = l.upcomingDelta(day(1), listOf(garbage))!!
-        assertEquals(listOf(1L), ids(d.new))
-        assertEquals(UpcomingReason.MOVED, d.new.single().reason)
-        assertTrue(d.gone.isEmpty())
+        assertEquals(listOf(1L), ids(d.continuing))
+        assertEquals(UpcomingReason.MOVED, d.continuing.single().reason)
+        assertTrue(d.new.isEmpty() && d.gone.isEmpty())
     }
 
     @Test fun `a sliding quest still open today carries on into tomorrow`() {
         val laundry = habit(1, Schedule.Weekly(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), slides = true))
         val l = ledger(listOf(laundry), today = mon)
-        assertEquals(listOf(1L), l.openToday(listOf(laundry)).map { it.id })
+        assertEquals(listOf(1L), l.onToday(listOf(laundry)).map { it.id })
         val d = l.upcomingDelta(day(1), listOf(laundry))!!
         assertEquals(listOf(1L), ids(d.continuing))
         assertEquals(UpcomingReason.SLIDING, d.continuing.single().reason)
