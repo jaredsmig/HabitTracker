@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.budget.YnabRepository
+import com.breakingbadhabits.app.data.budget.YnabState
+import com.breakingbadhabits.app.data.health.SyncReport
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
@@ -52,6 +54,11 @@ data class SyncStatus(
     val ynabAt: Long? = null,
     val ynabError: String? = null,
     val busy: Boolean = false,
+    /** What a sync started here is doing right now ("Reading Health Connect…"), or null. */
+    val phase: String? = null,
+    /** The last Health Connect sync in full: which kinds of data are allowed and found. */
+    val report: SyncReport? = null,
+    val ynab: YnabState = YnabState(),
 )
 
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
@@ -171,27 +178,34 @@ class TodayViewModel @Inject constructor(
         lastLevel = level
     }
 
-    private val syncing = MutableStateFlow(false)
+    /** Null when idle; otherwise the step a sync started from Today is on. */
+    private val phase = MutableStateFlow<String?>(null)
 
-    val sync: StateFlow<SyncStatus> = combine(health.report, health.lastError, ynab.state, syncing) { report, hErr, y, busy ->
+    val sync: StateFlow<SyncStatus> = combine(health.report, health.lastError, ynab.state, phase) { report, hErr, y, step ->
         SyncStatus(
             healthAt = report?.at, healthError = hErr ?: report?.error,
             ynabConnected = y.connected, ynabAt = y.checkedAt, ynabError = y.error,
-            busy = busy || y.busy,
+            busy = step != null || y.busy,
+            phase = step ?: if (y.busy) "Asking YNAB…" else null,
+            report = report, ynab = y,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncStatus())
 
     /** Pull fresh data from Health Connect and YNAB now. Automatic quests update themselves from it. */
     fun syncNow() {
-        if (syncing.value) return
-        syncing.value = true
+        if (phase.value != null) return
+        phase.value = "Reading Health Connect…"
         viewModelScope.launch {
             try {
                 runCatching { health.sync() }
-                runCatching { ynab.sync(force = true) }
+                if (ynab.state.value.connected) {
+                    phase.value = "Asking YNAB…"
+                    runCatching { ynab.sync(force = true) }
+                }
+                phase.value = "Updating quests…"
                 repo.refreshToday()
             } finally {
-                syncing.value = false
+                phase.value = null
             }
         }
     }
