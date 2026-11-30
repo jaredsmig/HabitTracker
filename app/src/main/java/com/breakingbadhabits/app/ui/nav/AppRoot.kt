@@ -160,7 +160,8 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         bottomBar = {
             // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
             if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true &&
-                route?.startsWith("questHistory") != true && route?.startsWith("lift/") != true) {
+                route?.startsWith("questHistory") != true && route?.startsWith("lift/") != true &&
+                route?.startsWith("day/") != true) {
                 Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
                 NavigationBar(containerColor = Bbh.Surface1, tonalElevation = 0.dp) {
@@ -242,7 +243,20 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             }
             // Lift pages are only reached from the Lift tab, so they go when it does.
             if (Features.LIFT_ENABLED) liftGraph(nav)
-            composable("vitals") { VitalsScreen(onOpenSync = { openSyncSettings() }) }
+            composable("vitals") {
+                VitalsScreen(onOpenSync = { openSyncSettings() }, onEditDay = { date -> nav.navigate("day/$date") })
+            }
+            // A past day's check-ins, opened from the Day summary on Stats: the Today list for that
+            // date. The Today tab itself always shows today.
+            composable("day/{date}", arguments = listOf(navArgument("date") { type = NavType.StringType })) {
+                TodayScreen(
+                    onEdit = { id -> nav.navigate("edit/$id") },
+                    onMilestones = { nav.navigate("milestones") },
+                    onOpenSync = { openSyncSettings() },
+                    onQuestHistory = { id -> nav.navigate("questHistory/$id") },
+                    onBack = { nav.popBackStack() },
+                )
+            }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 EditHabitScreen(onDone = { nav.popBackStack() })
             }

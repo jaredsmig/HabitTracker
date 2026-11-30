@@ -13,6 +13,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -33,6 +37,7 @@ import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.core.DayCalendar
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
@@ -122,6 +127,9 @@ class VitalsViewModel @Inject constructor(
     val stats: StateFlow<StatsUi> = combine(repo.state, period, settings.targets) { game, p, t -> statsFor(game, p, t) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUi())
 
+    /** The replay and the measured days, for the calendar and the Day summary. */
+    val game: StateFlow<GameState?> = repo.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun setPeriod(p: TrendPeriod) {
         period.value = p
     }
@@ -146,12 +154,20 @@ class VitalsViewModel @Inject constructor(
  * connections ([onOpenSync]); here it's one line.
  */
 @Composable
-fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) {
+fun VitalsScreen(
+    onOpenSync: () -> Unit,
+    /** Opens a past day's check-ins for editing (the Day summary's button). */
+    onEditDay: (LocalDate) -> Unit,
+    vm: VitalsViewModel = hiltViewModel(),
+) {
     val status by vm.status.collectAsStateWithLifecycle()
     val days by vm.healthDays.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
+    val game by vm.game.collectAsStateWithLifecycle()
     val launcher = rememberLauncherForActivityResult(vm.permissionContract) { vm.syncNow() }
+    /** The day whose summary is open, from the calendar. */
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -159,6 +175,7 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
         verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
         ScreenHeader("Stats", subtitle = "How you're doing over time", edge = 0.dp)
+        game?.let { g -> DayCalendarPanel(g.ledger, onPick = { picked = it.toString() }) }
         when (status) {
             HealthStatus.CONNECTED -> QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync)
             HealthStatus.NEEDS_PERMISSION -> SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
@@ -209,5 +226,19 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
             XpChart(stats.xp, stats.period)
             HeatChart(stats.xp, stats.period)
         }
+    }
+
+    val g = game
+    val day = picked?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    if (g != null && day != null) {
+        val report = remember(g, day) { DayCalendar.report(g.ledger, g.health, day) }
+        DaySummarySheet(
+            report,
+            onEdit = {
+                picked = null
+                onEditDay(day)
+            },
+            onDismiss = { picked = null },
+        )
     }
 }
