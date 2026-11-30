@@ -168,6 +168,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.health.connect)
+    implementation(libs.reorderable)
 
     testImplementation(libs.junit)
 }

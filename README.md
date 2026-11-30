@@ -12,6 +12,7 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 | Thing | How it works |
 |---|---|
 | **Quests** | Daily; fixed weekdays (optionally with a grace day or two to make up a miss for half XP); N days a week, any days (Darebee and Yoga are 3× a week); or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
+| **Order and tidying** | Drag a quest by its handle (⋮⋮) to reorder; the order holds on every day. The eye icon hides finished quests. |
 | **Skip / snooze** | From a quest's ⋮ menu. **Skip** today: +3 heat (a miss is +8), streak paused, no XP, and the day can't be perfect. **Snooze** to tomorrow: nothing lost today, but tomorrow you owe it twice. |
 | **Targets** | Measured, not checked off: steps, staying under a calorie limit, active minutes, activity calories (the Samsung Health rings). Shown as rings or bars at the top of Today, filled from Health Connect. Hitting one earns +30 XP; missing one costs nothing. Goals and on/off are in Settings. |
 | **XP** | 10 per unit, +15 for finishing a quest, +50 for a perfect day. Streaks add up to +50%. |

@@ -1,6 +1,7 @@
 package com.breakingbadhabits.app.data.settings
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -39,6 +40,14 @@ class SettingsRepository @Inject constructor(
         val popupStyle = stringPreferencesKey("popup_style")
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
+        val hideCompleted = booleanPreferencesKey("hide_completed")
+    }
+
+    /** Whether finished quests are tucked away on Today. */
+    val hideCompleted: Flow<Boolean> = context.dataStore.data.map { it[Keys.hideCompleted] ?: false }
+
+    suspend fun setHideCompleted(hide: Boolean) {
+        context.dataStore.edit { it[Keys.hideCompleted] = hide }
     }
 
     /** Daily targets (steps, calories, …) and their goals. */

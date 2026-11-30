@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,7 +40,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -131,7 +137,31 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
     }
 
     Box(Modifier.fillMaxSize()) {
+        // Dragging reorders a local copy for instant feedback; the drop is then saved, and the
+        // saved order flows back in. While a drag is in flight, incoming updates wait.
+        var local by remember { mutableStateOf(ui.rows) }
+        var draggedId by remember { mutableStateOf<Long?>(null) }
+        // Keyed on the saved rows only: a drop is followed by the saved order arriving, which is
+        // what re-syncs. Re-syncing on the drop itself would snap the row back for a moment.
+        LaunchedEffect(ui.rows) { if (draggedId == null) local = ui.rows }
+        val listState = rememberLazyListState()
+        val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+            val f = local.indexOfFirst { it.habit.id == from.key }
+            val t = local.indexOfFirst { it.habit.id == to.key }
+            // Only quest rows trade places; the header items above them are not movable.
+            if (f >= 0 && t >= 0) local = local.toMutableList().apply { add(t, removeAt(f)) }
+        }
+        val onDropped: () -> Unit = {
+            val id = draggedId
+            if (id != null) {
+                val i = local.indexOfFirst { it.habit.id == id }
+                if (i >= 0) vm.reorder(id, local.getOrNull(i - 1)?.habit?.id, local.getOrNull(i + 1)?.habit?.id)
+            }
+            draggedId = null
+        }
+
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -140,21 +170,30 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             if (dayTargets.isNotEmpty()) item { TargetsStrip(dayTargets, targetStyle) }
             item { WeekStrip(ui.date, onSelect = vm::select) }
             item {
-                val done = ui.rows.count { it.due && it.complete }
-                val due = ui.rows.count { it.due && !it.skipped && !it.snoozed }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(dayTitle(ui.date), fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("$done / $due quests · ${ui.game?.ledger?.day(ui.date)?.xp ?: 0} XP",
+                        Text("${ui.doneCount} / ${ui.dueCount} quests · ${ui.game?.ledger?.day(ui.date)?.xp ?: 0} XP",
                             color = Bbh.TextDim, fontSize = 13.sp, fontFamily = SystemFont)
+                    }
+                    IconButton(onClick = { vm.setHideCompleted(!ui.hideCompleted) }) {
+                        Icon(
+                            if (ui.hideCompleted) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            if (ui.hideCompleted) "Show completed" else "Hide completed",
+                            tint = if (ui.hideCompleted) Bbh.Hazmat else Bbh.TextDim,
+                        )
                     }
                     IconButton(onClick = { onEdit(0) }) { Icon(Icons.Filled.Add, "New quest", tint = Bbh.Crystal) }
                 }
             }
-            if (ui.rows.isEmpty()) {
-                item { Text("Nothing due. Rest day.", color = Bbh.TextDim, modifier = Modifier.padding(16.dp)) }
+            if (local.isEmpty()) {
+                item {
+                    Text(if (ui.hiddenDone > 0) "All done for the day." else "Nothing due. Rest day.",
+                        color = Bbh.TextDim, modifier = Modifier.padding(16.dp))
+                }
             }
-            items(ui.rows, key = { it.habit.id }) { row ->
+            items(local, key = { it.habit.id }) { row ->
+                ReorderableItem(reorderState, key = row.habit.id) { isDragging ->
                 var actionsFor by remember { mutableStateOf(false) }
                 val future = ui.date.isAfter(LocalDate.now())
                 val parked = row.skipped || row.snoozed
@@ -164,8 +203,6 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     onCheck = { vm.tap(row) },
                     onSkip = { vm.mark(row, MarkKind.SKIP) },
                     onOptions = { actionsFor = true },
-                    // Slides to its new spot when checking it off moves it down the list.
-                    modifier = Modifier.animateItem(),
                 ) {
                 HabitRow(
                     row = row,
@@ -174,9 +211,18 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     onMinus = { vm.minusOne(row) },
                     onEdit = { onEdit(row.habit.id) },
                     onLink = { vm.openLink(row) },
-                    onMove = { up -> vm.move(row, up) },
                     onMark = { kind -> vm.mark(row, kind) },
                     isToday = ui.date == LocalDate.now(),
+                    lifted = isDragging,
+                    handle = {
+                        Icon(
+                            Icons.Filled.DragIndicator, "Drag to reorder", tint = Bbh.TextDim,
+                            modifier = Modifier.size(22.dp).draggableHandle(
+                                onDragStarted = { draggedId = row.habit.id },
+                                onDragStopped = onDropped,
+                            ),
+                        )
+                    },
                 )
                 }
                 if (actionsFor) {
@@ -186,6 +232,14 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                         onPick = { kind -> actionsFor = false; vm.mark(row, kind) },
                         onDismiss = { actionsFor = false },
                     )
+                }
+                }
+            }
+            if (ui.hiddenDone > 0) {
+                item {
+                    TextButton(onClick = { vm.setHideCompleted(false) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("✓ ${ui.hiddenDone} completed hidden · Show", color = Bbh.TextDim)
+                    }
                 }
             }
         }
@@ -296,9 +350,10 @@ private fun HabitRow(
     onMinus: () -> Unit,
     onEdit: () -> Unit,
     onLink: () -> Unit,
-    onMove: (Boolean) -> Unit,
     onMark: (MarkKind?) -> Unit,
     isToday: Boolean,
+    lifted: Boolean,
+    handle: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val parked = row.skipped || row.snoozed
@@ -306,11 +361,13 @@ private fun HabitRow(
     Row(
         Modifier.fillMaxWidth().alpha(if (future || parked) .55f else 1f)
             .clip(RoundedCornerShape(12.dp)).background(if (row.complete) Bbh.SurfaceHigh else Bbh.Surface)
-            .border(1.dp, border, RoundedCornerShape(12.dp))
+            .border(if (lifted) 2.dp else 1.dp, if (lifted) Bbh.Crystal else border, RoundedCornerShape(12.dp))
             .clickable(enabled = !future, onClick = onTap)
-            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
+            .padding(start = 4.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        handle()
+        Spacer(Modifier.width(4.dp))
         Box(Modifier.size(44.dp).clip(CircleShape).background(Bbh.SurfaceHigh), contentAlignment = Alignment.Center) {
             Text(row.habit.emoji, fontSize = 22.sp)
         }
@@ -368,8 +425,6 @@ private fun HabitRow(
                 DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                 if (row.manual > 0) DropdownMenuItem(text = { Text("Undo one") }, onClick = { menu = false; onMinus() })
                 if (row.habit.link != null) DropdownMenuItem(text = { Text("Open link") }, onClick = { menu = false; onLink() })
-                DropdownMenuItem(text = { Text("Move up") }, onClick = { menu = false; onMove(true) })
-                DropdownMenuItem(text = { Text("Move down") }, onClick = { menu = false; onMove(false) })
             }
         }
     }

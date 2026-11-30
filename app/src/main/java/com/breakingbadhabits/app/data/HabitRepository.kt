@@ -15,6 +15,7 @@ import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.Reorder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -101,19 +102,17 @@ class HabitRepository @Inject constructor(
         else db.habits().delete(habit.id)
     }
 
-    /** Swap a habit's position with its neighbour in the visible list. */
-    suspend fun move(habit: Habit, up: Boolean) {
-        val list = db.habits().all().filter { !it.archived }
-        val i = list.indexOfFirst { it.id == habit.id }
-        val j = if (up) i - 1 else i + 1
-        if (i < 0 || j !in list.indices) return
-        val a = list[i]
-        val b = list[j]
-        // Positions, not sortOrder values: starters can share values after edits.
-        db.habits().update(a.copy(sortOrder = j))
-        db.habits().update(b.copy(sortOrder = i))
-        list.forEachIndexed { index, e ->
-            if (index != i && index != j && e.sortOrder != index) db.habits().update(e.copy(sortOrder = index))
+    /**
+     * Move one quest next to a neighbour after a drag (see core Reorder). Only rows whose
+     * position actually changed are written.
+     */
+    suspend fun reorder(moved: Long, after: Long?, before: Long?) {
+        val all = db.habits().all()
+        val order = Reorder.move(all.map { it.id }, moved, after, before)
+        val byId = all.associateBy { it.id }
+        order.forEachIndexed { index, id ->
+            val row = byId.getValue(id)
+            if (row.sortOrder != index) db.habits().update(row.copy(sortOrder = index))
         }
     }
 }

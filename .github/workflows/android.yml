@@ -224,8 +224,8 @@ jobs:
           It installs into *BBH Lab* (hazard banner, starts from a copy of your progress, saves nothing).
           **← Back to main** in the banner returns you to the real app.
 
-          First time, with no app installed yet? Open the [preview-pr-$PR release]($URL) on your phone and
-          install \`BBH-lab-pr$PR.apk\` — or merge PR #1 first to get the real app.
+          No BBH Lab on the phone yet? Open the [preview-pr-$PR release]($URL) there and install
+          \`BBH-lab-pr$PR.apk\` once.
 
           | | |
           |---|---|
