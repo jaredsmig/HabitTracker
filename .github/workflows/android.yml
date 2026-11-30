@@ -44,6 +44,11 @@ jobs:
     name: Test, build, publish
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # The repo is public: a PR from someone else's fork gets no secrets and a read-only token,
+    # so it could neither sign nor publish. Only branches of this repo build.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v4
         with:
