@@ -40,6 +40,8 @@ object HabitCodec {
         is AutoRule.Steps -> "steps:${rule.min}"
         is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
+        AutoRule.BudgetClean -> "ynabclean"
+        is AutoRule.BudgetReconciled -> "ynabrecon:${rule.withinDays}"
     }
 
     fun decodeAutoRule(code: String): AutoRule {
@@ -49,6 +51,8 @@ object HabitCodec {
             "weight" -> AutoRule.WeightLogged
             "meals" -> AutoRule.MealsLogged
             "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
+            "ynabclean" -> AutoRule.BudgetClean
+            "ynabrecon" -> arg.toIntOrNull()?.takeIf { it >= 0 }?.let { AutoRule.BudgetReconciled(it) } ?: AutoRule.None
             "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }

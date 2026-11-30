@@ -51,6 +51,11 @@ data class HabitDay(
     val snoozed: Boolean = false,
     /** Carrying a snoozed occurrence from yesterday. */
     val carried: Boolean = false,
+    /**
+     * Left undone on a finished day when its data source reported nothing: not held against
+     * you (no heat, streak kept). Only under rules that excuse missing data.
+     */
+    val excused: Boolean = false,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -68,8 +73,15 @@ data class DaySummary(
     val perfect: Boolean,
     val heatAtStart: Int,
     val targets: List<TargetProgress> = emptyList(),
+    /** A pause day: nothing was judged. */
+    val paused: Boolean = false,
+    /** A shield absorbed this day's misses. */
+    val shieldUsed: Boolean = false,
+    /** The day's redemption quest, when heat was high enough to offer one. */
+    val redemption: Redemption? = null,
 ) {
-    private val judged get() = habits.filter { it.due && it.strict }
+    // A paused day and an excused quest are both "not judged", so neither counts toward purity.
+    private val judged get() = if (paused) emptyList() else habits.filter { it.due && it.strict && !it.excused }
     val dueUnits: Int get() = judged.sumOf { it.target }
     val doneUnits: Int get() = judged.sumOf { it.progress }
 }
@@ -84,6 +96,9 @@ data class DaySummary(
  *  - fixed weekdays with grace: when the grace period runs out (a make-up earns half XP)
  *  - N a week: at the end of Sunday, by however many sessions the week fell short
  *  - until done: never
+ *
+ * How hard a miss lands, and the ways back from one, come from [PenaltyRules]. Pause days are
+ * never judged under either style.
  */
 class Ledger private constructor(
     val today: LocalDate,
@@ -96,6 +111,12 @@ class Ledger private constructor(
     private val finishedOnce: Set<Long>,
     /** Snoozes made today, owed tomorrow. */
     private val carryTomorrow: Map<Long, Int>,
+    /** The penalty rules this replay ran under. */
+    val rules: PenaltyRules,
+    /** Shields banked right now. Always 0 under rules without shields. */
+    val shields: Int,
+    /** Perfect days counted toward the next shield. */
+    val shieldProgress: Int,
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -146,12 +167,19 @@ class Ledger private constructor(
             return closed.sumOf { it.doneUnits } * 100.0 / due
         }
 
-    /** Consecutive perfect days, counting today only once it is perfect. */
+    /**
+     * Consecutive perfect days, counting today only once it is perfect. Pause days are stepped
+     * over: they neither add to the run nor end it.
+     */
     val cleanStreak: Int
         get() {
             var n = 0
-            var d = if (days[today]?.perfect == true) today else today.minusDays(1)
-            while (days[d]?.perfect == true) { n++; d = d.minusDays(1) }
+            var d = if (days[today]?.perfect == true || days[today]?.paused == true) today else today.minusDays(1)
+            while (true) {
+                val day = days[d] ?: break
+                if (day.perfect) n++ else if (!day.paused) break
+                d = d.minusDays(1)
+            }
             return n
         }
 
@@ -169,12 +197,14 @@ class Ledger private constructor(
          * Sessions an N-a-week quest needs in the week containing [date], prorated when it only
          * existed for part of that week (created mid-week, or tracking started mid-week).
          */
-        internal fun weeklyQuota(times: Int, date: LocalDate, activeFrom: LocalDate): Int {
+        internal fun weeklyQuota(times: Int, date: LocalDate, activeFrom: LocalDate, pausedDays: Int = 0): Int {
             val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val sunday = monday.plusDays(6)
             val first = maxOf(monday, activeFrom)
             if (first.isAfter(sunday)) return 0
-            val available = ChronoUnit.DAYS.between(first, sunday) + 1
+            // Pause days are days the quest could not be asked for, same as days before it existed.
+            val available = ChronoUnit.DAYS.between(first, sunday) + 1 - pausedDays
+            if (available <= 0) return 0
             return minOf(times, ceil(times * available / 7.0).toInt(), available.toInt())
         }
 
@@ -183,6 +213,9 @@ class Ledger private constructor(
          *
          * @param since the first day tracking counts — normally the install date — so the days
          *   before you had the app can't build heat.
+         * @param rules the penalty style. Defaults to Classic, the original numbers; the app
+         *   passes whichever the owner chose (Forgiving unless changed).
+         * @param paused pause days, never judged under either style.
          */
         fun compute(
             habits: List<Habit>,
@@ -192,6 +225,8 @@ class Ledger private constructor(
             today: LocalDate,
             marks: List<DayMark> = emptyList(),
             targets: List<Target> = emptyList(),
+            rules: PenaltyRules = PenaltyRules.CLASSIC,
+            paused: Set<LocalDate> = emptySet(),
         ): Ledger {
             val markOf = marks.associateBy { it.habitId to it.date }
             /** Snoozed occurrences owed today, and the ones being pushed to tomorrow. */
@@ -203,6 +238,10 @@ class Ledger private constructor(
             val streaks = HashMap<Long, Int>()
             val finishedOnce = HashSet<Long>()
             val weekCount = HashMap<Long, Int>()
+            /** N-a-week quests whose data source reported on at least one day this week. */
+            val weekReported = HashSet<Long>()
+            var shields = 0
+            var shieldProgress = 0
             /** Fixed-day quests with grace: the missed due day still open for a make-up. */
             val pendingLate = HashMap<Long, LocalDate>()
             val stats = Stat.entries.associateWith { 0 }.toMutableMap()
@@ -221,8 +260,16 @@ class Ledger private constructor(
                 val rows = ArrayList<HabitDay>()
                 var settledMisses = 0
                 var skips = 0
+                val pausedDay = date in paused
+                /** Streaks broken today (habit to its value before), in case the day is forgiven. */
+                val breaks = ArrayList<Pair<Long, Int>>()
+                /** Make-up windows opened today, likewise. */
+                val lateOpened = ArrayList<Long>()
 
-                if (date.dayOfWeek == DayOfWeek.MONDAY) weekCount.clear()
+                if (date.dayOfWeek == DayOfWeek.MONDAY) {
+                    weekCount.clear()
+                    weekReported.clear()
+                }
 
                 for (habit in ordered) {
                     if (date.isBefore(habit.createdOn)) continue
@@ -232,6 +279,11 @@ class Ledger private constructor(
                     val progress = maxOf(tapped, auto).coerceAtMost(habit.target)
                     val complete = progress >= habit.target
                     val streakBefore = streaks[habit.id] ?: 0
+                    val source = habit.autoRule.source
+                    val arrived = source.arrived(healthDay)
+                    if (arrived) weekReported += habit.id
+                    // An auto quest can't be failed on a day its source never spoke.
+                    val excusable = rules.excuseMissingData && source != AutoSource.NONE && !arrived
 
                     fun xpFor(factor: Double = 1.0): Long {
                         val base = progress * Leveling.XP_PER_UNIT + if (complete) Leveling.XP_HABIT_COMPLETE else 0
@@ -256,10 +308,17 @@ class Ledger private constructor(
                             }
                             // Sunday night: judge the week.
                             if (dayOver && date.dayOfWeek == DayOfWeek.SUNDAY && !habit.archived) {
-                                val quota = weeklyQuota(schedule.times, date, maxOf(habit.createdOn, start))
+                                val activeFrom = maxOf(habit.createdOn, start)
+                                val pausedInWeek = (0L..6L).map { date.minusDays(it) }
+                                    .count { it in paused && !it.isBefore(activeFrom) }
+                                val quota = weeklyQuota(schedule.times, date, activeFrom, pausedInWeek)
                                 val short = (quota - after).coerceAtLeast(0)
-                                if (short > 0) {
+                                // The source was silent all week: the shortfall can't be judged.
+                                val silentWeek = rules.excuseMissingData && source != AutoSource.NONE &&
+                                    habit.id !in weekReported
+                                if (short > 0 && !silentWeek) {
                                     settledMisses += short
+                                    breaks += habit.id to (streaks[habit.id] ?: 0)
                                     streaks[habit.id] = 0
                                 }
                             }
@@ -275,6 +334,7 @@ class Ledger private constructor(
                                     // A new due day closes any older make-up window.
                                     if (pending != null) {
                                         settledMisses++
+                                        breaks += habit.id to streakBefore
                                         streaks[habit.id] = 0
                                         pendingLate.remove(habit.id)
                                     }
@@ -301,19 +361,23 @@ class Ledger private constructor(
                                             val base = got * Leveling.XP_PER_UNIT +
                                                 (got / habit.target) * Leveling.XP_HABIT_COMPLETE
                                             val xp = (base * Leveling.streakMultiplier(streakBefore)).roundToLong()
+                                            val excused = excusable && dayOver && !done
                                             val streakAfter = when {
                                                 done -> streakBefore + 1
                                                 !dayOver -> streakBefore
+                                                excused -> streakBefore // paused, not broken
                                                 grace > 0 -> streakBefore // judged when grace runs out
                                                 else -> 0
                                             }
+                                            if (streakAfter == 0 && streakBefore > 0) breaks += habit.id to streakBefore
                                             streaks[habit.id] = streakAfter
                                             record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
-                                                owed = owed, carried = carry > 0))
-                                            if (dayOver && !done) {
+                                                owed = owed, carried = carry > 0, excused = excused))
+                                            if (dayOver && !done && !excused) {
                                                 val missed = occurrences - got / habit.target
                                                 if (grace > 0) {
                                                     pendingLate[habit.id] = date
+                                                    lateOpened += habit.id
                                                     settledMisses += missed - 1
                                                 } else {
                                                     settledMisses += missed
@@ -339,6 +403,7 @@ class Ledger private constructor(
                                         val windowOver = !date.isBefore(pending.plusDays(grace.toLong()))
                                         if (dayOver && !complete && windowOver) {
                                             settledMisses++
+                                            breaks += habit.id to streakBefore
                                             streaks[habit.id] = 0
                                             pendingLate.remove(habit.id)
                                         }
@@ -367,33 +432,79 @@ class Ledger private constructor(
                     }
                 }
 
+                // A pause day is not judged: whatever went undone is dropped, not carried.
+                if (pausedDay) {
+                    settledMisses = 0
+                    skips = 0
+                    lateOpened.forEach { pendingLate.remove(it) }
+                }
+
                 val judged = rows.filter { it.due && it.strict }
-                val perfect = judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped }
+                val perfect = !pausedDay && judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped }
                 // Targets are bonus only: XP when hit, nothing at all when missed. Days before
                 // tracking started don't count.
                 val targetRows = if (date.isBefore(since)) emptyList() else Targets.evaluate(targets, healthDay, dayOver)
                 var dayXp = rows.sumOf { it.xp } + targetRows.sumOf { it.xp } +
                     if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
-                dayXp = (dayXp * heatLevel.xpMultiplier).roundToLong()
+                dayXp = (dayXp * rules.xpMultiplier(heatLevel)).roundToLong()
                 totalXp += dayXp
-                days[date] = DaySummary(date, rows, dayXp, perfect, heat, targetRows)
 
-                // Heat only moves when a day is over.
-                if (dayOver) {
-                    heat += settledMisses * HEAT_PER_MISS + skips * HEAT_PER_SKIP
+                // Running hot? The day offers a way to burn some off: finish a handful of quests.
+                val heatAtStart = heat
+                val open = rows.count { it.due && !it.skipped && !it.snoozed }
+                val redemption = if (rules.redemption && !pausedDay && heatAtStart >= rules.redemptionFromHeat && open > 0) {
+                    Redemption(minOf(rules.redemptionQuests, open), rows.count { it.due && it.complete }, rules.redemptionCool)
+                } else null
+
+                // Heat only moves when a day is over, and never on a pause day.
+                var shieldUsed = false
+                if (dayOver && !pausedDay) {
+                    var missHeat = settledMisses * HEAT_PER_MISS
+                    // A banked shield takes the whole day's misses. Skips were a choice; they still cost.
+                    if (rules.shields && settledMisses > 0 && shields > 0) {
+                        shields--
+                        shieldUsed = true
+                        missHeat = 0
+                    }
+                    heat += missHeat + skips * HEAT_PER_SKIP
                     heat -= when {
                         perfect -> HEAT_COOL_PERFECT
                         rows.any { it.progress > 0 } -> HEAT_COOL_ACTIVE
                         else -> 0
                     }
+                    if (redemption?.met == true) heat -= redemption.coolsBy
+                    heat -= rules.dailyDecay
                     heat = heat.coerceIn(0, HEAT_MAX)
+
+                    // Shields are earned by perfect days, never bought. At the cap, nothing accrues.
+                    if (rules.shields && perfect && shields < rules.maxShields) {
+                        shieldProgress++
+                        if (shieldProgress >= rules.perfectDaysPerShield) {
+                            shields++
+                            shieldProgress = 0
+                        }
+                    }
                 }
+
+                // A forgiven day (paused or shielded) gives back the streaks it would have broken.
+                if ((pausedDay || shieldUsed) && breaks.isNotEmpty()) {
+                    breaks.forEach { (id, before) ->
+                        // A completion later the same day may already have rebuilt it; keep the larger.
+                        streaks[id] = maxOf(streaks[id] ?: 0, before)
+                        rows.indices.filter { rows[it].habit.id == id }
+                            .forEach { rows[it] = rows[it].copy(streak = maxOf(rows[it].streak, before)) }
+                    }
+                }
+
+                days[date] = DaySummary(date, rows, dayXp, perfect, heatAtStart, targetRows,
+                    paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption)
                 carryIn = carryOut
                 carryOut = HashMap()
                 date = date.plusDays(1)
             }
 
-            return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn)
+            return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn,
+                rules, shields, shieldProgress)
         }
     }
 }

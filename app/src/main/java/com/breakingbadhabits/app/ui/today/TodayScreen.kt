@@ -19,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.ui.components.Avatar
 import com.breakingbadhabits.app.ui.components.Chip
+import com.breakingbadhabits.app.ui.components.DayStatusCards
 import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.Reward
 import com.breakingbadhabits.app.ui.components.RewardPopup
@@ -168,6 +171,13 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             ui.game?.let { game -> item { PlayerBar(game, onSettings) } }
             val dayTargets = ui.game?.ledger?.day(ui.date)?.targets.orEmpty()
             if (dayTargets.isNotEmpty()) item { TargetsStrip(dayTargets, targetStyle) }
+            // What is special about this day's judging: paused, shielded, or a redemption quest.
+            val daySummary = ui.game?.ledger?.day(ui.date)
+            if (daySummary != null && (daySummary.paused || daySummary.shieldUsed || daySummary.redemption != null)) {
+                item {
+                    DayStatusCards(daySummary, isToday = ui.date == LocalDate.now(), onResume = vm::resumeFromPause)
+                }
+            }
             item { WeekStrip(ui.date, onSelect = vm::select) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,6 +288,7 @@ private fun dayTitle(date: LocalDate): String {
     return "$label, " + date.format(DateTimeFormatter.ofPattern("MMM d"))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlayerBar(game: GameState, onSettings: () -> Unit) {
     val ledger = game.ledger
@@ -292,10 +303,15 @@ private fun PlayerBar(game: GameState, onSettings: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Lv ${ledger.level.level} · ${ledger.rank.title}", fontWeight = FontWeight.Bold)
             MeterBar(ledger.level.fraction)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Wraps: with shields there can be four chips, more than a narrow phone fits in a row.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Chip("Heat: ${heat.label}", heatColor(heat))
                 ledger.purity?.let { Chip("Purity %.1f%%".format(it), Bbh.Crystal) }
                 if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak}", Bbh.Hazmat)
+                if (ledger.rules.shields && ledger.shields > 0) Chip("🛡 ${ledger.shields}", Bbh.Crystal)
             }
         }
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = Bbh.TextDim) }
@@ -383,6 +399,7 @@ private fun HabitRow(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val sub = when {
+                    row.excused -> "○ no data that day · not counted"
                     row.skipped -> "⏭ skipped today · +${Ledger.HEAT_PER_SKIP} heat"
                     row.snoozed -> "💤 snoozed to tomorrow"
                     row.carried -> "⏩ 2× today · snoozed from yesterday"

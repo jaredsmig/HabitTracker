@@ -139,17 +139,23 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
             }
         }
 
-        SystemPanel(title = "AUTO-COMPLETE FROM HEALTH CONNECT") {
+        SystemPanel(title = "AUTO-COMPLETE") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AutoKind.entries.forEach { k ->
                     FilterChip(selected = f.autoKind == k, onClick = { vm.edit { it.copy(autoKind = k) } },
                         label = { Text(k.label) })
                 }
             }
-            if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES) {
+            if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES || f.autoKind == AutoKind.YNAB_RECONCILED) {
                 OutlinedTextField(
                     f.autoNumber, { v -> vm.edit { it.copy(autoNumber = v.filter(Char::isDigit).take(6)) } },
-                    label = { Text(if (f.autoKind == AutoKind.STEPS) "Steps" else "Max kcal") },
+                    label = {
+                        Text(when (f.autoKind) {
+                            AutoKind.STEPS -> "Steps"
+                            AutoKind.YNAB_RECONCILED -> "Days"
+                            else -> "Max kcal"
+                        })
+                    },
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             }
@@ -161,6 +167,14 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                             label = { Text(e.label) })
                     }
                 }
+            }
+            if (f.autoKind == AutoKind.YNAB_CLEAN) {
+                Text("Completes when YNAB has no transactions left to categorize or approve. Connect YNAB in " +
+                    "Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
+            }
+            if (f.autoKind == AutoKind.YNAB_RECONCILED) {
+                Text("Completes on any day when every budget account was reconciled within that many days. " +
+                    "Connect YNAB in Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
             }
             if (f.autoKind == AutoKind.MEALS) {
                 Text("Each meal Cronometer logs counts once. Set \"Times per day\" to how many meals you want.",

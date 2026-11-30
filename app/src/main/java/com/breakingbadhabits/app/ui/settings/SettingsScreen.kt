@@ -24,7 +24,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.breakingbadhabits.app.data.budget.PlanDto
+import com.breakingbadhabits.app.data.budget.YnabRepository
+import com.breakingbadhabits.app.data.budget.YnabState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
@@ -33,6 +39,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.text.input.KeyboardType
 import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.ui.components.GameGuideDialog
+import com.breakingbadhabits.app.ui.components.PauseControl
+import com.breakingbadhabits.core.HeatLevel
+import com.breakingbadhabits.core.Pause
+import com.breakingbadhabits.core.PenaltyRules
+import com.breakingbadhabits.core.PenaltyStyle
+import kotlinx.coroutines.flow.map
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
 import androidx.compose.material3.Text
@@ -79,8 +91,31 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val store: SnapshotStore,
+    private val ynabRepo: YnabRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    val ynab: StateFlow<YnabState> = ynabRepo.state
+
+    fun connectYnab(token: String) { viewModelScope.launch { ynabRepo.connect(token) } }
+    fun checkYnab() { viewModelScope.launch { ynabRepo.sync(force = true) } }
+    fun chooseYnabPlan(plan: PlanDto) { viewModelScope.launch { ynabRepo.choosePlan(plan) } }
+    fun disconnectYnab() { viewModelScope.launch { ynabRepo.disconnect() } }
+
+    val penaltyStyle: StateFlow<PenaltyStyle> =
+        settings.penaltyStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PenaltyStyle.FORGIVING)
+
+    fun setPenaltyStyle(style: PenaltyStyle) {
+        viewModelScope.launch { settings.setPenaltyStyle(style) }
+    }
+
+    /** The last day of the pause running today, or null when not paused. */
+    val pausedUntil: StateFlow<LocalDate?> = settings.pausedDays
+        .map { Pause.until(it, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun pause(until: LocalDate) { viewModelScope.launch { settings.pauseUntil(until) } }
+    fun resume() { viewModelScope.launch { settings.resumeFromPause() } }
+
     val popupStyle: StateFlow<PopupStyle> =
         settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
 
@@ -138,12 +173,16 @@ class SettingsViewModel @Inject constructor(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val message by vm.message.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
+    val ynab by vm.ynab.collectAsStateWithLifecycle()
+    val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
+    val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -186,6 +225,34 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             }
         }
 
+        SystemPanel(Modifier.fillMaxWidth(), title = "PENALTY STYLE") {
+            Text("How hard a missed quest lands. Switching re-scores your whole history under the other rules; " +
+                "nothing is lost and you can switch back.", color = Bbh.TextDim, fontSize = 12.sp)
+            PenaltyStyle.entries.forEach { style ->
+                val selected = penaltyStyle == style
+                val rules = PenaltyRules.of(style)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, if (selected) Bbh.Crystal else Bbh.Outline, RoundedCornerShape(8.dp))
+                        .clickable { vm.setPenaltyStyle(style) }.padding(10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(style.label + if (selected) "  ✓" else "", fontWeight = FontWeight.Bold)
+                        Text(style.blurb, color = Bbh.TextDim, fontSize = 12.sp)
+                        Text(
+                            "XP tax: ${rules.taxPercent(HeatLevel.HOT)}% when Hot, " +
+                                "${rules.taxPercent(HeatLevel.WANTED)}% when Wanted",
+                            color = Bbh.TextDim, fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "PAUSE") {
+            PauseControl(pausedUntil, onPause = vm::pause, onResume = vm::resume)
+        }
+
         SystemPanel(Modifier.fillMaxWidth(), title = "DAILY TARGETS") {
             Text("Measured by your phone, not checked off. Hitting one earns bonus XP; missing one costs nothing.",
                 color = Bbh.TextDim, fontSize = 12.sp)
@@ -217,6 +284,60 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                     FilterChip(selected = targetStyle == st, onClick = { vm.setTargetStyle(st) }, label = { Text(st.label) })
                 }
             }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "YNAB") {
+            if (!ynab.connected) {
+                Text("Lets a quest complete itself when YNAB has nothing left to categorize, or when your accounts " +
+                    "are reconciled. The app only reads from YNAB; it never changes your budget.", fontSize = 13.sp)
+                Text("In YNAB: Account Settings → Developer Settings → New Token. Paste it here. It gives full access " +
+                    "to your budget, so it is stored encrypted on this phone only and never leaves it.",
+                    color = Bbh.TextDim, fontSize = 12.sp)
+                var token by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = token, onValueChange = { token = it.trim() }, singleLine = true,
+                    label = { Text("Personal access token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(onClick = { vm.connectYnab(token); token = "" }, enabled = token.length >= 20 && !ynab.busy) {
+                    Text(if (ynab.busy) "Checking…" else "Connect")
+                }
+            } else {
+                Text("Connected" + if (ynab.planName.isNotBlank()) " · ${ynab.planName}" else "", fontWeight = FontWeight.Bold)
+                if (ynab.plans.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ynab.plans.forEach { plan ->
+                            FilterChip(selected = plan.name == ynab.planName, onClick = { vm.chooseYnabPlan(plan) },
+                                label = { Text(plan.name) })
+                        }
+                    }
+                }
+                ynab.lastCheck?.let { check ->
+                    Text(
+                        if (check.clean) "✓ Nothing to categorize or approve"
+                        else "${check.uncategorized} uncategorized · ${check.unapproved} unapproved",
+                        color = if (check.clean) Bbh.Cash else Bbh.Hazmat, fontSize = 13.sp,
+                    )
+                    val age = check.reconcileAgeDays(LocalDate.now())
+                    check.stalest?.let { stale ->
+                        Text(
+                            when {
+                                stale.lastReconciled == null -> "\"${stale.name}\" has never been reconciled"
+                                age == 0 -> "All accounts reconciled today"
+                                else -> "Oldest reconcile: \"${stale.name}\", $age day${if (age == 1) "" else "s"} ago"
+                            },
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::checkYnab, enabled = !ynab.busy) { Text(if (ynab.busy) "Checking…" else "Check now") }
+                    OutlinedButton(onClick = vm::disconnectYnab) { Text("Disconnect") }
+                }
+                Text("To use it: edit a quest → Auto-complete → one of the YNAB options.", color = Bbh.TextDim, fontSize = 12.sp)
+            }
+            ynab.error?.let { Text(it, color = Bbh.Heat, fontSize = 12.sp) }
         }
 
         SystemPanel(Modifier.fillMaxWidth(), title = "XP POPUPS") {
@@ -258,7 +379,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
         }
     }
 
-    if (guide) GameGuideDialog(onDismiss = { guide = false })
+    if (guide) GameGuideDialog(rules = PenaltyRules.of(penaltyStyle), onDismiss = { guide = false })
 
     pendingImport?.let { uri ->
         AlertDialog(

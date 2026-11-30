@@ -64,3 +64,21 @@ data class DayMarkEntity(
     /** "SKIP" or "SNOOZE". */
     val kind: String,
 )
+
+/**
+ * What YNAB looked like on one day (core: BudgetCheck, folded per day). Kept apart from
+ * health_days so a Health Connect sync and a YNAB check can never overwrite each other.
+ */
+@Serializable
+@Entity(tableName = "budget_days")
+data class BudgetDayEntity(
+    @PrimaryKey val date: String,
+    /** Seen at least once that day with nothing to categorize or approve. */
+    val clean: Boolean,
+    /** Best (smallest) days-since-reconcile seen that day; null if there were no accounts. */
+    val reconcileAgeDays: Int? = null,
+    /** As of the last check that day, for display. */
+    val uncategorized: Int = 0,
+    val unapproved: Int = 0,
+    val checkedAt: Long = 0,
+)

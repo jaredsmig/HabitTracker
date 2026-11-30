@@ -32,4 +32,24 @@ data class HealthDay(
     val exerciseMinutes: Long = 0,
     /** Energy burned by activity (not resting), in kcal — Samsung Health's "activity calories". */
     val activeCalories: Double? = null,
-)
+    /**
+     * Budget facts for the day, from YNAB rather than Health Connect. They ride on the same
+     * per-day record because an [AutoRule] sees exactly one of these per day.
+     *
+     * True once YNAB was seen that day with nothing left to categorize or approve. It stays
+     * true for the day even if a new transaction imports later.
+     */
+    val budgetClean: Boolean = false,
+    /** Days since the least recently reconciled account was reconciled; null if unknown. */
+    val reconcileAgeDays: Int? = null,
+    /** Whether YNAB was looked at on this day at all. Without it, "not clean" means "not known". */
+    val budgetChecked: Boolean = false,
+) {
+    /**
+     * Whether Health Connect delivered anything at all for the day. A day with steps but no
+     * weigh-in still counts as reported: the scale was simply not stepped on.
+     */
+    val healthReported: Boolean
+        get() = steps != null || caloriesIn != null || mealsLogged > 0 || weightLb != null ||
+            exercises.isNotEmpty() || activeCalories != null
+}

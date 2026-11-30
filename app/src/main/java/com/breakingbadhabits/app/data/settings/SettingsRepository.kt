@@ -5,8 +5,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.core.Pause
+import com.breakingbadhabits.core.PenaltyStyle
 import com.breakingbadhabits.core.Target
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +44,53 @@ class SettingsRepository @Inject constructor(
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val ynabPlanId = stringPreferencesKey("ynab_plan_id")
+        val ynabPlanName = stringPreferencesKey("ynab_plan_name")
+        val penaltyStyle = stringPreferencesKey("penalty_style")
+        val pausedDays = stringSetPreferencesKey("paused_days")
+    }
+
+    /** Which penalty rules the game runs under. Forgiving unless the owner picks Classic. */
+    val penaltyStyle: Flow<PenaltyStyle> = context.dataStore.data.map { prefs ->
+        PenaltyStyle.entries.firstOrNull { it.name == prefs[Keys.penaltyStyle] } ?: PenaltyStyle.FORGIVING
+    }
+
+    suspend fun setPenaltyStyle(style: PenaltyStyle) {
+        context.dataStore.edit { it[Keys.penaltyStyle] = style.name }
+    }
+
+    /** Pause days (sick, travelling): never judged. Past ones are kept, as history. */
+    val pausedDays: Flow<Set<LocalDate>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.pausedDays].orEmpty().mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
+    }
+
+    suspend fun setPausedDays(days: Set<LocalDate>) {
+        context.dataStore.edit { prefs -> prefs[Keys.pausedDays] = days.map { it.toString() }.toSet() }
+    }
+
+    /** Pause from today through [until]. Replaces any pause already running. */
+    suspend fun pauseUntil(until: LocalDate) {
+        val today = LocalDate.now()
+        setPausedDays(Pause.resume(pausedDays.first(), today) + Pause.range(today, until))
+    }
+
+    suspend fun resumeFromPause() {
+        setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
+    }
+
+    /** Which YNAB budget to watch (id to name); null until one is chosen. Not a secret. */
+    val ynabPlan: Flow<Pair<String, String>?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ynabPlanId]?.let { it to prefs[Keys.ynabPlanName].orEmpty() }
+    }
+
+    suspend fun setYnabPlan(id: String?, name: String = "") {
+        context.dataStore.edit { prefs ->
+            if (id == null) {
+                prefs.remove(Keys.ynabPlanId); prefs.remove(Keys.ynabPlanName)
+            } else {
+                prefs[Keys.ynabPlanId] = id; prefs[Keys.ynabPlanName] = name
+            }
+        }
     }
 
     /** Whether finished quests are tucked away on Today. */
