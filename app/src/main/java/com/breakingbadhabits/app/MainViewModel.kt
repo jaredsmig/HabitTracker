@@ -50,8 +50,12 @@ class MainViewModel @Inject constructor(
     /** Null while loading. */
     val seed: StateFlow<LabSeed?> = _seed.asStateFlow()
 
-    private val _offer = MutableStateFlow<UpdateOffer?>(null)
-    val updateOffer: StateFlow<UpdateOffer?> = _offer.asStateFlow()
+    /** A production build newer than this one that you haven't waved off. */
+    val updateOffer: StateFlow<UpdateOffer?> = combine(updates.status, settings.dismissedUpdate) { status, dismissed ->
+        status.latest?.takeIf {
+            UpdateCheck.evaluate(BuildConfig.VERSION_CODE, it.versionCode, dismissed) == UpdateAvailability.AVAILABLE
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _installing = MutableStateFlow(false)
     val installing: StateFlow<Boolean> = _installing.asStateFlow()
@@ -101,14 +105,14 @@ class MainViewModel @Inject constructor(
                 scheduler.applyReminders(settings.reminders.first(), replace = false)
             }
         }
-        viewModelScope.launch { checkForUpdate() }
+        viewModelScope.launch { updates.checkProduction() }
         refreshBuilds()
     }
 
-    /** At most every couple of minutes: unauthenticated GitHub calls are limited per hour. */
+    /** At most every 10 minutes: unauthenticated GitHub calls are limited to 60 an hour. */
     private fun refreshBuilds() {
         val now = System.currentTimeMillis()
-        if (now - lastBuildCheck < 120_000) return
+        if (now - lastBuildCheck < 10 * 60_000) return
         lastBuildCheck = now
         viewModelScope.launch { updates.labBuilds().onSuccess { builds.value = it } }
     }
@@ -116,6 +120,9 @@ class MainViewModel @Inject constructor(
     fun onResume() {
         repo.refreshToday()
         refreshBuilds()
+        // The activity outlives many "opens" of the app, so checking only at start-up meant a
+        // phone could sit on an old version for days. Every resume asks again (15-minute floor).
+        viewModelScope.launch { updates.checkProduction() }
         viewModelScope.launch {
             ready.await()
             syncHealth(force = false)
@@ -130,23 +137,13 @@ class MainViewModel @Inject constructor(
         health.sync()
     }
 
-    private suspend fun checkForUpdate() {
-        val latest = updates.latestProduction() ?: return
-        val dismissed = runCatching { settings.dismissedUpdate.first() }.getOrDefault(0)
-        val availability = UpdateCheck.evaluate(BuildConfig.VERSION_CODE, latest.versionCode, dismissed)
-        _offer.value = latest.takeIf { availability == UpdateAvailability.AVAILABLE }
-    }
-
     fun dismissUpdate() {
-        val offer = _offer.value ?: return
-        viewModelScope.launch {
-            settings.dismissUpdate(offer.versionCode)
-            _offer.value = null
-        }
+        val offer = updateOffer.value ?: return
+        viewModelScope.launch { settings.dismissUpdate(offer.versionCode) }
     }
 
     fun installUpdate() {
-        val offer = _offer.value ?: return
+        val offer = updateOffer.value ?: return
         if (_installing.value) return
         viewModelScope.launch {
             _installing.value = true
