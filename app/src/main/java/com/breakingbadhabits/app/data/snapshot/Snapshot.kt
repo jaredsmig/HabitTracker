@@ -7,6 +7,11 @@ import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
 import com.breakingbadhabits.app.data.db.MilestoneEntity
 import com.breakingbadhabits.app.data.db.MilestoneEntryEntity
+import com.breakingbadhabits.app.data.db.ExerciseEntity
+import com.breakingbadhabits.app.data.db.RoutineEntity
+import com.breakingbadhabits.app.data.db.RoutineExerciseEntity
+import com.breakingbadhabits.app.data.db.WorkoutEntity
+import com.breakingbadhabits.app.data.db.WorkoutSetEntity
 import kotlinx.serialization.Serializable
 
 /**
@@ -30,4 +35,10 @@ data class Snapshot(
     /** Added with database v5; older snapshots simply have none. */
     val milestones: List<MilestoneEntity> = emptyList(),
     val milestoneEntries: List<MilestoneEntryEntity> = emptyList(),
+    /** The Lift tab, added with database v7; older snapshots simply have none. */
+    val exercises: List<ExerciseEntity> = emptyList(),
+    val routines: List<RoutineEntity> = emptyList(),
+    val routineExercises: List<RoutineExerciseEntity> = emptyList(),
+    val workouts: List<WorkoutEntity> = emptyList(),
+    val workoutSets: List<WorkoutSetEntity> = emptyList(),
 )

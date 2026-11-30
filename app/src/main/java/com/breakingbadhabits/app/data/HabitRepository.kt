@@ -14,6 +14,8 @@ import com.breakingbadhabits.app.data.db.toHealthDay
 import com.breakingbadhabits.app.data.db.toEntry
 import com.breakingbadhabits.app.data.db.toMilestone
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.data.lift.LiftRepository
+import com.breakingbadhabits.core.LiftDay
 import com.breakingbadhabits.core.BudgetCheck
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
@@ -44,6 +46,7 @@ data class GameState(
 class HabitRepository @Inject constructor(
     private val db: BbhDatabase,
     private val settings: SettingsRepository,
+    private val lift: LiftRepository,
 ) {
     /** Bumped when the app comes back to the foreground, so the game notices midnight. */
     private val today = MutableStateFlow(LocalDate.now())
@@ -58,15 +61,20 @@ class HabitRepository @Inject constructor(
         val health: List<HealthDayEntity>,
         val marks: List<DayMarkEntity>,
         val budget: List<BudgetDayEntity>,
+        /** Workouts finished in the Lift tab, per day (from the workouts table). */
+        val lifts: Map<LocalDate, LiftDay> = emptyMap(),
     )
 
     private val inputs: Flow<Inputs> = combine(
-        db.habits().observeAll(),
-        db.checkins().observeAll(),
-        db.healthDays().observeAll(),
-        db.dayMarks().observeAll(),
-        db.budgetDays().observeAll(),
-    ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) }
+        combine(
+            db.habits().observeAll(),
+            db.checkins().observeAll(),
+            db.healthDays().observeAll(),
+            db.dayMarks().observeAll(),
+            db.budgetDays().observeAll(),
+        ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) },
+        lift.liftDays,
+    ) { input, lifts -> input.copy(lifts = lifts) }
 
     /** Milestones and their hand-entered values, already in core form. */
     private val milestoneInputs: Flow<Pair<List<Milestone>, List<MilestoneEntry>>> = combine(
@@ -100,6 +108,10 @@ class HabitRepository @Inject constructor(
                 budgetCheckedAt = b.checkedAt,
                 reconciledOn = BudgetCheck.decodeReconciled(b.reconciled),
             )
+        }
+        // So do the Lift tab's finished workouts, for "Workout logged" quests.
+        input.lifts.forEach { (date, l) ->
+            health[date] = (health[date] ?: HealthDay(date)).copy(liftWorkouts = l.workouts, liftRoutines = l.routines)
         }
         val ledger = Ledger.compute(
             habits, input.checkins.map { it.toCheckin() }, health, play.since, day,

@@ -1,0 +1,560 @@
+package com.breakingbadhabits.app.ui.lift
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.db.WorkoutEntity
+import com.breakingbadhabits.app.data.db.WorkoutSetEntity
+import com.breakingbadhabits.app.data.lift.DEFAULT_REST_SECONDS
+import com.breakingbadhabits.app.data.lift.LiftExercise
+import com.breakingbadhabits.app.data.lift.LiftRepository
+import com.breakingbadhabits.app.data.lift.RestClock
+import com.breakingbadhabits.app.data.lift.toCore
+import com.breakingbadhabits.app.ui.components.BbhCard
+import com.breakingbadhabits.app.ui.components.EmptyState
+import com.breakingbadhabits.app.ui.components.MeterBar
+import com.breakingbadhabits.app.ui.components.ScreenHeader
+import com.breakingbadhabits.app.ui.components.StatTile
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Radius
+import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.core.Equipment
+import com.breakingbadhabits.core.LiftSet
+import com.breakingbadhabits.core.Lifting
+import com.breakingbadhabits.core.MuscleGroup
+import com.breakingbadhabits.core.RestTimer
+import com.breakingbadhabits.core.SetKind
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
+
+/** One row of an exercise's set table. */
+data class SetRow(
+    val set: WorkoutSetEntity,
+    val kind: SetKind,
+    /** "1", "2"… for working sets, "W", "D", "F" for the others. */
+    val label: String,
+    /** The matching set from the last time this exercise was done. */
+    val previous: LiftSet?,
+    /** What an empty box shows faintly, and what ticking it fills in. */
+    val weightHint: Double?,
+    val repsHint: Int?,
+)
+
+/** One exercise in the workout, with its rows. */
+data class ExerciseBlock(
+    val position: Int,
+    val exerciseId: Long,
+    val exercise: LiftExercise?,
+    val rows: List<SetRow>,
+    val restSeconds: Int,
+)
+
+data class WorkoutUi(
+    val loaded: Boolean = false,
+    val workout: WorkoutEntity? = null,
+    val blocks: List<ExerciseBlock> = emptyList(),
+    val volume: Double = 0.0,
+    val doneSets: Int = 0,
+    val exercises: List<LiftExercise> = emptyList(),
+)
+
+@HiltViewModel
+class ActiveWorkoutViewModel @Inject constructor(
+    private val repo: LiftRepository,
+    private val rest: RestClock,
+) : ViewModel() {
+    init {
+        viewModelScope.launch { repo.ensureLibrary() }
+    }
+
+    val restTimer: StateFlow<RestTimer?> = rest.timer
+
+    val ui: StateFlow<WorkoutUi> = combine(repo.active, repo.workouts, repo.exercises, repo.routines) { active, all, exercises, routines ->
+        if (active == null) return@combine WorkoutUi(loaded = true, exercises = exercises)
+        val byId = exercises.associateBy { it.id }
+        val history = all.filter { it.entity.endedAt != null }.map { it.toCore() }
+        val sets = all.firstOrNull { it.id == active.id }?.sets.orEmpty()
+        val routineItems = routines.firstOrNull { it.id == active.routineId }?.items.orEmpty()
+        val blocks = sets.groupBy { it.position }.toSortedMap().map { (position, rows) ->
+            val ordered = rows.sortedBy { it.setIndex }
+            val exerciseId = ordered.first().exerciseId
+            val plan = routineItems.firstOrNull { it.exerciseId == exerciseId }
+            val last = Lifting.lastSessionSets(history, exerciseId, active.startedAt, active.id)
+            val previous = Lifting.previousFor(ordered.map { it.toCore() }, last)
+            var working = 0
+            val out = ordered.mapIndexed { i, s ->
+                val kind = SetKind.of(s.kind)
+                // Normal sets are numbered; warm-up, drop and failure sets show their letter.
+                val label = if (kind == SetKind.NORMAL) "${++working}" else kind.short
+                val above = ordered.getOrNull(i - 1)
+                SetRow(
+                    set = s, kind = kind, label = label, previous = previous[i],
+                    weightHint = previous[i]?.weight ?: above?.weight?.takeIf { it > 0 },
+                    repsHint = previous[i]?.reps ?: above?.reps?.takeIf { it > 0 } ?: plan?.targetReps,
+                )
+            }
+            ExerciseBlock(position, exerciseId, byId[exerciseId], out, plan?.restSeconds ?: DEFAULT_REST_SECONDS)
+        }
+        val core = sets.map { it.toCore() }
+        WorkoutUi(
+            loaded = true, workout = active, blocks = blocks,
+            volume = Lifting.volume(core), doneSets = core.count { it.counts }, exercises = exercises,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUi())
+
+    /** Writes happen one at a time, in the order they were made. */
+    private val writes = Mutex()
+    private fun write(block: suspend () -> Unit) {
+        viewModelScope.launch { writes.withLock { block() } }
+    }
+
+    fun setWeight(id: Long, text: String) = write { repo.setWeight(id, text.toDoubleOrNull() ?: 0.0) }
+
+    fun setReps(id: Long, text: String) = write { repo.setReps(id, text.toIntOrNull() ?: 0) }
+
+    fun stepWeight(row: SetRow, delta: Double) = write {
+        val from = row.set.weight.takeIf { it > 0 } ?: row.weightHint ?: 0.0
+        repo.setWeight(row.set.id, (from + delta).coerceAtLeast(0.0))
+    }
+
+    fun stepReps(row: SetRow, delta: Int) = write {
+        val from = row.set.reps.takeIf { it > 0 } ?: row.repsHint ?: 0
+        repo.setReps(row.set.id, (from + delta).coerceAtLeast(0))
+    }
+
+    /** Copy last time's numbers into the row. */
+    fun usePrevious(row: SetRow) {
+        val p = row.previous ?: return
+        write {
+            repo.setWeight(row.set.id, p.weight)
+            repo.setReps(row.set.id, p.reps)
+        }
+    }
+
+    /**
+     * Tick or untick a set. Ticking fills empty boxes from the faint hints and starts the rest
+     * timer. Returns false when there are no reps to log.
+     */
+    fun toggleDone(row: SetRow, block: ExerciseBlock): Boolean {
+        val s = row.set
+        if (s.done) {
+            write { repo.setDone(s.id, false, s.weight, s.reps) }
+            return true
+        }
+        val weight = s.weight.takeIf { it > 0 } ?: row.weightHint ?: 0.0
+        val reps = s.reps.takeIf { it > 0 } ?: row.repsHint ?: 0
+        if (reps <= 0) return false
+        write { repo.setDone(s.id, true, weight, reps) }
+        rest.start(block.restSeconds, block.exerciseId)
+        return true
+    }
+
+    fun setKind(row: SetRow, kind: SetKind) = write { repo.setKind(row.set.id, kind) }
+
+    fun removeSet(row: SetRow) = write { repo.removeSet(row.set.id) }
+
+    fun addSet(block: ExerciseBlock) {
+        val id = ui.value.workout?.id ?: return
+        write { repo.addSet(id, block.position) }
+    }
+
+    fun removeExercise(block: ExerciseBlock) {
+        val id = ui.value.workout?.id ?: return
+        write { repo.removeExercise(id, block.position) }
+    }
+
+    fun addExercise(exerciseId: Long) {
+        val id = ui.value.workout?.id ?: return
+        write { repo.addExercise(id, exerciseId) }
+    }
+
+    fun createExercise(name: String, muscle: MuscleGroup, equipment: Equipment) {
+        val id = ui.value.workout?.id ?: return
+        write { repo.addExercise(id, repo.addCustomExercise(name, muscle, equipment)) }
+    }
+
+    fun setNote(text: String) {
+        val id = ui.value.workout?.id ?: return
+        write { repo.setNote(id, text.take(500)) }
+    }
+
+    fun adjustRest(seconds: Int) = rest.adjust(seconds)
+    fun skipRest() = rest.skip()
+
+    fun finish(onFinished: (Long) -> Unit) {
+        val id = ui.value.workout?.id ?: return
+        rest.skip()
+        viewModelScope.launch {
+            writes.withLock { repo.finish(id) }
+            onFinished(id)
+        }
+    }
+
+    fun discard(onDone: () -> Unit) {
+        val id = ui.value.workout?.id ?: return
+        rest.skip()
+        viewModelScope.launch {
+            writes.withLock { repo.deleteWorkout(id) }
+            onDone()
+        }
+    }
+}
+
+/** The workout in progress: the clock, a set table per exercise, and the rest timer. */
+@Composable
+fun ActiveWorkoutScreen(
+    onBack: () -> Unit,
+    onFinished: (Long) -> Unit,
+    onExercise: (Long) -> Unit,
+    vm: ActiveWorkoutViewModel = hiltViewModel(),
+) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val timer by vm.restTimer.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf<Long?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var confirmFinish by remember { mutableStateOf(false) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+
+    if (!ui.loaded) return
+    val workout = ui.workout
+    if (workout == null) {
+        // Finished or thrown away elsewhere (or never started): nothing to show here.
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        ScreenHeader(workout.name, onBack = onBack) {
+            Button(onClick = { confirmFinish = true }, modifier = Modifier.height(40.dp)) {
+                Text("Finish", fontWeight = FontWeight.Bold)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Bbh.Muted) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Discard workout", color = Bbh.Danger) },
+                        onClick = { menu = false; confirmDiscard = true },
+                    )
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.screen),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            ElapsedTile(workout.startedAt, Modifier.weight(1f))
+            StatTile(volumeText(ui.volume), "Volume", Modifier.weight(1f))
+            StatTile("${ui.doneSets}", "Sets done", Modifier.weight(1f))
+        }
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.md, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.stack),
+        ) {
+            if (ui.blocks.isEmpty()) {
+                item {
+                    EmptyState(
+                        emoji = "🏋️",
+                        title = "Empty workout",
+                        body = "Add your first exercise. Each set is saved the moment you enter it.",
+                    )
+                }
+            }
+            items(ui.blocks, key = { "block-${it.position}" }) { block ->
+                ExerciseBlockCard(
+                    block = block,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    onExercise = { onExercise(block.exerciseId) },
+                    vm = vm,
+                    onNoReps = { Toast.makeText(context, "Enter the reps first", Toast.LENGTH_SHORT).show() },
+                )
+            }
+            item {
+                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth().height(Space.touch + Space.xs)) {
+                    Text("+ Add exercise", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            item {
+                var note by remember(workout.id) { mutableStateOf(workout.note) }
+                OutlinedTextField(
+                    note, { note = it; vm.setNote(it) },
+                    label = { Text("Notes (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        val t = timer
+        if (t != null) RestBar(t, onAdjust = vm::adjustRest, onSkip = vm::skipRest)
+    }
+
+    if (picking) {
+        ExercisePickerDialog(
+            exercises = ui.exercises,
+            onPick = { vm.addExercise(it.id); picking = false },
+            onCreate = { name, m, eq -> vm.createExercise(name, m, eq); picking = false },
+            onDismiss = { picking = false },
+        )
+    }
+    if (confirmFinish) {
+        val none = ui.doneSets == 0
+        AlertDialog(
+            onDismissRequest = { confirmFinish = false },
+            title = { Text(if (none) "No sets checked off" else "Finish workout?") },
+            text = {
+                Text(
+                    if (none) "Nothing to save yet. Tick ✓ on the sets you did, or throw this workout away."
+                    else "Sets you didn't tick are left out."
+                )
+            },
+            confirmButton = {
+                if (none) {
+                    TextButton(onClick = { confirmFinish = false; vm.discard(onBack) }) { Text("Discard", color = Bbh.Danger) }
+                } else {
+                    TextButton(onClick = { confirmFinish = false; vm.finish(onFinished) }) { Text("Finish") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text("Keep going") } },
+            containerColor = Bbh.Surface1,
+        )
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard this workout?") },
+            text = { Text("Every set in it is deleted. This can't be undone.") },
+            confirmButton = { TextButton(onClick = { confirmDiscard = false; vm.discard(onBack) }) { Text("Discard", color = Bbh.Danger) } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Cancel") } },
+            containerColor = Bbh.Surface1,
+        )
+    }
+}
+
+@Composable
+private fun ElapsedTile(startedAt: Long, modifier: Modifier) {
+    val now = rememberNow()
+    StatTile(Lifting.formatDuration(now - startedAt), "Time", modifier, color = Bbh.Primary)
+}
+
+@Composable
+private fun ExerciseBlockCard(
+    block: ExerciseBlock,
+    selected: Long?,
+    onSelect: (Long) -> Unit,
+    onExercise: () -> Unit,
+    vm: ActiveWorkoutViewModel,
+    onNoReps: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable(onClick = onExercise).padding(vertical = Space.xs)) {
+                Text(block.exercise?.name ?: "Exercise", style = BbhType.Title, color = Bbh.Primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Rest ${Lifting.formatDuration(block.restSeconds * 1000L)}", style = BbhType.Caption, color = Bbh.Muted)
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options", tint = Bbh.Muted) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onExercise() })
+                    DropdownMenuItem(
+                        text = { Text("Remove exercise", color = Bbh.Danger) },
+                        onClick = { menu = false; vm.removeExercise(block) },
+                    )
+                }
+            }
+        }
+        // Column heads.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs)) {
+            Head("SET", Modifier.width(40.dp))
+            Head("PREVIOUS", Modifier.weight(1f))
+            Head("LB", Modifier.width(76.dp))
+            Head("REPS", Modifier.width(60.dp))
+            Head("✓", Modifier.width(48.dp))
+        }
+        block.rows.forEach { row ->
+            SetRowView(
+                row = row,
+                onSelect = { onSelect(row.set.id) },
+                onWeight = { vm.setWeight(row.set.id, it) },
+                onReps = { vm.setReps(row.set.id, it) },
+                onToggle = { if (!vm.toggleDone(row, block)) onNoReps() },
+                onKind = { vm.setKind(row, it) },
+                onRemove = { vm.removeSet(row) },
+                onPrevious = { vm.usePrevious(row); onSelect(row.set.id) },
+            )
+            if (selected == row.set.id) {
+                // Quick one-handed entry for the row being worked on.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    StepButton("−5", { vm.stepWeight(row, -5.0) }, Modifier.weight(1f))
+                    StepButton("−2.5", { vm.stepWeight(row, -2.5) }, Modifier.weight(1f))
+                    StepButton("+2.5", { vm.stepWeight(row, 2.5) }, Modifier.weight(1f))
+                    StepButton("+5", { vm.stepWeight(row, 5.0) }, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    StepButton("−1 rep", { vm.stepReps(row, -1) }, Modifier.weight(1f))
+                    StepButton("+1 rep", { vm.stepReps(row, 1) }, Modifier.weight(1f))
+                }
+            }
+        }
+        TextButton(onClick = { vm.addSet(block) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
+            Text("+ Add set")
+        }
+    }
+}
+
+@Composable
+private fun Head(text: String, modifier: Modifier) {
+    Text(text, modifier, style = BbhType.Caption, color = Bbh.Muted, textAlign = TextAlign.Center, maxLines = 1)
+}
+
+@Composable
+private fun SetRowView(
+    row: SetRow,
+    onSelect: () -> Unit,
+    onWeight: (String) -> Unit,
+    onReps: (String) -> Unit,
+    onToggle: () -> Unit,
+    onKind: (SetKind) -> Unit,
+    onRemove: () -> Unit,
+    onPrevious: () -> Unit,
+) {
+    val s = row.set
+    var menu by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Radius.sm)
+    Row(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(if (s.done) Bbh.Success.copy(alpha = .08f) else Color.Transparent),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs),
+    ) {
+        Box(Modifier.width(40.dp).height(48.dp).clip(shape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+            Text(
+                row.label, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                color = when (row.kind) {
+                    SetKind.WARMUP -> Bbh.Hazmat
+                    SetKind.DROP -> Bbh.Primary
+                    SetKind.FAILURE -> Bbh.Danger
+                    SetKind.NORMAL -> Bbh.Text
+                },
+            )
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                SetKind.entries.forEach { k ->
+                    DropdownMenuItem(
+                        text = { Text((if (k == row.kind) "✓ " else "") + k.label) },
+                        onClick = { menu = false; onKind(k) },
+                    )
+                }
+                DropdownMenuItem(text = { Text("Remove set", color = Bbh.Danger) }, onClick = { menu = false; onRemove() })
+            }
+        }
+        Text(
+            row.previous?.let { Lifting.describe(it) } ?: "—",
+            Modifier.weight(1f).clickable(enabled = row.previous != null, onClick = onPrevious).padding(vertical = Space.sm),
+            style = BbhType.BodySmall, color = Bbh.Muted, textAlign = TextAlign.Center, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        NumberCell(
+            value = if (s.weight > 0) Lifting.formatWeight(s.weight) else "",
+            placeholder = row.weightHint?.let { Lifting.formatWeight(it) } ?: "0",
+            onValue = onWeight, decimal = true, done = s.done,
+            modifier = Modifier.width(76.dp), onFocused = onSelect,
+        )
+        NumberCell(
+            value = if (s.reps > 0) "${s.reps}" else "",
+            placeholder = row.repsHint?.toString() ?: "0",
+            onValue = onReps, decimal = false, done = s.done,
+            modifier = Modifier.width(60.dp), onFocused = onSelect,
+        )
+        Box(
+            Modifier.size(48.dp).clip(shape)
+                .background(if (s.done) Bbh.Success else Bbh.Surface3)
+                .clickable(onClickLabel = if (s.done) "Untick set" else "Tick set done") { onSelect(); onToggle() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.Check, null, tint = if (s.done) Color.Black else Bbh.Muted, modifier = Modifier.size(26.dp))
+        }
+    }
+}
+
+/** The rest countdown along the bottom: time left, a bar, ±15 s and Skip. */
+@Composable
+private fun RestBar(timer: RestTimer, onAdjust: (Int) -> Unit, onSkip: () -> Unit) {
+    val now = rememberNow(200)
+    val left = timer.remainingMillis(now)
+    Column(
+        Modifier.fillMaxWidth().background(Bbh.Surface2).padding(horizontal = Space.screen, vertical = Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Column(Modifier.weight(1f)) {
+                Text("REST", style = BbhType.Label, color = Bbh.Primary)
+                Text(Lifting.formatDuration(left + 999), style = BbhType.Figure, color = Bbh.Text)
+            }
+            StepButton("−15", { onAdjust(-15) }, Modifier.width(64.dp))
+            StepButton("+15", { onAdjust(15) }, Modifier.width(64.dp))
+            Button(onClick = onSkip, modifier = Modifier.height(48.dp)) { Text("Skip") }
+        }
+        val total = timer.totalMillis.coerceAtLeast(1)
+        MeterBar(left.toFloat() / total, color = Bbh.Primary, height = 6.dp)
+    }
+}

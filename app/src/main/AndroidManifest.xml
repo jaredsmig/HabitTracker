@@ -19,6 +19,9 @@
     <!-- Daily quest reminders (Android 13+ asks the owner before any notification shows). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The Lift tab's rest timer buzzes when rest is over. Granted at install, no prompt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- BBH Lab reads the real app's progress through this, so a test build starts from where
          you actually are. Signature-level: only apps signed with this repo's key can hold it. -->
     <permission
