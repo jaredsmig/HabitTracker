@@ -321,6 +321,7 @@ private fun stateColors(state: QuestDayState): Pair<Color, Color> = when (state)
     QuestDayState.DONE -> Bbh.Success to Color(0xFF0B1A0D)
     QuestDayState.PARTIAL -> Bbh.Success.copy(alpha = .35f) to Bbh.Text
     QuestDayState.MISSED -> Bbh.Danger.copy(alpha = .75f) to Color.White
+    QuestDayState.HONEST -> Bbh.Sand.copy(alpha = .8f) to Color.Black
     QuestDayState.SKIPPED -> Bbh.Warning.copy(alpha = .75f) to Color.Black
     QuestDayState.SNOOZED -> Bbh.Primary.copy(alpha = .45f) to Bbh.Text
     QuestDayState.PAUSED -> Bbh.Sand.copy(alpha = .35f) to Bbh.Text
@@ -344,6 +345,8 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
     row.complete && row.autoCompleted -> "Done, by its data."
     row.complete -> "Done."
     row.excused -> "No data that day, so it isn't counted."
+    row.honestMiss -> "Honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "") +
+        ". No heat for that."
     !row.due -> "Not due this day."
     row.progress > 0 -> "${row.target - row.progress} more to go."
     row.carried -> "Owed twice today: snoozed from yesterday."

@@ -225,7 +225,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                 }
                 if (f.autoKind == AutoKind.MEALS) {
-                    Text("Each meal Cronometer logs counts once. Set \"Times per day\" to how many meals you want.",
+                    Text("Counts breakfast, lunch and dinner logged in Cronometer (food with no meal label goes by the time " +
+                        "it was eaten). Set \"Times per day\" to 3 to track all three.",
                         color = Bbh.TextDim, fontSize = 13.sp)
                 }
             }

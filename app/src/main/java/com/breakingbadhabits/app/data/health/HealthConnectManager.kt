@@ -19,6 +19,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.MealSlot
 import com.breakingbadhabits.core.Meals
 import com.breakingbadhabits.core.HealthDay
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -48,6 +49,8 @@ data class FoodEntry(
     val source: String,
     /** The meal it was counted under ("Lunch", "Meal 2 (no label)"); see [Meals]. */
     val countedAs: String = "",
+    /** The main meal it filled (breakfast, lunch, dinner), or null for a snack. */
+    val slot: MealSlot? = null,
 )
 
 /** What the last sync saw, so the Vitals screen can say exactly what happened. */
@@ -224,11 +227,13 @@ class HealthConnectManager @Inject constructor(
                         kcal = r.energy?.inKilocalories,
                         source = r.metadata.dataOrigin.packageName,
                         countedAs = todayCount.countedAs.getOrElse(i) { "" },
+                        slot = todayCount.slotOf.getOrNull(i),
                     )
                 }
                 meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
-                    byDay[date] = current.copy(mealsLogged = countMeals(records, zone).meals)
+                    val count = countMeals(records, zone)
+                    byDay[date] = current.copy(mealsLogged = count.meals, mealSlots = count.slots)
                 }
             }
 

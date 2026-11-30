@@ -14,6 +14,8 @@ enum class QuestDayState(val label: String) {
     PARTIAL("Part done"),
     /** Due, judged, and not done. */
     MISSED("Missed"),
+    /** A calorie limit missed on a fully logged day: judged, but no heat. */
+    HONEST("Honest miss"),
     SKIPPED("Skipped"),
     SNOOZED("Snoozed"),
     /** A pause day: nothing was judged. */
@@ -42,6 +44,7 @@ object QuestHistory {
             day?.paused == true && row.due -> QuestDayState.PAUSED
             row.excused -> QuestDayState.EXCUSED
             !row.due -> if (row.progress > 0) QuestDayState.PARTIAL else QuestDayState.NOT_DUE
+            row.honestMiss && !isToday -> QuestDayState.HONEST
             row.progress > 0 -> QuestDayState.PARTIAL
             isToday -> QuestDayState.OPEN
             row.strict -> QuestDayState.MISSED

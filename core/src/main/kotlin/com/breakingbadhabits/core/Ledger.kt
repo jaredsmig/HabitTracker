@@ -57,6 +57,13 @@ data class HabitDay(
      * you (no heat, streak kept). Only under rules that excuse missing data.
      */
     val excused: Boolean = false,
+    /**
+     * A calorie limit missed on a fully logged day: judged, but no heat. Logging everything and
+     * going over must still beat not logging. Its streak breaks and it earns nothing.
+     */
+    val honestMiss: Boolean = false,
+    /** With [honestMiss]: how many kcal over the limit the day went. */
+    val overByKcal: Int? = null,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -552,20 +559,28 @@ class Ledger private constructor(
                                                 (got / habit.target) * Leveling.XP_HABIT_COMPLETE
                                             val xp = (base * Leveling.streakMultiplier(streakBefore)).roundToLong()
                                             val excused = excusable && dayOver && !done
+                                            // Logging always wins: a calorie limit missed on a fully
+                                            // logged day is honest. Judged, no heat, no grace window.
+                                            val calories = habit.autoRule as? AutoRule.CaloriesAtMost
+                                            val honest = !done && calories != null && healthDay?.fullyLogged == true
                                             val streakAfter = when {
                                                 done -> streakBefore + 1
                                                 !dayOver -> streakBefore
                                                 excused -> streakBefore // paused, not broken
+                                                honest -> 0
                                                 grace > 0 -> streakBefore // judged when grace runs out
                                                 else -> 0
                                             }
                                             if (streakAfter == 0 && streakBefore > 0) breaks += habit.id to streakBefore
                                             streaks[habit.id] = streakAfter
                                             record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
-                                                owed = owed, carried = carry > 0, excused = excused))
+                                                owed = owed, carried = carry > 0, excused = excused,
+                                                honestMiss = honest, overByKcal = if (honest) calories?.overBy(healthDay) else null))
                                             // Today is counted as if it ended now: an undone quest is
                                             // what midnight would judge a miss.
-                                            if (done) {
+                                            if (done || honest) {
+                                                // An honest miss is judged (it counts in the day's size)
+                                                // but is not a miss: it adds no heat.
                                                 judge(habit.id, occurrences)
                                             } else if (!excusable) {
                                                 val missed = occurrences - got / habit.target

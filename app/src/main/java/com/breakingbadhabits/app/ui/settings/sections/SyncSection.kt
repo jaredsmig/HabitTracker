@@ -16,6 +16,7 @@ import com.breakingbadhabits.app.ui.components.syncAgo
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.core.MealSlot
 import com.breakingbadhabits.core.Meals
 import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.layout.Arrangement
@@ -190,13 +191,21 @@ private fun FoodPanel(vm: SettingsViewModel) {
                             e.kcal?.let { "%,.0f kcal".format(it) }).joinToString(" · "),
                         style = BbhType.BodySmall,
                     )
-                    Text("Label: ${e.mealType} · counted as ${e.countedAs.ifBlank { "—" }} · from ${e.source}",
+                    Text("Label: ${e.mealType} · counted as ${e.countedAs.ifBlank { "—" }} · " +
+                        (e.slot?.let { "fills ${it.label}" } ?: "fills no meal slot") + " · from ${e.source}",
                         style = BbhType.Caption, color = Bbh.Muted)
                 }
             }
+            val slots = food.mapNotNull { it.slot }.toSet()
+            Text(
+                MealSlot.entries.joinToString(" · ") { if (it in slots) "${it.label} ✓" else "${it.label} missing" },
+                style = BbhType.BodySmall, fontWeight = FontWeight.SemiBold,
+                color = if (slots.size == MealSlot.entries.size) Bbh.Success else Bbh.Hazmat,
+            )
             Text("Records with no meal label are grouped by time: anything within " +
                 "${Meals.GAP_MINUTES} minutes of the one before is the same meal, and joins a labelled meal " +
-                "that close.", style = BbhType.Caption, color = Bbh.Muted)
+                "that close. A Breakfast, Lunch or Dinner label fills that meal; a Snack fills none; unlabelled " +
+                "food fills breakfast before 11, lunch until 4, dinner after.", style = BbhType.Caption, color = Bbh.Muted)
         }
     }
 }

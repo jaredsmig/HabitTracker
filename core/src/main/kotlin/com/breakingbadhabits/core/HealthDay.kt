@@ -26,6 +26,11 @@ data class HealthDay(
     val caloriesIn: Double? = null,
     /** Distinct meals logged (breakfast, lunch, dinner, snack…). */
     val mealsLogged: Int = 0,
+    /**
+     * Which of breakfast, lunch and dinner the day's food fills (see [Meals]). Null for days
+     * stored before slots were kept: those fall back to [mealsLogged].
+     */
+    val mealSlots: Set<MealSlot>? = null,
     /** The last weigh-in of the day, in pounds. */
     val weightLb: Double? = null,
     val exercises: Set<ExerciseKind> = emptySet(),
@@ -63,6 +68,24 @@ data class HealthDay(
      */
     val stalestReconciled: LocalDate?
         get() = reconcileAgeDays?.takeIf { it < BudgetCheck.NEVER }?.let { date.minusDays(it.toLong()) }
+
+    /** Main meals logged, 0 to 3. A day from before slots were kept counts its meals instead. */
+    val slotsFilled: Int get() = mealSlots?.size ?: mealsLogged.coerceAtMost(MealSlot.entries.size)
+
+    /**
+     * Breakfast, lunch and dinner all logged: the day's calorie total is the whole day. A day from
+     * before slots were kept counts as fully logged with three meals or more.
+     */
+    val fullyLogged: Boolean
+        get() = mealSlots?.let { it.size == MealSlot.entries.size } ?: (mealsLogged >= MealSlot.entries.size)
+
+    /** The main meals still missing, in order; empty on a fully logged day. */
+    val missingSlots: List<MealSlot>
+        get() = when {
+            fullyLogged -> emptyList()
+            mealSlots != null -> MealSlot.entries.filter { it !in mealSlots }
+            else -> MealSlot.entries.drop(mealsLogged.coerceIn(0, MealSlot.entries.size))
+        }
 
     /**
      * Whether Health Connect delivered anything at all for the day. A day with steps but no

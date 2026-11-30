@@ -10,6 +10,7 @@ import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HealthDay
+import com.breakingbadhabits.core.MealSlot
 import java.time.LocalDate
 
 private fun date(iso: String): LocalDate = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
@@ -50,6 +51,7 @@ fun HealthDayEntity.toHealthDay() = HealthDay(
     steps = steps,
     caloriesIn = caloriesIn,
     mealsLogged = mealsLogged,
+    mealSlots = MealSlot.decode(mealSlots),
     weightLb = weightLb,
     exercises = exercises.split(',').mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n } }.toSet(),
     exerciseMinutes = exerciseMinutes,
@@ -66,6 +68,7 @@ fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
     exerciseMinutes = exerciseMinutes,
     syncedAt = syncedAt,
     activeCalories = activeCalories,
+    mealSlots = mealSlots?.let { MealSlot.encode(it) },
 )
 
 fun DayMarkEntity.toMark(): DayMark? =

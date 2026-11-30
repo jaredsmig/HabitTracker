@@ -288,6 +288,7 @@ fun QuestRow(
 /** The short line under a quest's name: what's special about today, or how often it's due. */
 fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.excused -> "○ no data that day · not counted"
+    row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
     row.skipped -> "⏭ skipped · +$skipHeat heat"
     row.snoozed -> "💤 snoozed to tomorrow"
     row.carried -> "⏩ 2× today · snoozed from yesterday"

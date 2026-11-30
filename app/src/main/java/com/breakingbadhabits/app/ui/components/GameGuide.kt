@@ -78,6 +78,12 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                         "redemption quest: finish ${rules.redemptionQuests} quests that day (fewer if fewer are due) " +
                         "and ${rules.redemptionCool} extra heat burns off that night.")
                 }
+                Section("Logging always wins", "A meal quest counts breakfast, lunch and dinner. A calorie limit " +
+                    "only passes on a day with all three logged, so stopping logging at lunch never looks like a good " +
+                    "day. Log everything and still go over: that's an honest miss. Its streak breaks and it pays " +
+                    "nothing, but it adds no heat. Best to worst: everything logged and under the limit; everything " +
+                    "logged and over (no heat); logged part of the day (both quests missed, heat for both); logged " +
+                    "nothing (no better than part).")
                 Section("Pause", "Sick or travelling? Pause from the Player tab or Settings. Nothing is judged on a " +
                     "paused day: no heat either way, no broken streaks, no perfect-day bonus. Quests you check " +
                     "off still pay XP.")
