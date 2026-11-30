@@ -54,7 +54,10 @@ sealed interface Schedule {
     }
 }
 
-/** The four attributes a habit trains. Each is shown as a periodic-table tile. */
+/**
+ * The attribute a habit used to "train". No longer shown anywhere (the owner dropped the
+ * feature); kept only so stored quests, backups and Lab snapshots still load.
+ */
 enum class Stat(val label: String, val symbol: String, val number: Int) {
     CHEMISTRY("Chemistry", "Cm", 96),
     MUSCLE("Muscle", "Mu", 12),

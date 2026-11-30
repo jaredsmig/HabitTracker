@@ -51,7 +51,6 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.core.ExerciseKind
-import com.breakingbadhabits.core.Stat
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -143,15 +142,6 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     onMinus = { vm.edit { it.copy(target = (it.target - 1).coerceAtLeast(1)) } },
                     onPlus = { vm.edit { it.copy(target = (it.target + 1).coerceAtMost(20)) } },
                 )
-            }
-
-            SystemPanel(title = "TRAINS") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Stat.entries.forEach { s ->
-                        FilterChip(selected = f.stat == s, onClick = { vm.edit { it.copy(stat = s) } },
-                            label = { Text("${s.symbol} ${s.label}") })
-                    }
-                }
             }
 
             SystemPanel(title = "AUTO-COMPLETE") {

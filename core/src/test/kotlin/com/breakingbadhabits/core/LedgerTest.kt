@@ -160,14 +160,6 @@ class LedgerTest {
         assertEquals(2, ledger(listOf(habit(1)), checkins.take(2), today = mon.plusDays(2)).cleanStreak)
     }
 
-    @Test fun `stats accumulate units by stat`() {
-        val h = habit(1, target = 2, stat = Stat.MUSCLE)
-        val l = ledger(listOf(h), listOf(Checkin(1, mon, 2)))
-        assertEquals(2, l.statPoints[Stat.MUSCLE])
-        assertEquals(2, l.statLevel(Stat.MUSCLE))
-        assertEquals(1, l.statLevel(Stat.CHEMISTRY))
-    }
-
     @Test fun `future days list what will be due`() {
         val h = habit(1, schedule = Schedule.Weekly(setOf(DayOfWeek.FRIDAY)))
         val l = ledger(listOf(h))

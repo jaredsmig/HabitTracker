@@ -127,7 +127,6 @@ fun QuestDetailSheet(
                     Text(habit.name, style = BbhType.ScreenTitle, color = Bbh.Text)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Chip("↻ " + HabitCodec.describe(habit.schedule), Bbh.Muted)
-                        Chip("${habit.stat.symbol} ${habit.stat.label}", Bbh.Sand)
                         if (auto) Chip("⚡ auto", Bbh.Primary)
                     }
                 }

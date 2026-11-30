@@ -52,6 +52,7 @@ data class EditForm(
     /** N-a-month only. */
     val timesPerMonth: Int = 1,
     val target: Int = 1,
+    /** Not shown any more (attributes were dropped); carried through so a save keeps the stored value. */
     val stat: Stat = Stat.DISCIPLINE,
     val autoKind: AutoKind = AutoKind.NONE,
     val autoNumber: String = "",

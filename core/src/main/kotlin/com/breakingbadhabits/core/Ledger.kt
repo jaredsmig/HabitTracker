@@ -5,10 +5,8 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import kotlin.math.sqrt
 
 /** What you tapped for one habit on one day. Auto progress is never stored here — see [AutoRule]. */
 data class Checkin(val habitId: Long, val date: LocalDate, val count: Int)
@@ -127,7 +125,6 @@ class Ledger private constructor(
     val totalXp: Long,
     val heat: Int,
     val streaks: Map<Long, Int>,
-    val statPoints: Map<Stat, Int>,
     private val weekCounts: Map<Long, Int>,
     private val finishedOnce: Set<Long>,
     /** Snoozes made today, owed tomorrow. */
@@ -229,8 +226,6 @@ class Ledger private constructor(
             }
             return n
         }
-
-    fun statLevel(stat: Stat): Int = 1 + floor(sqrt((statPoints[stat] ?: 0).toDouble())).toInt()
 
     /**
      * Heat a skip of [row] on [date] adds: the day's skip heat with it, less the day's skip heat
@@ -384,7 +379,6 @@ class Ledger private constructor(
             var shieldProgress = 0
             /** Fixed-day quests with grace: the missed due day still open for a make-up. */
             val pendingLate = HashMap<Long, LocalDate>()
-            val stats = Stat.entries.associateWith { 0 }.toMutableMap()
             val days = LinkedHashMap<LocalDate, DaySummary>()
             var heat = 0
             var totalXp = 0L
@@ -450,7 +444,6 @@ class Ledger private constructor(
 
                     fun record(row: HabitDay) {
                         rows += row
-                        stats[habit.stat] = stats.getValue(habit.stat) + row.progress
                     }
 
                     when (schedule) {
@@ -755,7 +748,7 @@ class Ledger private constructor(
                 date = date.plusDays(1)
             }
 
-            return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn,
+            return Ledger(today, days, totalXp, heat, streaks, weekCount, finishedOnce, carryIn,
                 rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses(),
                 tonightHeat, tonightDrain)
         }

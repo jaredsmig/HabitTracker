@@ -44,7 +44,6 @@ import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.ui.components.Avatar
-import com.breakingbadhabits.app.ui.components.ElementTile
 import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.PauseControl
 import com.breakingbadhabits.app.ui.components.SystemPanel
@@ -56,7 +55,6 @@ import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Rank
-import com.breakingbadhabits.core.Stat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -129,14 +127,6 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
                     color = Bbh.Primary)
                 StatTile(money.format(ledger.cash), "Cash stacked", Modifier.weight(1f), color = Bbh.Cash)
                 StatTile("${ledger.cleanStreak}", "Clean days", Modifier.weight(1f), color = Bbh.Rust)
-            }
-        }
-
-        SystemPanel(Modifier.fillMaxWidth(), title = "ATTRIBUTES") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Stat.entries.forEach { s ->
-                    ElementTile(s.symbol, s.number, s.label, size = 72.dp, value = "${ledger.statLevel(s)}")
-                }
             }
         }
 

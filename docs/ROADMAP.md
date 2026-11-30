@@ -27,11 +27,14 @@ at a time.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
+- Attributes (Chemistry, Muscle, Stamina, Discipline: the periodic-table stat tiles) are gone
+  from the app: too much to maintain. Each quest still stores its old value so backups and Lab
+  snapshots load; nothing reads it.
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
-  detail view. Swipes act by distance with visible stages (left: Skip, then More; right: Done),
-  never by speed.
+  detail view. Swipes act by distance with visible stages (left: Skip, then Snooze; right:
+  Done), never by speed. The detail view opens by tapping, never by swiping.
 - Penalties default to Forgiving (shields, redemption quest, pause, no penalty when a source sent no data); Classic stays available as a Settings switch.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android
@@ -58,7 +61,7 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
    timer) with routines and history, plus **progression suggestions**: what weight and reps to do
    next based on what you did last time (e.g. double progression, RPE-based bumps, deloads after
    stalls). Finished workouts complete strength quests on their own, write a workout to Health
-   Connect, and train Muscle. Questions to settle before building it: import history from Hevy
+   Connect. Questions to settle before building it: import history from Hevy
    (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
    notifications?
 6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).

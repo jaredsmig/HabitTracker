@@ -26,12 +26,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -297,34 +300,38 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
 
 /** How far a quest row has to travel for each swipe stage. */
 object SwipeStages {
-    /** Left: past this, release skips (or opens More when the quest can't be skipped). */
-    val skip = 80.dp
-    /** Left: past this, release opens More (the detail view). */
-    val more = 170.dp
-    /** Right: past this, release checks it off. */
-    val done = 88.dp
-    val maxLeft = 230.dp
-    val maxRight = 130.dp
+    /** Left: past this, letting go skips. */
+    val skip = 96.dp
+    /** Left: past this, letting go snoozes to tomorrow (only where snoozing is allowed). */
+    val snooze = 196.dp
+    /** Right: past this, letting go checks it off. */
+    val done = 96.dp
+    /** How far the row can be pulled at all, with and without a second stage. */
+    val maxLeftSnooze = 240.dp
+    val maxLeftSkip = 136.dp
+    val maxRight = 136.dp
 }
 
-private enum class Stage { NONE, DONE, SKIP, MORE }
+private enum class Stage { NONE, DONE, SKIP, SNOOZE }
 
 /**
- * Swipe a quest row by distance, never speed. The revealed strip always says what letting go
- * will do, with a haptic tick each time that changes:
- *  - right past [SwipeStages.done]: ✓ Done (only for quests checkable by hand)
- *  - left past [SwipeStages.skip]: ⏭ Skip (yellow), when the quest can be skipped
- *  - left past [SwipeStages.more]: ⋯ More (blue): opens the detail view
- * Letting go short of the first stage does nothing. The row always springs back.
+ * Swipe a quest row by distance, never speed. The revealed strip always says, on one line, what
+ * letting go will do, with a haptic tick each time that changes:
+ *  - right past [SwipeStages.done]: ✓ Done (green), only for quests checkable by hand
+ *  - left past [SwipeStages.skip]: ⏭ Skip +N (yellow), N being the heat it adds
+ *  - left past [SwipeStages.snooze]: 💤 Snooze (blue), only where snoozing is allowed
+ * Quests that can't be skipped have no left swipe at all. Letting go short of the first stage
+ * does nothing, and the row always springs back. The detail view is a tap away, not a swipe.
  */
 @Composable
 fun SwipeRow(
     canCheck: Boolean,
     canSkip: Boolean,
+    canSnooze: Boolean,
     skipHeat: Int,
     onCheck: () -> Unit,
     onSkip: () -> Unit,
-    onMore: () -> Unit,
+    onSnooze: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -333,22 +340,24 @@ fun SwipeRow(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val skipAt = with(density) { SwipeStages.skip.toPx() }
-    val moreAt = with(density) { SwipeStages.more.toPx() }
+    val snoozeAt = with(density) { SwipeStages.snooze.toPx() }
     val doneAt = with(density) { SwipeStages.done.toPx() }
-    val maxLeft = with(density) { SwipeStages.maxLeft.toPx() }
+    val maxLeftSnooze = with(density) { SwipeStages.maxLeftSnooze.toPx() }
+    val maxLeftSkip = with(density) { SwipeStages.maxLeftSkip.toPx() }
     val maxRight = with(density) { SwipeStages.maxRight.toPx() }
 
     // The gesture outlives recompositions; always act on the latest row and callbacks.
     val check by rememberUpdatedState(canCheck)
     val skip by rememberUpdatedState(canSkip)
+    val snooze by rememberUpdatedState(canSkip && canSnooze)
     val doCheck by rememberUpdatedState(onCheck)
     val doSkip by rememberUpdatedState(onSkip)
-    val doMore by rememberUpdatedState(onMore)
+    val doSnooze by rememberUpdatedState(onSnooze)
 
     fun stageAt(x: Float): Stage = when {
         x >= doneAt && check -> Stage.DONE
-        x <= -moreAt -> Stage.MORE
-        x <= -skipAt -> if (skip) Stage.SKIP else Stage.MORE
+        x <= -snoozeAt && snooze -> Stage.SNOOZE
+        x <= -skipAt && skip -> Stage.SKIP
         else -> Stage.NONE
     }
 
@@ -362,7 +371,7 @@ fun SwipeRow(
                     when (stageAt(offset.value)) {
                         Stage.DONE -> doCheck()
                         Stage.SKIP -> doSkip()
-                        Stage.MORE -> doMore()
+                        Stage.SNOOZE -> doSnooze()
                         Stage.NONE -> Unit
                     }
                     stage = Stage.NONE
@@ -374,9 +383,15 @@ fun SwipeRow(
                 },
                 onHorizontalDrag = { change, dx ->
                     val x = offset.value
+                    val lastAt = if (snooze) snoozeAt else skipAt
                     // Past the last stage the row drags heavy, so it's clear there's nothing further.
-                    val resist = if ((x <= -moreAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
-                    val next = (x + dx * resist).coerceIn(-maxLeft, if (check) maxRight else 0f)
+                    val resist = if ((x <= -lastAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
+                    val minX = when {
+                        !skip -> 0f
+                        snooze -> -maxLeftSnooze
+                        else -> -maxLeftSkip
+                    }
+                    val next = (x + dx * resist).coerceIn(minX, if (check) maxRight else 0f)
                     val s = stageAt(next)
                     if (s != stage) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -390,46 +405,36 @@ fun SwipeRow(
     ) {
         val x = offset.value
         val current = stageAt(x)
-        // Before the first stage, preview what it will be; it fills in once reached.
+        // Short of the first stage, the strip previews it in muted colours.
         val shown = when {
             current != Stage.NONE -> current
             x > 0f -> Stage.DONE
-            canSkip -> Stage.SKIP
-            else -> Stage.MORE
+            else -> Stage.SKIP
         }
         val bg by animateColorAsState(
             when (current) {
                 Stage.NONE -> Bbh.Surface2
                 Stage.DONE -> Bbh.Success
                 Stage.SKIP -> Bbh.Warning
-                Stage.MORE -> Bbh.Primary
+                Stage.SNOOZE -> Bbh.Primary
             },
             tween(Motion.quick), label = "swipeBg",
         )
-        val fg = when (current) {
+        val ink = when (current) {
             Stage.NONE -> Bbh.Muted
             Stage.DONE -> Color(0xFF0B1A0D)
             Stage.SKIP -> Color.Black
-            Stage.MORE -> Color(0xFF00222F)
+            Stage.SNOOZE -> Color(0xFF00222F)
         }
         if (x != 0f) {
             val revealed = with(density) { abs(x).toDp() }
-            // The label lives in the revealed strip, anchored to the edge being uncovered, and
-            // only fades in once the strip is wide enough to hold all of it.
-            val fit = ((revealed - 56.dp) / (SwipeStages.skip - 56.dp)).coerceIn(0f, 1f)
             Box(Modifier.matchParentSize().clip(RoundedCornerShape(Radius.lg)).background(bg)) {
                 Box(
                     Modifier.align(if (x < 0) Alignment.CenterEnd else Alignment.CenterStart)
-                        .fillMaxHeight().width(revealed),
+                        .fillMaxHeight().width(revealed).clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    StageLabel(
-                        stage = shown,
-                        color = fg,
-                        alpha = if (current == Stage.NONE) fit * .7f else 1f,
-                        skipHeat = skipHeat,
-                        steps = if (x < 0 && canSkip) (if (current == Stage.MORE) 2 else if (current == Stage.SKIP) 1 else 0) else null,
-                    )
+                    StageLabel(shown, ink, skipHeat, revealed)
                 }
             }
         }
@@ -437,40 +442,34 @@ fun SwipeRow(
     }
 }
 
+/**
+ * One line, icon and words side by side, never wrapped. It is measured at its full width and
+ * stays invisible until the revealed strip can hold all of it (plus a margin), so it is never
+ * drawn cut off.
+ */
 @Composable
-private fun StageLabel(stage: Stage, color: Color, alpha: Float, skipHeat: Int, steps: Int?) {
+private fun StageLabel(stage: Stage, color: Color, skipHeat: Int, room: Dp) {
     val (icon: ImageVector?, title: String) = when (stage) {
         Stage.DONE -> Icons.Filled.Check to "Done"
-        Stage.SKIP -> Icons.Filled.SkipNext to "Skip"
-        Stage.MORE -> Icons.Filled.MoreHoriz to "More"
+        Stage.SKIP -> Icons.Filled.SkipNext to "Skip  +$skipHeat"
+        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze · owe 2×"
         Stage.NONE -> null to ""
     }
     if (icon == null) return
-    val scale = 0.85f + 0.15f * alpha
-    Column(
-        Modifier.graphicsLayer {
-            this.alpha = alpha
-            scaleX = scale
-            scaleY = scale
-        },
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val density = LocalDensity.current
+    var width by remember(title) { mutableStateOf<Dp?>(null) }
+    val w = width
+    val fits = w != null && room >= w + Space.lg
+    val alpha by animateFloatAsState(if (fits) 1f else 0f, tween(Motion.quick), label = "stageLabel")
+    Row(
+        Modifier
+            .wrapContentWidth(unbounded = true)
+            .onSizeChanged { width = with(density) { it.width.toDp() } }
+            .graphicsLayer { this.alpha = if (fits) alpha else 0f },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs),
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-        Text(title, color = color, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
-        if (stage == Stage.SKIP) {
-            Text("+$skipHeat heat", color = color.copy(alpha = .8f), fontSize = 10.sp, maxLines = 1, softWrap = false)
-        }
-        if (steps != null) {
-            // Two dots: how far along the left-hand stages you are.
-            Row(Modifier.padding(top = Space.xxs), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                repeat(2) { i ->
-                    Box(
-                        Modifier.size(5.dp).clip(CircleShape)
-                            .background(if (i < steps) color else Color.Transparent)
-                            .border(1.dp, color, CircleShape),
-                    )
-                }
-            }
-        }
+        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(title, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
 }

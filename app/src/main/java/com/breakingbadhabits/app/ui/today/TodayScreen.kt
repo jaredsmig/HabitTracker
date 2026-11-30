@@ -238,10 +238,12 @@ fun TodayScreen(
                     SwipeRow(
                         canCheck = !future && !row.skipped && !row.snoozed && !row.complete && row.habit.checkableByHand,
                         canSkip = canPark(row, future),
+                        // Snoozing is for today only, and never for a quest already carried from yesterday.
+                        canSnooze = canPark(row, future) && row.canSnooze && ui.date == today,
                         skipHeat = skipHeat,
                         onCheck = { vm.tap(row) },
                         onSkip = { vm.mark(row, MarkKind.SKIP) },
-                        onMore = { detailId = row.habit.id },
+                        onSnooze = { vm.mark(row, MarkKind.SNOOZE) },
                     ) {
                         QuestRow(
                             row = row,

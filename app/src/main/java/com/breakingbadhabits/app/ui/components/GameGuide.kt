@@ -83,10 +83,10 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "off still pay XP.")
                 Section("Penalty style", "You are on ${rules.style.label}. Settings can switch between Forgiving " +
                     "and Classic (heavier XP tax, no shields, no redemption, no fade, and heat drains XP).")
-                Section("Skip and snooze", "Drag a quest left. Past the first mark it turns yellow and says Skip (it " +
-                    "shows the heat it adds; the streak pauses): let go to skip. Keep dragging and it turns blue and " +
-                    "says More: let go to open the quest, where snooze lives (nothing lost today, but you owe it twice " +
-                    "tomorrow). Let go early and nothing happens.")
+                Section("Skip and snooze", "Drag a quest left. Past the first mark it turns yellow and says Skip " +
+                    "with the heat it adds (the streak pauses): let go to skip. Keep dragging and it turns blue and " +
+                    "says Snooze: let go to push it to tomorrow (nothing lost today, but you owe it twice). Let go " +
+                    "early and nothing happens. Quests on a flexible schedule can't be skipped, so they don't swipe left.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +
                     "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}), and wipes your heat to zero. Passing 25%, 50% and " +
