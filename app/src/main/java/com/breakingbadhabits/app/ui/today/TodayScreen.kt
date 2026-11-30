@@ -293,7 +293,7 @@ fun TodayScreen(
                     val skipHeat = skipHeatFor(ledger, row, ui.date)
                     SwipeRow(
                         canCheck = !future && !row.skipped && !row.snoozed && !row.complete && row.habit.checkableByHand,
-                        canSkip = canPark(row, future),
+                        canSkip = canPark(row, future) && row.canSkip,
                         // Snoozing is for today only, and never for a quest already carried from yesterday.
                         canSnooze = canPark(row, future) && row.canSnooze && ui.date == today,
                         skipHeat = skipHeat,

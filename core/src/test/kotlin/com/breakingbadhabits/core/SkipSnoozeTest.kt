@@ -218,4 +218,29 @@ class SkipSnoozeTest {
         val l = ledger(listOf(habit(1, Schedule.TimesPerWeek(3))), today = mon)
         assertFalse(l.day(mon)!!.habits.single().canSkip)
     }
+
+    // ---- N a week / N a month: snooze hides it while the period has room
+
+    @Test fun `a 3-a-week quest can be snoozed while the week has room, at no cost`() {
+        val yoga = habit(5, Schedule.TimesPerWeek(3))
+        val marks = listOf(DayMark(5, mon, MarkKind.SNOOZE))
+        val l = ledger(listOf(yoga), marks = marks, today = tue)
+        val monRow = l.day(mon)!!.habits.single()
+        assertTrue(monRow.snoozed)
+        assertTrue(monRow.putAway)
+        assertEquals(0, l.heat)
+        // Back on Tuesday, and still snoozable: 6 days left, 3 sessions needed.
+        val tueRow = l.day(tue)!!.habits.single()
+        assertFalse(tueRow.snoozed)
+        assertTrue(tueRow.canSnooze)
+        assertFalse(tueRow.canSkip)
+    }
+
+    @Test fun `no snooze once the week has no room left`() {
+        val yoga = habit(5, Schedule.TimesPerWeek(3))
+        val fri = mon.plusDays(4)
+        // Friday, nothing done: 3 days left (Fri, Sat, Sun), 3 sessions needed.
+        assertFalse(ledger(listOf(yoga), today = fri).day(fri)!!.habits.single().canSnooze)
+        assertTrue(ledger(listOf(yoga), today = mon.plusDays(3)).day(mon.plusDays(3))!!.habits.single().canSnooze)
+    }
 }

@@ -100,7 +100,7 @@ fun skipHeatFor(ledger: Ledger?, row: HabitDay, date: LocalDate): Int = ledger?.
 
 /** Whether [row] can be skipped (or snoozed) on the day shown: due, untouched, fixed-schedule. */
 fun canPark(row: HabitDay, future: Boolean): Boolean =
-    !future && !row.skipped && !row.snoozed && !row.complete && row.progress == 0 && row.canSkip
+    !future && !row.skipped && !row.snoozed && !row.complete && row.progress == 0 && (row.canSkip || row.canSnooze)
 
 /**
  * The check-off target: a ring that fills as the quest progresses, ticked when done. At least
@@ -360,14 +360,16 @@ fun SwipeRow(
     // The gesture outlives recompositions; always act on the latest row and callbacks.
     val check by rememberUpdatedState(canCheck)
     val skip by rememberUpdatedState(canSkip)
-    val snooze by rememberUpdatedState(canSkip && canSnooze)
+    val snooze by rememberUpdatedState(canSnooze)
+    // With no skip (N a week), snooze is the first and only left stage.
+    val snoozeFrom = if (canSkip) snoozeAt else skipAt
     val doCheck by rememberUpdatedState(onCheck)
     val doSkip by rememberUpdatedState(onSkip)
     val doSnooze by rememberUpdatedState(onSnooze)
 
     fun stageAt(x: Float): Stage = when {
         x >= doneAt && check -> Stage.DONE
-        x <= -snoozeAt && snooze -> Stage.SNOOZE
+        x <= -snoozeFrom && snooze -> Stage.SNOOZE
         x <= -skipAt && skip -> Stage.SKIP
         else -> Stage.NONE
     }
@@ -394,12 +396,12 @@ fun SwipeRow(
                 },
                 onHorizontalDrag = { change, dx ->
                     val x = offset.value
-                    val lastAt = if (snooze) snoozeAt else skipAt
+                    val lastAt = if (snooze) snoozeFrom else skipAt
                     // Past the last stage the row drags heavy, so it's clear there's nothing further.
                     val resist = if ((x <= -lastAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
                     val minX = when {
-                        !skip -> 0f
-                        snooze -> -maxLeftSnooze
+                        !skip && !snooze -> 0f
+                        snooze && skip -> -maxLeftSnooze
                         else -> -maxLeftSkip
                     }
                     val next = (x + dx * resist).coerceIn(minX, if (check) maxRight else 0f)
@@ -420,7 +422,8 @@ fun SwipeRow(
         val shown = when {
             current != Stage.NONE -> current
             x > 0f -> Stage.DONE
-            else -> Stage.SKIP
+            skip -> Stage.SKIP
+            else -> Stage.SNOOZE
         }
         val bg by animateColorAsState(
             when (current) {
@@ -463,7 +466,7 @@ private fun StageLabel(stage: Stage, color: Color, skipHeat: Int, room: Dp) {
     val (icon: ImageVector?, title: String) = when (stage) {
         Stage.DONE -> Icons.Filled.Check to "Done"
         Stage.SKIP -> Icons.Filled.SkipNext to "Skip  +$skipHeat"
-        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze · owe 2×"
+        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze till tomorrow"
         Stage.NONE -> null to ""
     }
     if (icon == null) return

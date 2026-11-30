@@ -64,6 +64,8 @@ data class HabitDay(
     val honestMiss: Boolean = false,
     /** With [honestMiss]: how many kcal over the limit the day went. */
     val overByKcal: Int? = null,
+    /** N a week / N a month: more days left in the period than sessions still needed. */
+    val periodSlack: Boolean = false,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -76,11 +78,15 @@ data class HabitDay(
     /** A set-day quest that can slide until its next day ([Schedule.Weekly.slides]). */
     val flexible: Boolean get() = setDays?.slides == true
 
+    /** N a week or N a month: counted over the period, judged on its last night. */
+    val periodQuest: Boolean get() = habit.schedule is Schedule.TimesPerWeek || habit.schedule is Schedule.TimesPerMonth
+
     /**
-     * Snooze, for a flexible quest: hide it from today's list, at no cost. It comes back tomorrow
-     * and can keep sliding until its next day. Offered on its day and on the days after.
+     * Snooze: hide it from today's list, at no cost; it comes back tomorrow. For a flexible quest
+     * (it keeps sliding until its next day), and for an N-a-week / N-a-month quest while the period
+     * has room for it (more days left than sessions needed).
      */
-    val canSnooze: Boolean get() = canSkip && !carried && flexible
+    val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete))
 
     /**
      * Move to tomorrow, for a deadline quest (set days, no sliding): for the rare day the day
@@ -619,8 +625,12 @@ class Ledger private constructor(
                             monthCount[habit.id] = after
                             if (complete) streaks[habit.id] = streakBefore + 1
                             if (open || progress > 0) {
+                                val daysLeft = date.lengthOfMonth() - date.dayOfMonth + 1
+                                val hidden = open && !complete && progress == 0 &&
+                                    markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                 record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
-                                    strict = false, weekDone = after, weekTarget = schedule.times, period = "month"))
+                                    strict = false, weekDone = after, weekTarget = schedule.times, period = "month",
+                                    snoozed = hidden, periodSlack = daysLeft > schedule.times - before))
                             }
                             // Last night of the month: judge it. (Counted today too, for tonight's
                             // projection; the streak only breaks once the night is over.)
@@ -650,8 +660,13 @@ class Ledger private constructor(
                             weekCount[habit.id] = after
                             if (complete) streaks[habit.id] = streakBefore + 1
                             if (open || progress > 0) {
+                                val daysLeft = DayOfWeek.SUNDAY.value - date.dayOfWeek.value + 1
+                                // A snooze only hides it for today: the week is judged on Sunday as always.
+                                val hidden = open && !complete && progress == 0 &&
+                                    markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                 record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
-                                    strict = false, weekDone = after, weekTarget = schedule.times))
+                                    strict = false, weekDone = after, weekTarget = schedule.times,
+                                    snoozed = hidden, periodSlack = daysLeft > schedule.times - before))
                             }
                             // Sunday night: judge the week. (Counted today too, for tonight's projection.)
                             if (date.dayOfWeek == DayOfWeek.SUNDAY && !habit.archived) {
