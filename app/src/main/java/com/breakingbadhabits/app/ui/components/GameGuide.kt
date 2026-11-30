@@ -112,7 +112,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "check off still pay XP.")
                 Section("Skip and snooze", "Drag a quest left. Past the first mark it turns yellow and says Skip " +
                     "with the heat it adds (the streak pauses): let go to skip. Keep dragging and it turns blue and " +
-                    "says Snooze: let go to push it to tomorrow (nothing lost today, but you owe it twice). Let go " +
+                    "says Snooze: let go to push it to tomorrow (no heat today, but no XP for it today and no perfect day; you owe it twice tomorrow). Let go " +
                     "early and nothing happens. Quests on a flexible schedule can't be skipped, so they don't swipe left.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +

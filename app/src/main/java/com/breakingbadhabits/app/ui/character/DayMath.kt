@@ -62,13 +62,14 @@ internal fun DayAuditMath(day: DayAudit) {
             Line("Judged", "${day.judged}")
             if (day.missed > 0) Line("Missed", "−${day.missed}", Bbh.Danger)
             if (day.skipped > 0) Line("Skipped (a third each)", "−${day.skipped}/3", Bbh.Warning)
-            Line("Done share", percent(share), Bbh.Crystal, bold = true)
+            Line("Done share (for losses)", percent(share), Bbh.Crystal, bold = true)
         }
     }
 
     Group("XP") {
         Line(
-            "Base: ${day.doneShare?.let { percent(it) } ?: "0%"} of ${Leveling.GOOD_DAY_XP}",
+            "Base: ${day.paidShare?.let { percent(it) } ?: "0%"} of ${Leveling.GOOD_DAY_XP}" +
+                if (day.skipped > 0 || day.snoozed > 0) " (skips and snoozes pay 0)" else "",
             auditSigned(day.baseXp),
         )
         if (day.perfectBonus > 0) Line("Perfect-day boost", auditSigned(day.perfectBonus), Bbh.Cash)

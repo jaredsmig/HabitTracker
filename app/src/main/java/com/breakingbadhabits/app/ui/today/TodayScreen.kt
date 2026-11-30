@@ -254,7 +254,7 @@ fun TodayScreen(
                     done = ui.doneCount,
                     due = ui.dueCount,
                     xp = daySummary?.xp ?: 0L,
-                    share = daySummary?.doneShare,
+                    share = daySummary?.paidShare,
                     lost = daySummary?.xpLost ?: 0L,
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },

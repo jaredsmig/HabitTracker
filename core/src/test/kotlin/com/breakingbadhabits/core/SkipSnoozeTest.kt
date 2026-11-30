@@ -83,6 +83,31 @@ class SkipSnoozeTest {
         assertFalse(tomorrow.canSnooze)
     }
 
+    @Test fun `a snooze can't lift today's XP or make it perfect`() {
+        // Nine done, the tenth snoozed: today pays 90, no boost, and cools like any active day.
+        val ten = (1L..10L).map { habit(it) }
+        val l = ledger(ten, (1L..9L).map { Checkin(it, mon, 1) }, listOf(DayMark(10, mon, MarkKind.SNOOZE)), today = tue)
+        val day = l.day(mon)!!
+        assertFalse(day.perfect)
+        assertEquals(90L, day.xp)
+        // No heat today for the snooze: the nine judged were all done.
+        assertEquals(0, l.heat)
+        assertEquals(1.0, day.doneShare!!, 1e-9)
+        // Not announced or graded as perfect either, and the audit shows 90 paid with no tax.
+        assertFalse(day.perfectShare)
+        val audit = l.audit.first()
+        assertEquals(90L, audit.baseXp)
+        assertEquals(0L, audit.perfectBonus)
+        assertEquals(0L, audit.taxXp)
+        assertEquals(1, audit.snoozed)
+    }
+
+    @Test fun `snoozing the only quest pays nothing today`() {
+        val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = tue)
+        assertEquals(0L, l.day(mon)!!.xp)
+        assertFalse(l.day(mon)!!.perfect)
+    }
+
     @Test fun `doing both the next day clears everything`() {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 2)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
         assertTrue(l.day(tue)!!.habits.single().complete)
