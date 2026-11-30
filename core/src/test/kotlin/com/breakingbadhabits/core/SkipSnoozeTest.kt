@@ -108,13 +108,80 @@ class SkipSnoozeTest {
         assertFalse(l.day(mon)!!.perfect)
     }
 
-    @Test fun `daily quests offer skip but not snooze`() {
-        val l = ledger(listOf(habit(1)), today = mon)
-        val row = l.day(mon)!!.habits.single()
+    @Test fun `daily quests offer skip only`() {
+        val row = ledger(listOf(habit(1)), today = mon).day(mon)!!.habits.single()
         assertTrue(row.canSkip)
         assertFalse(row.canSnooze)
-        val weekly = ledger(listOf(habit(2, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))), today = mon)
-        assertTrue(weekly.day(mon)!!.habits.single().canSnooze)
+        assertFalse(row.canMove)
+    }
+
+    @Test fun `a deadline quest can be moved, a flexible one snoozed`() {
+        val deadline = ledger(listOf(habit(2, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))), today = mon)
+            .day(mon)!!.habits.single()
+        assertTrue(deadline.canMove)
+        assertFalse(deadline.canSnooze)
+        val flexible = ledger(listOf(habit(3, Schedule.Weekly(setOf(DayOfWeek.MONDAY), Schedule.UNTIL_NEXT_TIME))), today = mon)
+            .day(mon)!!.habits.single()
+        assertTrue(flexible.canSnooze)
+        assertFalse(flexible.canMove)
+    }
+
+    // ---- deadline quests: move to tomorrow
+
+    private val garbage = habit(9, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))
+
+    @Test fun `moving a deadline quest costs nothing today`() {
+        // Garbage moved, the other quest done: Monday is a full, perfect day.
+        val l = ledger(listOf(habit(1), garbage), listOf(Checkin(1, mon, 1)),
+            listOf(DayMark(9, mon, MarkKind.SNOOZE)), today = tue)
+        val day = l.day(mon)!!
+        assertTrue(day.perfect)
+        assertEquals(Leveling.dayXp(1.0), day.xp)
+        assertEquals(0, day.heatJudged - 1) // only the done quest was judged
+    }
+
+    @Test fun `a moved deadline quest is owed once tomorrow and missed if not done`() {
+        val marks = listOf(DayMark(9, mon, MarkKind.SNOOZE))
+        val owed = ledger(listOf(garbage), marks = marks, today = tue).day(tue)!!.habits.single()
+        assertEquals(1, owed.owed)
+        assertTrue(owed.carried)
+        assertFalse(owed.canMove) // only once
+        val missed = ledger(listOf(garbage), marks = marks, today = wed)
+        assertTrue(missed.heat > 0)
+        val done = ledger(listOf(garbage), listOf(Checkin(9, tue, 1)), marks, today = wed)
+        assertEquals(0, done.heat)
+    }
+
+    // ---- flexible quests: snooze hides, at no cost
+
+    private val laundry = habit(8, Schedule.Weekly(setOf(DayOfWeek.MONDAY), Schedule.UNTIL_NEXT_TIME))
+
+    @Test fun `an untouched flexible quest doesn't hold the day back`() {
+        val l = ledger(listOf(habit(1), laundry), listOf(Checkin(1, mon, 1)), today = tue)
+        assertTrue(l.day(mon)!!.perfect)
+        assertEquals(0, l.heat)
+    }
+
+    @Test fun `snoozing a flexible quest hides it and costs nothing`() {
+        val l = ledger(listOf(habit(1), laundry), listOf(Checkin(1, mon, 1)),
+            listOf(DayMark(8, mon, MarkKind.SNOOZE)), today = tue)
+        val mon = l.day(mon)!!
+        assertTrue(mon.habits.single { it.habit.id == 8L }.snoozed)
+        assertTrue(mon.perfect)
+        assertEquals(0, l.heat)
+        // Back the next day as a make-up, not hidden, and it can be snoozed again.
+        val tueRow = l.day(tue)!!.habits.single { it.habit.id == 8L }
+        assertFalse(tueRow.snoozed)
+        assertTrue(tueRow.canSnooze)
+    }
+
+    @Test fun `a flexible quest left all week is one miss`() {
+        val nextMon = mon.plusDays(7)
+        val l = ledger(listOf(laundry), today = nextMon.plusDays(1))
+        // It waits all week and is judged once, the night before its next day: one miss in total.
+        (0L..5L).forEach { assertEquals(0, l.day(mon.plusDays(it))!!.heatMisses) }
+        assertEquals(1, l.day(mon.plusDays(6))!!.heatMisses)
+        assertEquals(0, l.day(nextMon)!!.heatMisses)
     }
 
     @Test fun `doing both the next day clears everything`() {

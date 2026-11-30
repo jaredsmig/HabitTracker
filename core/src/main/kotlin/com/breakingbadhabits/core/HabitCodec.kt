@@ -101,11 +101,6 @@ object HabitCodec {
         is Schedule.Weekly -> (if (schedule.days.size == 7) "daily" else
             "weekly on " + schedule.days.sorted().joinToString(", ") {
                 it.name.take(1) + it.name.substring(1, 3).lowercase()
-            }) + when (schedule.graceDays) {
-                0 -> ""
-                1 -> " (+1 grace day)"
-                Schedule.UNTIL_NEXT_TIME -> " (until next time)"
-                else -> " (+${schedule.graceDays} grace days)"
-            }
+            }) + if (schedule.graceDays > 0) " · can slide" else ""
     }
 }

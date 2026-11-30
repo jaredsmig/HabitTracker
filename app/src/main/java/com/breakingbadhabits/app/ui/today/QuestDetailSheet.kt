@@ -239,15 +239,25 @@ fun QuestDetailSheet(
             SectionLabel("Actions")
             val canSkip = canPark(row, future)
             val canSnooze = canSkip && row.canSnooze && isToday
+            val canMove = canSkip && row.canMove && isToday
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (canSkip) {
                     OutlinedButton(onClick = { close { onMark(MarkKind.SKIP) } }) { Text("⏭  Skip today") }
                 }
                 if (canSnooze) {
-                    OutlinedButton(onClick = { close { onMark(MarkKind.SNOOZE) } }) { Text("💤  Snooze to tomorrow") }
+                    OutlinedButton(onClick = { close { onMark(MarkKind.SNOOZE) } }) { Text("💤  Snooze till tomorrow") }
+                }
+                if (canMove) {
+                    OutlinedButton(onClick = { close { onMark(MarkKind.SNOOZE) } }) { Text("➡  Move to tomorrow") }
                 }
                 if (parked) {
-                    OutlinedButton(onClick = { onMark(null) }) { Text(if (row.skipped) "Undo skip" else "Undo snooze") }
+                    OutlinedButton(onClick = { onMark(null) }) {
+                        Text(when {
+                            row.skipped -> "Undo skip"
+                            row.putAway && !row.flexible -> "Undo move"
+                            else -> "Undo snooze"
+                        })
+                    }
                 }
                 OutlinedButton(onClick = { close(onEdit) }) {
                     Icon(Icons.Filled.Edit, null, modifier = Modifier.size(18.dp))
@@ -267,8 +277,13 @@ fun QuestDetailSheet(
             }
             if (row.canSkip) {
                 Text(
-                    "Skip: +$skipHeat heat, the streak pauses, and no XP today; the day can't be perfect. " +
-                        "Snooze: nothing lost today, but tomorrow you owe it twice.",
+                    "Skip: +$skipHeat heat, the streak pauses, and no XP today; the day can't be perfect. " + when {
+                        row.flexible -> "This quest can slide until its next day: leaving it costs nothing until " +
+                            "then, and Snooze just hides it till tomorrow. Not done by then: one miss."
+                        row.canMove -> "Must be done today. Move to tomorrow is for when the day itself moves " +
+                            "(a holiday): no cost today, and tomorrow it's due."
+                        else -> ""
+                    },
                     style = BbhType.Caption, color = Bbh.Muted,
                 )
             } else {
@@ -354,6 +369,8 @@ private fun dayLabel(date: LocalDate): String =
 private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = when {
     future -> "Not here yet."
     row.skipped -> "Skipped · +$skipHeat heat, streak paused."
+    row.snoozed && row.flexible -> "Snoozed: hidden till tomorrow, no cost."
+    row.snoozed && row.putAway -> "Moved to tomorrow. Due then."
     row.snoozed -> "Snoozed to tomorrow. You'll owe it twice."
     row.complete && row.autoCompleted -> "Done, by its data."
     row.complete -> "Done."
@@ -362,7 +379,8 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
         ". No heat for that."
     !row.due -> "Not due this day."
     row.progress > 0 -> "${row.target - row.progress} more to go."
-    row.carried -> "Owed twice today: snoozed from yesterday."
+    row.carried && row.owed > row.habit.target -> "Owed twice today: snoozed from yesterday."
+    row.carried -> "Moved from yesterday: due today."
     row.lateFor != null -> "A make-up day. It pays the usual XP."
     else -> "Not done yet."
 }

@@ -171,11 +171,11 @@ class TodayViewModel @Inject constructor(
     val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted) { game, hide ->
         announce(game)
         val date = editing ?: game.ledger.today
-        // Still-to-do first, then skipped/snoozed, then done — each group keeps your own order
-        // (sortedBy is stable).
+        // Still-to-do first, then skipped, then done and put-away (snoozed or moved to tomorrow:
+        // off the board, like done) — each group keeps your own order (sortedBy is stable).
         val rows = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
             when {
-                row.complete -> 2
+                row.complete || row.putAway -> 2
                 row.skipped || row.snoozed -> 1
                 else -> 0
             }
@@ -191,15 +191,16 @@ class TodayViewModel @Inject constructor(
         TodayUi(
             autoStatus = status,
             game = game, date = date,
-            rows = if (hide) rows.filterNot { it.complete } else rows,
+            rows = if (hide) rows.filterNot { it.complete || it.putAway } else rows,
             allRows = rows,
             hideCompleted = hide,
-            hiddenDone = if (hide) rows.count { it.complete } else 0,
+            hiddenDone = if (hide) rows.count { it.complete || it.putAway } else 0,
             doneCount = done,
-            // Skipped and snoozed quests stay in the count: they pay nothing today, so they count
-            // as not done, the same as the share the XP comes from. (A parked one-off isn't owed.)
-            dueCount = rows.count { it.due && !(it.snoozed && it.habit.schedule is Schedule.UntilDone) },
-            parkedCount = rows.count { it.skipped || (it.snoozed && it.habit.schedule !is Schedule.UntilDone) },
+            // The count is what today's % is worked out on: skipped quests stay in it (they pay
+            // nothing, so they count as not done); a flexible quest sliding, a snoozed one or a
+            // deadline moved to tomorrow isn't owed today, so it's left out unless it gets done.
+            dueCount = rows.count { it.due && (it.strict || it.complete || it.skipped || it.snoozeCosts) },
+            parkedCount = rows.count { it.skipped || it.snoozeCosts },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 

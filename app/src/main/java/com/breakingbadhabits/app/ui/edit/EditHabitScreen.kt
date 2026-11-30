@@ -104,14 +104,16 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                                 label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
                         }
                     }
-                    HintLine("Make-up days", "Missed a day? Allow making it up later, for the usual XP. " +
-                        "+1 day: you can still check it off the day after. Until next time: it stays until its " +
-                        "next day comes round, then counts as one miss.")
+                    HintLine("If it's not done that day", "Must be done that day: like garbage night. Not done = a " +
+                        "miss; Move to tomorrow is there for a holiday. Can slide: like laundry. It stays on your " +
+                        "list until done, costs nothing until its next day, and Snooze hides it till tomorrow. " +
+                        "Still not done by then: one miss.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days", Schedule.UNTIL_NEXT_TIME to "Until next time").forEach { (g, label) ->
-                            FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },
-                                label = { Text(label) })
-                        }
+                        listOf(0 to "Must be done that day", Schedule.UNTIL_NEXT_TIME to "Can slide until next time")
+                            .forEach { (g, label) ->
+                                FilterChip(selected = (f.graceDays > 0) == (g > 0),
+                                    onClick = { vm.edit { it.copy(graceDays = g) } }, label = { Text(label) })
+                            }
                     }
                 }
                 if (f.scheduleKind == ScheduleKind.PER_WEEK) {

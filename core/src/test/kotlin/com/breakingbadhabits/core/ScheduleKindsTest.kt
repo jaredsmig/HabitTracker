@@ -98,9 +98,10 @@ class ScheduleKindsTest {
         val row = l.day(wed)!!.habits.single()
         assertEquals(tue, row.lateFor)
         assertFalse(row.strict)
-        // A make-up can be skipped, but not snoozed: grace already rolls it over.
+        // A flexible quest's make-up can be skipped, or snoozed (hidden for the day); never moved.
         assertTrue(row.canSkip)
-        assertFalse(row.canSnooze)
+        assertTrue(row.canSnooze)
+        assertFalse(row.canMove)
     }
 
     @Test fun `without grace a fixed day is judged that night`() {
@@ -115,8 +116,8 @@ class ScheduleKindsTest {
             .forEach { assertEquals(it, HabitCodec.decodeSchedule(HabitCodec.encode(it))) }
         assertEquals("weekly:TUE+1", HabitCodec.encode(tueGrace))
         assertEquals("3× a week", HabitCodec.describe(Schedule.TimesPerWeek(3)))
-        assertEquals("weekly on Tue (+1 grace day)", HabitCodec.describe(tueGrace))
-        assertEquals("weekly on Tue (until next time)",
+        assertEquals("weekly on Tue · can slide", HabitCodec.describe(tueGrace))
+        assertEquals("weekly on Tue · can slide",
             HabitCodec.describe(Schedule.Weekly(setOf(DayOfWeek.TUESDAY), Schedule.UNTIL_NEXT_TIME)))
         assertEquals(Schedule.Daily, HabitCodec.decodeSchedule("perweek:9"))
     }

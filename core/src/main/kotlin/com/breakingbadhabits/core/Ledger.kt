@@ -71,14 +71,29 @@ data class HabitDay(
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
     val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
+    private val setDays: Schedule.Weekly? get() = (habit.schedule as? Schedule.Weekly)?.takeIf { it.days.size < 7 }
+
+    /** A set-day quest that can slide until its next day ([Schedule.Weekly.graceDays] > 0). */
+    val flexible: Boolean get() = (setDays?.graceDays ?: 0) > 0
+
     /**
-     * Snooze moves a set-day quest to the next day. A daily quest can't be snoozed: "twice tomorrow"
-     * means nothing for something like practice, so it gets Skip only. A make-up (grace days) can't
-     * be snoozed either: grace already rolls it over. (Old daily snoozes in the
-     * history still replay as they were.)
+     * Snooze, for a flexible quest: hide it from today's list, at no cost. It comes back tomorrow
+     * and can keep sliding until its next day. Offered on its day and on the days after.
      */
-    val canSnooze: Boolean get() = canSkip && !carried && lateFor == null &&
-        (habit.schedule as? Schedule.Weekly)?.let { it.days.size < 7 } == true
+    val canSnooze: Boolean get() = canSkip && !carried && flexible
+
+    /**
+     * Move to tomorrow, for a deadline quest (set days, no sliding): for the rare day the day
+     * itself moves, like garbage pickup after a holiday. Nothing is owed today; tomorrow it is a
+     * deadline again. Daily quests get Skip only. (Old daily snoozes still replay as they were.)
+     */
+    val canMove: Boolean get() = canSkip && !carried && lateFor == null && setDays != null && !flexible
+
+    /** A snooze that still costs today (the old daily snooze): in the paid count, not done. */
+    val snoozeCosts: Boolean get() = snoozed && habit.schedule is Schedule.Daily
+
+    /** Snoozed (flexible) or moved to tomorrow (deadline): off today's board, at no cost. */
+    val putAway: Boolean get() = snoozed && !snoozeCosts && habit.schedule !is Schedule.UntilDone
 }
 
 data class DaySummary(
@@ -598,7 +613,11 @@ class Ledger private constructor(
                                         streaks[habit.id] = 0
                                         pendingLate.remove(habit.id)
                                     }
-                                    when (markOf[habit.id to date]?.kind) {
+                                    val rawMark = markOf[habit.id to date]?.kind
+                                    // On a flexible quest a snooze only hides it: the day plays out
+                                    // as if untouched (it slides, at no cost).
+                                    val hideOnly = rawMark == MarkKind.SNOOZE && grace > 0
+                                    when (if (hideOnly) null else rawMark) {
                                         MarkKind.SKIP -> {
                                             skip(habit.id, occurrences)
                                             judge(habit.id, occurrences)
@@ -610,7 +629,9 @@ class Ledger private constructor(
                                             // Only one occurrence can ride over; anything beyond it is
                                             // a miss (the UI doesn't offer snoozing a carried quest).
                                             carryOut[habit.id] = 1
-                                            snoozes++
+                                            // Moving a deadline quest is free today: it isn't due.
+                                            // The old daily snooze still costs, as it did.
+                                            if (schedule is Schedule.Daily) snoozes++
                                             if (occurrences > 1) {
                                                 miss(habit.id, occurrences - 1)
                                                 judge(habit.id, occurrences - 1)
@@ -640,7 +661,11 @@ class Ledger private constructor(
                                             }
                                             if (streakAfter == 0 && streakBefore > 0) breaks += habit.id to streakBefore
                                             streaks[habit.id] = streakAfter
+                                            // A flexible quest not done on its day isn't judged today, so
+                                            // it doesn't hold the day back from perfect.
+                                            val sliding = grace > 0 && !done && !honest && !excused
                                             record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
+                                                strict = !sliding, snoozed = hideOnly && !done,
                                                 owed = owed, carried = carry > 0, excused = excused,
                                                 honestMiss = honest, overByKcal = if (honest) calories?.overBy(ruleDay) else null))
                                             // Today is counted as if it ended now: an undone quest is
@@ -686,8 +711,9 @@ class Ledger private constructor(
                                             pendingLate.remove(habit.id)
                                             judge(habit.id, 1)
                                         }
+                                        val hidden = !complete && markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                         record(HabitDay(habit, true, tapped, auto, progress, streaks[habit.id] ?: 0,
-                                            xpFor(), strict = false, lateFor = pending))
+                                            xpFor(), strict = false, lateFor = pending, snoozed = hidden))
                                         val windowOver = !date.isBefore(pending.plusDays(grace.toLong()))
                                         if (!complete && windowOver) {
                                             miss(habit.id, 1)
