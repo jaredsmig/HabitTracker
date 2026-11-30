@@ -873,8 +873,8 @@ class Ledger private constructor(
                     heatJudged = judgedCount, heatMisses = settledMisses, heatSkips = skips,
                     heatJudgedBy = judgedBy.toMap(), xpLost = xpLost, diaryComplete = diaryComplete, doneShare = share)
                 // The audit: the numbers above, written down as they were used (see DayAudit).
-                val baseXp = if (earnShare == null) 0L else (Leveling.GOOD_DAY_XP * earnShare).roundToLong()
-                val bonus = if (Leveling.isPerfectShare(earnShare)) Leveling.PERFECT_BONUS.toLong() else 0L
+                val baseXp = if (paidShare == null) 0L else (Leveling.GOOD_DAY_XP * paidShare).roundToLong()
+                val bonus = if (Leveling.isPerfectShare(paidShare)) Leveling.PERFECT_BONUS.toLong() else 0L
                 val moved = !pausedDay && dayOver
                 audits += DayAudit(
                     date = date, finished = dayOver, paused = pausedDay,

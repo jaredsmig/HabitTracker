@@ -77,6 +77,18 @@ class ScoreAuditTest {
         assertAddsUp(l)
     }
 
+    @Test fun `a skip pays nothing and is not shown as tax`() {
+        // Nine done, one skipped, no heat yet: the base is 90 and nothing is taxed.
+        val checkins = (1L..9L).map { Checkin(it, mon, 1) }
+        val l = Ledger.compute(ten, checkins, emptyMap(), mon, day(1), rules = PenaltyRules.COOK,
+            marks = listOf(DayMark(10, mon, MarkKind.SKIP)))
+        val a = l.audit.first()
+        assertEquals(90L, a.baseXp)
+        assertEquals(0L, a.perfectBonus)
+        assertEquals(0L, a.taxXp)
+        assertAddsUp(l)
+    }
+
     @Test fun `a weak day shows its misses, heat and loss`() {
         val l = ledger(PenaltyRules.KNOCKS, 10, 10, 10, 10, 2)
         val a = l.audit[4]
