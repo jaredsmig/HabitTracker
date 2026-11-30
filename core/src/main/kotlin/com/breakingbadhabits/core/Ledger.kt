@@ -73,10 +73,11 @@ data class HabitDay(
     val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
     /**
      * Snooze moves a set-day quest to the next day. A daily quest can't be snoozed: "twice tomorrow"
-     * means nothing for something like practice, so it gets Skip only. (Old daily snoozes in the
+     * means nothing for something like practice, so it gets Skip only. A make-up (grace days) can't
+     * be snoozed either: grace already rolls it over. (Old daily snoozes in the
      * history still replay as they were.)
      */
-    val canSnooze: Boolean get() = canSkip && !carried &&
+    val canSnooze: Boolean get() = canSkip && !carried && lateFor == null &&
         (habit.schedule as? Schedule.Weekly)?.let { it.days.size < 7 } == true
 }
 
