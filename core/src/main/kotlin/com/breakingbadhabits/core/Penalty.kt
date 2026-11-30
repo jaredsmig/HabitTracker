@@ -2,11 +2,12 @@ package com.breakingbadhabits.core
 
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Which set of penalty rules is in force. A setting; both are replayable from the same history. */
 enum class PenaltyStyle(val label: String, val blurb: String) {
     FORGIVING("Forgiving", "Lighter XP tax, heat fades on its own, shields and a redemption quest"),
-    CLASSIC("Classic", "The original rules: full XP tax, no shields, no redemption"),
+    CLASSIC("Classic", "Full XP tax, no shields, no redemption, and staying Hot or Wanted drains XP each night, so you can drop a level"),
 }
 
 /**
@@ -37,7 +38,32 @@ data class PenaltyRules(
     val redemptionQuests: Int,
     /** Extra heat burned at day end when it is met. */
     val redemptionCool: Int,
+    /**
+     * XP taken away at the end of a finished day that ends Hot or Wanted, as a percent of the
+     * span of the level you are in. 0 means no drain.
+     */
+    val hotDrainPercent: Int = 0,
+    val wantedDrainPercent: Int = 0,
 ) {
+    /** The nightly XP drain at [level], in percent of the current level's span. */
+    fun drainPercent(level: HeatLevel): Int = when (level) {
+        HeatLevel.COLD, HeatLevel.WARM -> 0
+        HeatLevel.HOT -> hotDrainPercent
+        HeatLevel.WANTED -> wantedDrainPercent
+    }
+
+    /**
+     * XP a night at [heat] takes from [totalXp]: [drainPercent] of the span of the level
+     * [totalXp] is in, rounded, and never more than there is. Levels and ranks come from total
+     * XP, so a drain can take you down a level.
+     */
+    fun xpDrain(heat: Int, totalXp: Long): Long {
+        val percent = drainPercent(HeatLevel.of(heat))
+        if (percent <= 0 || totalXp <= 0) return 0
+        val span = Leveling.xpToNext(Leveling.progressFor(totalXp).level)
+        return (span * percent / 100.0).roundToLong().coerceIn(0, totalXp)
+    }
+
     fun xpMultiplier(level: HeatLevel): Double = when (level) {
         HeatLevel.COLD, HeatLevel.WARM -> 1.0
         HeatLevel.HOT -> hotMultiplier
@@ -50,7 +76,12 @@ data class PenaltyRules(
     /** The level's one-liner, with the tax that applies under these rules. */
     fun blurb(level: HeatLevel): String {
         val tax = taxPercent(level)
-        return if (tax == 0) level.blurb else "${level.blurb} XP −$tax% until you cool off."
+        val drain = drainPercent(level)
+        val costs = listOfNotNull(
+            "XP −$tax%".takeIf { tax > 0 },
+            "$drain% of your level drained each night".takeIf { drain > 0 },
+        )
+        return if (costs.isEmpty()) level.blurb else "${level.blurb} ${costs.joinToString(", ")} until you cool off."
     }
 
     companion object {
@@ -62,6 +93,7 @@ data class PenaltyRules(
             excuseMissingData = false,
             shields = false, perfectDaysPerShield = 3, maxShields = 0,
             redemption = false, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 0,
+            hotDrainPercent = 2, wantedDrainPercent = 5,
         )
 
         val FORGIVING = PenaltyRules(
@@ -72,6 +104,7 @@ data class PenaltyRules(
             excuseMissingData = true,
             shields = true, perfectDaysPerShield = 3, maxShields = 2,
             redemption = true, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 20,
+            hotDrainPercent = 0, wantedDrainPercent = 0,
         )
 
         fun of(style: PenaltyStyle): PenaltyRules = when (style) {

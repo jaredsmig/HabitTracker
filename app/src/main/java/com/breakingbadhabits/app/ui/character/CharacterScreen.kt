@@ -38,6 +38,7 @@ import com.breakingbadhabits.app.ui.milestones.MilestonesPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
+import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Rank
@@ -151,6 +152,13 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
                 if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
             color = Bbh.TextDim, fontSize = 12.sp,
         )
+        if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
+            Text(
+                "A night that ends Hot drains ${rules.drainPercent(HeatLevel.HOT)}% of your level's XP span; Wanted " +
+                    "drains ${rules.drainPercent(HeatLevel.WANTED)}%. Stay hot and you can drop a level.",
+                color = Bbh.Heat, fontSize = 12.sp,
+            )
+        }
         if (rules.shields) {
             Text("🛡 Shields: ${ledger.shields} of ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
             Text(

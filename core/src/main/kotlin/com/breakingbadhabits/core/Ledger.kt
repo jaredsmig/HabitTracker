@@ -94,6 +94,11 @@ data class DaySummary(
     val heatSkips: Int = 0,
     /** Habit id to its occurrences in [heatJudged]. */
     val heatJudgedBy: Map<Long, Int> = emptyMap(),
+    /**
+     * XP taken away at the end of this day for ending it Hot or Wanted (Classic only). Never part
+     * of [xp], which is only what the day earned.
+     */
+    val xpDrained: Long = 0,
 ) {
     // A paused day and an excused quest are both "not judged", so neither counts toward purity.
     private val judged get() = if (paused) emptyList() else habits.filter { it.due && it.strict && !it.excused }
@@ -113,7 +118,8 @@ data class DaySummary(
  *  - until done: never
  *
  * How hard a miss lands, and the ways back from one, come from [PenaltyRules]. Pause days are
- * never judged under either style.
+ * never judged under either style. Under rules with a drain (Classic), every finished day that
+ * ends Hot or Wanted takes XP away ([DaySummary.xpDrained]), so levels can go down too.
  */
 class Ledger private constructor(
     val today: LocalDate,
@@ -142,6 +148,16 @@ class Ledger private constructor(
     val pendingHeat: Int = 0,
     /** Where every milestone stands today. */
     val milestones: List<MilestoneStatus> = emptyList(),
+    /**
+     * Heat after tonight if the day ended now: today's misses and skips added, tonight's cooling
+     * taken off, a milestone's wipe applied. 0 on a pause day.
+     */
+    val tonightHeat: Int = 0,
+    /**
+     * XP tonight would drain at [tonightHeat] under these rules ([PenaltyRules.xpDrain]): what
+     * the Today chip warns about. 0 under Forgiving, below Hot, or on a pause day.
+     */
+    val tonightDrain: Long = 0,
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -362,6 +378,8 @@ class Ledger private constructor(
             val monthCount = HashMap<Long, Int>()
             val monthReported = HashSet<Long>()
             var pendingHeat = 0
+            var tonightHeat = 0
+            var tonightDrain = 0L
             var shields = 0
             var shieldProgress = 0
             /** Fixed-day quests with grace: the missed due day still open for a make-up. */
@@ -659,25 +677,25 @@ class Ledger private constructor(
                 val dayHeat = heatFor(settledMisses, skips, judgedCount)
                 val skipHeat = heatFor(0, skips, judgedCount)
 
+                // What the night burns off: a perfect day or any work, a met redemption, the fade.
+                val cooling = when {
+                    perfect -> HEAT_COOL_PERFECT
+                    rows.any { it.progress > 0 } -> HEAT_COOL_ACTIVE
+                    else -> 0
+                } + (if (redemption?.met == true) redemption.coolsBy else 0) + rules.dailyDecay
+                // A banked shield takes the whole day's misses. Skips were a choice; they still cost.
+                val shieldTakes = rules.shields && settledMisses > 0 && shields > 0
+
                 // Heat only moves when a day is over, and never on a pause day.
                 var shieldUsed = false
                 if (dayOver && !pausedDay) {
                     var added = dayHeat
-                    // A banked shield takes the whole day's misses. Skips were a choice; they still cost.
-                    if (rules.shields && settledMisses > 0 && shields > 0) {
+                    if (shieldTakes) {
                         shields--
                         shieldUsed = true
                         added = skipHeat
                     }
-                    heat += added
-                    heat -= when {
-                        perfect -> HEAT_COOL_PERFECT
-                        rows.any { it.progress > 0 } -> HEAT_COOL_ACTIVE
-                        else -> 0
-                    }
-                    if (redemption?.met == true) heat -= redemption.coolsBy
-                    heat -= rules.dailyDecay
-                    heat = heat.coerceIn(0, HEAT_MAX)
+                    heat = (heat + added - cooling).coerceIn(0, HEAT_MAX)
 
                     // Shields are earned by perfect days, never bought. At the cap, nothing accrues.
                     if (rules.shields && perfect && shields < rules.maxShields) {
@@ -692,12 +710,30 @@ class Ledger private constructor(
                 // the still-open quests would add at midnight is reported, not applied.
                 if (!dayOver && !pausedDay) {
                     heat = (heat + skipHeat).coerceIn(0, HEAT_MAX)
-                    pendingHeat = if (settledMisses > 0 && rules.shields && shields > 0) 0 else dayHeat - skipHeat
+                    pendingHeat = if (shieldTakes) 0 else dayHeat - skipHeat
+                    // Where midnight would leave heat if the day ended now: what tonight drains at.
+                    tonightHeat = (heatAtStart + (if (shieldTakes) skipHeat else dayHeat) - cooling).coerceIn(0, HEAT_MAX)
                 }
 
                 // Reaching a milestone wipes heat clean, there and then (paused or not), after every
                 // other change to the day's heat — today's skips included.
-                if (milestoneDay.wipeHeat) heat = 0
+                if (milestoneDay.wipeHeat) {
+                    heat = 0
+                    tonightHeat = 0
+                }
+
+                // Level down (Classic): a finished day that ends Hot or Wanted drains XP, at the heat
+                // left after everything above, a milestone's wipe included. Never on a pause day,
+                // which is not judged. Kept apart from the day's earned XP.
+                var xpDrained = 0L
+                if (!pausedDay) {
+                    if (dayOver) {
+                        xpDrained = rules.xpDrain(heat, totalXp)
+                        totalXp -= xpDrained
+                    } else {
+                        tonightDrain = rules.xpDrain(tonightHeat, totalXp)
+                    }
+                }
 
                 // A forgiven day (paused or shielded) gives back the streaks it would have broken.
                 if ((pausedDay || shieldUsed) && breaks.isNotEmpty()) {
@@ -713,14 +749,15 @@ class Ledger private constructor(
                     paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption,
                     milestoneEvents = milestoneDay.events,
                     heatJudged = judgedCount, heatMisses = settledMisses, heatSkips = skips,
-                    heatJudgedBy = judgedBy.toMap())
+                    heatJudgedBy = judgedBy.toMap(), xpDrained = xpDrained)
                 carryIn = carryOut
                 carryOut = HashMap()
                 date = date.plusDays(1)
             }
 
             return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn,
-                rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses())
+                rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses(),
+                tonightHeat, tonightDrain)
         }
     }
 }

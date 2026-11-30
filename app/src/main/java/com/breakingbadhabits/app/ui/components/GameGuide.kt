@@ -42,7 +42,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                 Section("Targets", "The rings or bars at the top: steps, calories, active time. Your phone measures " +
                     "them. Hitting one earns +${Targets.XP_PER_TARGET} XP. Missing one costs nothing. Staying under " +
                     "calories is decided at the end of the day.")
-                Section("Heat", "The only punishment. A meter from 0 to 100, like a wanted level. " +
+                Section("Heat", "The punishment for missed quests. A meter from 0 to 100, like a wanted level. " +
                     "Heat depends on how much of the day you missed, not on how many quests you have: " +
                     "missing everything due adds ${Ledger.HEAT_FOR_BLANK_DAY}, missing half adds " +
                     "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. On a 12-quest day one miss adds " +
@@ -51,7 +51,18 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     (if (rules.dailyDecay > 0) "It also fades by ${rules.dailyDecay} a day on its own. " else "") +
                     "Below ${HeatLevel.HOT.min} nothing happens. From ${HeatLevel.HOT.min} you earn " +
                     "${rules.taxPercent(HeatLevel.HOT)}% less XP, from ${HeatLevel.WANTED.min} you earn " +
-                    "${rules.taxPercent(HeatLevel.WANTED)}% less, until it cools. You never lose XP or levels.")
+                    "${rules.taxPercent(HeatLevel.WANTED)}% less, until it cools." +
+                    if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) ""
+                    else " You never lose XP or levels.")
+                if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
+                    Section("Level down", "On ${rules.style.label}, heat also takes XP away. Every night that ends " +
+                        "Hot loses ${rules.drainPercent(HeatLevel.HOT)}% of your current level's XP span; every night " +
+                        "that ends Wanted loses ${rules.drainPercent(HeatLevel.WANTED)}%. At level 15 that is about " +
+                        "${rules.xpDrain(HeatLevel.HOT.min, Leveling.totalXpFor(15))} or " +
+                        "${rules.xpDrain(HeatLevel.WANTED.min, Leveling.totalXpFor(15))} XP a night. Stay hot long enough " +
+                        "and you drop a level, maybe a rank. Cool off below ${HeatLevel.HOT.min} and it stops. Today " +
+                        "shows what tonight would take. XP never goes below zero.")
+                }
                 if (rules.shields) {
                     Section("Shields", "Every ${rules.perfectDaysPerShield} perfect days earn a shield; you can hold " +
                         "${rules.maxShields}. A shield takes a day of missed quests for you: no heat, no broken " +
@@ -70,7 +81,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "paused day: no heat either way, no broken streaks, no perfect-day bonus. Quests you check " +
                     "off still pay XP.")
                 Section("Penalty style", "You are on ${rules.style.label}. Settings can switch between Forgiving " +
-                    "and Classic (heavier XP tax, no shields, no redemption, no fade).")
+                    "and Classic (heavier XP tax, no shields, no redemption, no fade, and heat drains XP).")
                 Section("Skip and snooze", "Swipe left fast to skip a quest (a little heat, streak paused). Drag left " +
                     "slowly for options, including snooze: nothing lost today, but you owe it twice tomorrow.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +

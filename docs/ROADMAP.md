@@ -22,7 +22,8 @@ at a time.
 ## Decisions so far
 
 - Two apps (real + BBH Lab), not one swapped in place: unfinished code never touches real data.
-- Misses tax XP (heat) but never take progress away.
+- Misses tax XP (heat). Under Forgiving they never take progress away; under Classic, nights
+  that end Hot or Wanted drain 2% or 5% of the current level's span, so you can level down.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
