@@ -74,6 +74,8 @@ at a time.
   the past).
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
+- Today always shows today; the week picker is gone. Past days are reached from the calendar at
+  the top of Stats: tap a day for its read-only Day summary, then "Edit this day's check-ins".
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
   detail view. Swipes act by distance with visible stages (left: Skip, then Snooze; right:
   Done), never by speed. The detail view opens by tapping, never by swiping.

@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,22 +42,10 @@ import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.DayAudit
 import com.breakingbadhabits.core.Ledger
-import com.breakingbadhabits.core.Leveling
-import java.text.NumberFormat
 import java.time.format.DateTimeFormatter
 
 private val auditDay = DateTimeFormatter.ofPattern("EEE, MMM d")
 
-private fun whole(n: Long): String = NumberFormat.getIntegerInstance().format(n)
-
-/** "+12", "−8", "0". */
-private fun signed(n: Long): String = when {
-    n > 0 -> "+" + whole(n)
-    n < 0 -> "−" + whole(-n)
-    else -> "0"
-}
-
-private fun percent(share: Double): String = "${Math.round(share * 100)}%"
 
 /**
  * The score audit: every day the ledger replayed, newest first, one line each. Tap a day for
@@ -104,7 +90,7 @@ private fun AuditHeader(ledger: Ledger, count: Int) {
             )
         }
         Text(
-            "${whole(ledger.totalXp)} XP · level ${ledger.level.level} · heat ${ledger.heat} / ${Ledger.HEAT_MAX}" +
+            "${auditWhole(ledger.totalXp)} XP · level ${ledger.level.level} · heat ${ledger.heat} / ${Ledger.HEAT_MAX}" +
                 " · $count ${if (count == 1) "day" else "days"}",
             style = BbhType.BodySmall, color = Bbh.Muted,
         )
@@ -146,7 +132,7 @@ private fun AuditRow(day: DayAudit, expanded: Boolean, onToggle: () -> Unit) {
                 Text(summary(day), style = BbhType.Caption, color = Bbh.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                signed(day.netXp) + " XP", style = BbhType.Body, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
+                auditSigned(day.netXp) + " XP", style = BbhType.Body, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
                 color = when {
                     day.netXp > 0 -> Bbh.Primary
                     day.netXp < 0 -> Bbh.Danger
@@ -158,7 +144,7 @@ private fun AuditRow(day: DayAudit, expanded: Boolean, onToggle: () -> Unit) {
                 contentDescription = null, tint = Bbh.Muted, modifier = Modifier.size(20.dp),
             )
         }
-        if (expanded) AuditMath(day)
+        if (expanded) DayAuditMath(day)
     }
 }
 
@@ -170,91 +156,3 @@ private fun summary(day: DayAudit): String = buildList {
     if (day.shieldUsed) add("shield used")
     if (day.shieldEarned) add("shield earned")
 }.joinToString(" · ")
-
-@Composable
-private fun AuditMath(day: DayAudit) {
-    Spacer(Modifier.height(Space.xxs))
-    if (!day.finished) {
-        Note("Today isn't over. Misses, cooling and any XP loss are worked out at midnight; this is the day so far.")
-    }
-    if (day.paused) Note("A pause day: nothing is judged, so no heat and no loss. What you did still pays.")
-
-    Group("QUESTS") {
-        Line("Due", "${day.questsDue}")
-        Line("Done", "${day.questsDone}")
-        if (day.questsSkipped > 0) Line("Skipped", "${day.questsSkipped}")
-        if (day.questsSnoozed > 0) Line("Snoozed to the next day", "${day.questsSnoozed}")
-        if (day.questsMissed > 0) Line("Missed", "${day.questsMissed}", Bbh.Danger)
-        if (day.questsExcused > 0) Line("Excused (no data came in)", "${day.questsExcused}")
-    }
-
-    Group("SHARE DONE") {
-        val share = day.doneShare
-        if (share == null || day.judged == 0) {
-            Line("Nothing was judged", "—")
-        } else {
-            Line("Judged", "${day.judged}")
-            if (day.missed > 0) Line("Missed", "−${day.missed}", Bbh.Danger)
-            if (day.skipped > 0) Line("Skipped (a third each)", "−${day.skipped}/3", Bbh.Warning)
-            Line("Done share", percent(share), Bbh.Crystal, bold = true)
-        }
-    }
-
-    Group("XP") {
-        Line(
-            "Base: ${day.doneShare?.let { percent(it) } ?: "0%"} of ${Leveling.GOOD_DAY_XP}",
-            signed(day.baseXp),
-        )
-        if (day.perfectBonus > 0) Line("Perfect-day boost", signed(day.perfectBonus), Bbh.Cash)
-        if (day.taxXp > 0) Line("Heat tax (${day.taxPercent}%)", signed(-day.taxXp), Bbh.Warning)
-        if (day.milestoneXp > 0) Line("Milestones", signed(day.milestoneXp), Bbh.Cash)
-        if (day.decayXp > 0) Line("Weak day: XP lost", signed(-day.decayXp), Bbh.Danger)
-        Line("The day", signed(day.netXp), bold = true)
-        Line("Total", "${whole(day.xpBefore)} → ${whole(day.xpAfter)}")
-        Line(
-            "Level", if (day.levelAfter == day.levelBefore) "${day.levelAfter}" else "${day.levelBefore} → ${day.levelAfter}",
-            if (day.levelAfter > day.levelBefore) Bbh.Primary else if (day.levelAfter < day.levelBefore) Bbh.Danger else Bbh.Text,
-        )
-    }
-
-    Group("HEAT") {
-        Line("Start of day", "${day.heatBefore}")
-        Line(if (day.finished) "Added for misses and skips" else "Added for skips", "+${day.heatAdded}",
-            if (day.heatAdded > 0) Bbh.Danger else Bbh.Text)
-        if (day.heatSaved > 0) Line("Kept off by a shield", "${day.heatSaved}", Bbh.Crystal)
-        if (day.heatCooled > 0) Line("Cooled overnight", "−${day.heatCooled}", Bbh.Success)
-        if (day.heatCapped) Line("Held between 0 and ${Ledger.HEAT_MAX}", "")
-        if (day.heatWiped) Line("Milestone reached: wiped to 0", "", Bbh.Success)
-        Line("End of day", "${day.heatAfter}", bold = true)
-    }
-
-    if (day.shieldsBefore > 0 || day.shieldsAfter > 0 || day.shieldUsed || day.shieldEarned) {
-        Group("SHIELDS") {
-            if (day.shieldUsed) Line("Used: no loss, no heat for misses", "−1", Bbh.Crystal)
-            if (day.shieldEarned) Line("Earned for strong days", "+1", Bbh.Crystal)
-            Line("Banked", "${day.shieldsBefore} → ${day.shieldsAfter}")
-        }
-    }
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(text, style = BbhType.Caption, color = Bbh.Hazmat)
-}
-
-@Composable
-private fun Group(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-        Text(title, style = BbhType.Label, color = Bbh.Muted)
-        content()
-    }
-}
-
-@Composable
-private fun Line(label: String, value: String, color: Color = Bbh.Text, bold: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = BbhType.BodySmall, color = if (bold) Bbh.Text else Bbh.Muted, modifier = Modifier.weight(1f),
-            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
-        Text(value, style = BbhType.BodySmall, color = color, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
-    }
-}

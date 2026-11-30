@@ -1,6 +1,7 @@
 package com.breakingbadhabits.app.ui.today
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
@@ -25,10 +26,8 @@ import com.breakingbadhabits.core.TargetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -95,7 +94,17 @@ class TodayViewModel @Inject constructor(
     private val settingsRepo: SettingsRepository,
     private val syncCenter: SyncCenter,
     @ApplicationContext private val context: Context,
+    handle: SavedStateHandle,
 ) : ViewModel() {
+    /**
+     * The past day being edited, when opened from the Day summary ("day/{date}"); null on the
+     * Today tab, which always shows today.
+     */
+    val editing: LocalDate? = handle.get<String>("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    /** The day the screen shows: the one being edited, or today as the replay sees it. */
+    private fun shownDate(): LocalDate = editing ?: lastGame?.ledger?.today ?: LocalDate.now()
+
     val popupStyle: StateFlow<PopupStyle> =
         settingsRepo.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
 
@@ -130,9 +139,6 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { action() }
     }
 
-    private val selected = MutableStateFlow(LocalDate.now())
-    val selectedDate: StateFlow<LocalDate> = selected.asStateFlow()
-
     private val _events = Channel<SystemEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
@@ -159,8 +165,9 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { repo.reorder(moved, after, before) }
     }
 
-    val ui: StateFlow<TodayUi> = combine(repo.state, selected, hideCompleted) { game, date, hide ->
+    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted) { game, hide ->
         announce(game)
+        val date = editing ?: game.ledger.today
         // Still-to-do first, then skipped/snoozed, then done — each group keeps your own order
         // (sortedBy is stable).
         val rows = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
@@ -193,9 +200,13 @@ class TodayViewModel @Inject constructor(
     private var lastGame: GameState? = null
 
     private fun announce(game: GameState) {
-        // Changing the selected day re-emits the same game state; only a new one is news.
+        // Changing a setting re-emits the same game state; only a new one is news.
         if (game === lastGame) return
         lastGame = game
+        if (editing != null) {
+            announceTap(game)
+            return
+        }
         val xp = game.ledger.totalXp
         val level = game.ledger.level.level
 
@@ -232,7 +243,7 @@ class TodayViewModel @Inject constructor(
             // attach itself to some later, unrelated change.
             val delta = xp - before - milestoneDelta + drainDelta
             if (delta != 0L) {
-                val day = game.ledger.day(selected.value)
+                val day = game.ledger.day(shownDate())
                 val now = day?.habits?.firstOrNull { it.habit.id == tapped.habit.id }
                 val tax = day?.let { game.ledger.rules.taxPercent(HeatLevel.of(it.heatAtStart)) } ?: 0
                 _events.trySend(SystemEvent.Progress(
@@ -261,6 +272,38 @@ class TodayViewModel @Inject constructor(
         if (previous == null) announceShield(game)
         lastXp = xp
         lastLevel = level
+    }
+
+    /**
+     * Editing a past day: only the popup for a tap, skip or snooze (with its Undo). Level,
+     * milestone and shield news is left to the Today tab, which announces it when it's back, so
+     * nothing is told twice.
+     */
+    private fun announceTap(game: GameState) {
+        val xp = game.ledger.totalXp
+        val milestoneXp = game.ledger.milestones.sumOf { it.xpEarned }
+        val drained = game.ledger.days.values.sumOf { it.xpLost }
+        val tapped = pending
+        val before = lastXp
+        if (tapped != null && before != null) {
+            val delta = xp - before - (milestoneXp - (lastMilestoneXp ?: milestoneXp)) + (drained - (lastDrained ?: drained))
+            if (delta != 0L) {
+                val day = game.ledger.day(shownDate())
+                val now = day?.habits?.firstOrNull { it.habit.id == tapped.habit.id }
+                val tax = day?.let { game.ledger.rules.taxPercent(HeatLevel.of(it.heatAtStart)) } ?: 0
+                _events.trySend(SystemEvent.Progress(
+                    tapped.habit.name, tapped.habit.emoji, delta, now?.complete == true,
+                    questXp = (now?.xp ?: 0L) - tapped.xp, taxPercent = tax,
+                    progress = now?.progress ?: 0, target = now?.target ?: tapped.target,
+                    makeUp = (now?.lateFor ?: tapped.lateFor) != null,
+                    dayShare = day?.doneShare, dayXp = day?.xp ?: 0L,
+                ))
+            }
+            pending = null
+        }
+        lastXp = xp
+        lastMilestoneXp = milestoneXp
+        lastDrained = drained
     }
 
     /** Today's perfect day was already celebrated (in this run of the app). */
@@ -323,13 +366,9 @@ class TodayViewModel @Inject constructor(
     /** Pull fresh data from Health Connect and YNAB now. Automatic quests update themselves from it. */
     fun syncNow() = syncCenter.syncNow()
 
-    fun select(date: LocalDate) {
-        selected.value = date
-    }
-
     /** Tap: one more, or back to zero once it's complete — the way Finch's check works. */
     fun tap(row: HabitDay) {
-        val date = selected.value
+        val date = shownDate()
         if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
         // Automatic quests complete from their data, never from a tap.
         if (!row.habit.checkableByHand) return
@@ -348,14 +387,14 @@ class TodayViewModel @Inject constructor(
     }
 
     fun minusOne(row: HabitDay) {
-        val date = selected.value
+        val date = shownDate()
         pending = row
         viewModelScope.launch { repo.setCount(row.habit.id, date, (row.manual - 1).coerceAtLeast(0)) }
     }
 
     /** Skip (a little heat, streak paused) or snooze (owed twice tomorrow); null undoes either. */
     fun mark(row: HabitDay, kind: MarkKind?) {
-        val date = selected.value
+        val date = shownDate()
         if (kind != null) {
             lastUndo = { repo.setMark(row.habit.id, date, null) }
             // Heat is relative to the day's size, so the popup asks the ledger what this skip costs.
