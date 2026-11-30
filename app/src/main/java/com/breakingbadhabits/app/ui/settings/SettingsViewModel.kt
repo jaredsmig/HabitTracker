@@ -14,6 +14,7 @@ import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.health.HealthStatus
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
+import com.breakingbadhabits.app.data.settings.CalorieRingStyle
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.ReminderSettings
 import com.breakingbadhabits.app.data.settings.SettingsRepository
@@ -27,13 +28,16 @@ import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.AutoSource
+import com.breakingbadhabits.core.GoalMode
 import com.breakingbadhabits.core.Habit
+import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.PenaltyStyle
 import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Stat
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
+import com.breakingbadhabits.core.Targets
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -166,6 +170,29 @@ class SettingsViewModel @Inject constructor(
 
     fun updateTarget(kind: TargetKind, change: (Target) -> Target) {
         viewModelScope.launch { settings.setTargets(targets.value.map { if (it.kind == kind) change(it) else it }) }
+    }
+
+    /** What Health Connect has recorded, by day: smart goals start from it and preview with it. */
+    val healthHistory: StateFlow<Map<LocalDate, HealthDay>> = habits.healthDays
+        .map { days -> days.associateBy { it.date } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /**
+     * Switch a target between Fixed, Ramp and Beat recent. A smart mode records today as its start
+     * (and a ramp its baseline, from the recent median), so the past keeps the goals it had.
+     */
+    fun setGoalMode(kind: TargetKind, mode: GoalMode) {
+        val current = targets.value.firstOrNull { it.kind == kind } ?: return
+        if (current.mode == mode) return
+        val today = LocalDate.now()
+        updateTarget(kind) { Targets.choose(it, mode, today, healthHistory.value) }
+    }
+
+    val calorieRing: StateFlow<CalorieRingStyle> =
+        settings.calorieRing.stateIn(viewModelScope, SharingStarted.Eagerly, CalorieRingStyle.BUDGET)
+
+    fun setCalorieRing(style: CalorieRingStyle) {
+        viewModelScope.launch { settings.setCalorieRing(style) }
     }
 
     private val _message = MutableStateFlow<String?>(null)
