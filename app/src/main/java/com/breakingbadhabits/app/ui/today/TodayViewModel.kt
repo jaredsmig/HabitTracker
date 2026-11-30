@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.settings.CalorieRingStyle
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.settings.TargetStyle
@@ -71,6 +72,9 @@ class TodayViewModel @Inject constructor(
 
     val targetStyle: StateFlow<TargetStyle> =
         settingsRepo.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
+
+    val calorieRing: StateFlow<CalorieRingStyle> =
+        settingsRepo.calorieRing.stateIn(viewModelScope, SharingStarted.Eagerly, CalorieRingStyle.BUDGET)
 
     /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */
     private var lastUndo: (suspend () -> Unit)? = null

@@ -181,7 +181,9 @@ private fun syncSummary(ynab: YnabState): String = when {
 
 private fun goalsSummary(targets: List<Target>, style: TargetStyle): String {
     val on = targets.count { it.enabled }
-    return if (on == 0) "No targets on" else "$on of ${targets.size} targets on · shown as ${style.label.lowercase()}"
+    val smart = targets.count { it.enabled && it.smart }
+    return if (on == 0) "No targets on" else "$on of ${targets.size} targets on · " +
+        (if (smart > 0) "$smart smart · " else "") + "shown as ${style.label.lowercase()}"
 }
 
 private fun remindersSummary(r: ReminderSettings?): String = when {

@@ -678,8 +678,10 @@ class Ledger private constructor(
                 val judged = rows.filter { it.due && it.strict }
                 val perfect = !pausedDay && judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped }
                 // Targets are bonus only: XP when hit, nothing at all when missed. Days before
-                // tracking started don't count.
-                val targetRows = if (date.isBefore(since)) emptyList() else Targets.evaluate(targets, healthDay, dayOver)
+                // tracking started don't count. A smart target's goal for the day comes from its
+                // settings and the health history, so a replay gives each day the goal it had.
+                val targetRows = if (date.isBefore(since)) emptyList() else
+                    Targets.evaluate(targets, healthDay, dayOver, date = date, history = health)
                 var dayXp = rows.sumOf { it.xp } + targetRows.sumOf { it.xp } +
                     if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
                 dayXp = (dayXp * rules.xpMultiplier(heatLevel)).roundToLong()

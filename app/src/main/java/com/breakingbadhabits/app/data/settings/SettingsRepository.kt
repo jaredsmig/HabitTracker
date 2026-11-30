@@ -33,6 +33,15 @@ enum class PopupStyle(val label: String, val blurb: String) {
 /** How daily targets are drawn on Today. A look choice: switchable in Settings. */
 enum class TargetStyle(val label: String) { RINGS("Rings"), BARS("Bars") }
 
+/**
+ * How the calorie limit's ring or bar is drawn. A look choice: switchable in Settings → Look.
+ * Either way, going over shows the red warning on Today.
+ */
+enum class CalorieRingStyle(val label: String, val blurb: String) {
+    BUDGET("Budget (empties)", "Shows what's left. Starts full, drains as you eat, and turns red past the limit"),
+    EATEN("Eaten (fills)", "Fills up as you eat, like the other rings"),
+}
+
 /** The two daily reminders. Times are minutes after midnight. */
 data class ReminderSettings(
     val morningOn: Boolean,
@@ -59,6 +68,7 @@ class SettingsRepository @Inject constructor(
         val popupStyle = stringPreferencesKey("popup_style")
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
+        val calorieRing = stringPreferencesKey("calorie_ring")
         val hideCompleted = booleanPreferencesKey("hide_completed")
         val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
@@ -177,6 +187,15 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setTargetStyle(style: TargetStyle) {
         context.dataStore.edit { it[Keys.targetStyle] = style.name }
+    }
+
+    /** Budget (what's left) unless the owner picks Eaten. Look-only. */
+    val calorieRing: Flow<CalorieRingStyle> = context.dataStore.data.map { prefs ->
+        CalorieRingStyle.entries.firstOrNull { it.name == prefs[Keys.calorieRing] } ?: CalorieRingStyle.BUDGET
+    }
+
+    suspend fun setCalorieRing(style: CalorieRingStyle) {
+        context.dataStore.edit { it[Keys.calorieRing] = style.name }
     }
 
     val popupStyle: Flow<PopupStyle> = context.dataStore.data.map { prefs ->

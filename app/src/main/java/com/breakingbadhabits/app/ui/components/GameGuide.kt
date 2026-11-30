@@ -42,7 +42,10 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                 Section("Perfect day", "Finish every quest due that day for a +${Leveling.XP_PERFECT_DAY} XP bonus.")
                 Section("Targets", "The rings or bars at the top: steps, calories, active time. Your phone measures " +
                     "them. Hitting one earns +${Targets.XP_PER_TARGET} XP. Missing one costs nothing. Staying under " +
-                    "calories is decided at the end of the day.")
+                    "calories is decided at the end of the day. A goal can be smart (Settings → Goals): " +
+                    "Ramp climbs from your recent median to a goal by a date, a step each Monday; Beat recent " +
+                    "sets each week to your median of the last 14 days with data plus a percentage, never below a " +
+                    "floor. Each day is judged against the goal it had that day.")
                 Section("Heat", "The punishment for missed quests. A meter from 0 to 100, like a wanted level. " +
                     "Heat depends on how much of the day you missed, not on how many quests you have: " +
                     "missing everything due adds ${Ledger.HEAT_FOR_BLANK_DAY}, missing half adds " +

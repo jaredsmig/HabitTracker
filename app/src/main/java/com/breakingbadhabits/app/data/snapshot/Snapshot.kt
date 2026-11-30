@@ -30,4 +30,10 @@ data class Snapshot(
     /** Added with database v5; older snapshots simply have none. */
     val milestones: List<MilestoneEntity> = emptyList(),
     val milestoneEntries: List<MilestoneEntryEntity> = emptyList(),
+    /**
+     * The daily targets in their settings form (core: Target.encode), so a smart goal's start
+     * date and baseline travel with the history they judge. Older snapshots have none, and then
+     * whatever targets are set here stay.
+     */
+    val targets: String? = null,
 )

@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Target
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import javax.inject.Inject
@@ -29,6 +30,7 @@ class SnapshotStore @Inject constructor(
         penaltyStyle = settings.penaltyStyle.first().name,
         milestones = db.milestones().all(),
         milestoneEntries = db.milestoneEntries().all(),
+        targets = Target.encode(settings.targets.first()),
     )
 
     /** Replace everything with [snap]. All or nothing. */
@@ -54,6 +56,7 @@ class SnapshotStore @Inject constructor(
         settings.setPausedDays(snap.pausedDays.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet())
         // An older snapshot has no style; then whatever is set here stays.
         PenaltyStyle.entries.firstOrNull { it.name == snap.penaltyStyle }?.let { settings.setPenaltyStyle(it) }
+        snap.targets?.let { settings.setTargets(Target.decode(it)) }
     }
 
     fun encode(snap: Snapshot): String = SnapshotProvider.json.encodeToString(Snapshot.serializer(), snap)
