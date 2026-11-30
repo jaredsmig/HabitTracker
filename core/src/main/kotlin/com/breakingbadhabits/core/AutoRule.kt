@@ -14,9 +14,13 @@ sealed interface AutoRule {
     /** Short "how this completes itself" line for the habit row. */
     val describe: String
 
+    /** Where the rule's data comes from, so a day the source said nothing can be told apart. */
+    val source: AutoSource get() = AutoSource.HEALTH
+
     data object None : AutoRule {
         override fun progress(day: HealthDay?, target: Int) = 0
         override val describe = ""
+        override val source get() = AutoSource.NONE
     }
 
     /** Done once the day's step count reaches [min]. */
@@ -67,6 +71,7 @@ sealed interface AutoRule {
     data object BudgetClean : AutoRule {
         override fun progress(day: HealthDay?, target: Int) = if (day?.budgetClean == true) target else 0
         override val describe = "Auto: YNAB has nothing to categorize"
+        override val source get() = AutoSource.BUDGET
     }
 
     /** Done while every budget account has been reconciled within the last [withinDays] days. */
@@ -76,5 +81,26 @@ sealed interface AutoRule {
             return if (age <= withinDays) target else 0
         }
         override val describe get() = "Auto: YNAB reconciled within $withinDays day${if (withinDays == 1) "" else "s"}"
+        override val source get() = AutoSource.BUDGET
+    }
+}
+
+/** What an [AutoRule] listens to. */
+enum class AutoSource {
+    /** No auto rule: only a tap completes it. */
+    NONE,
+
+    /** Health Connect: steps, food, weight, workouts. */
+    HEALTH,
+
+    /** YNAB. */
+    BUDGET,
+    ;
+
+    /** Whether this source said anything on [day]. A manual quest always "has its data". */
+    fun arrived(day: HealthDay?): Boolean = when (this) {
+        NONE -> true
+        HEALTH -> day?.healthReported == true
+        BUDGET -> day?.budgetChecked == true
     }
 }

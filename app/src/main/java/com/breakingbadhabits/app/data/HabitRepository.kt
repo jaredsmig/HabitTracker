@@ -16,7 +16,9 @@ import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.Reorder
+import com.breakingbadhabits.core.Target
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -59,19 +61,33 @@ class HabitRepository @Inject constructor(
         db.budgetDays().observeAll(),
     ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) }
 
-    val state: Flow<GameState> = combine(inputs, settings.trackingSince, today, settings.targets) { input, since, day, targets ->
+    /** The settings the replay depends on, gathered so `state` stays within combine's arity. */
+    private data class Play(
+        val since: LocalDate,
+        val targets: List<Target>,
+        val rules: PenaltyRules,
+        val paused: Set<LocalDate>,
+    )
+
+    private val play: Flow<Play> = combine(
+        settings.trackingSince, settings.targets, settings.penaltyStyle, settings.pausedDays,
+    ) { since, targets, style, paused -> Play(since, targets, PenaltyRules.of(style), paused) }
+
+    val state: Flow<GameState> = combine(inputs, play, today) { input, play, day ->
         val habits = input.habits.map { it.toHabit() }
         val health = input.health.map { it.toHealthDay() }.associateBy { it.date }.toMutableMap()
         // YNAB's per-day facts ride on the same per-day record the auto rules read.
         input.budget.forEach { b ->
             val date = runCatching { LocalDate.parse(b.date) }.getOrNull() ?: return@forEach
             health[date] = (health[date] ?: HealthDay(date))
-                .copy(budgetClean = b.clean, reconcileAgeDays = b.reconcileAgeDays)
+                .copy(budgetClean = b.clean, reconcileAgeDays = b.reconcileAgeDays, budgetChecked = true)
         }
         val ledger = Ledger.compute(
-            habits, input.checkins.map { it.toCheckin() }, health, since, day,
+            habits, input.checkins.map { it.toCheckin() }, health, play.since, day,
             input.marks.mapNotNull { it.toMark() },
-            targets,
+            play.targets,
+            play.rules,
+            play.paused,
         )
         GameState(habits, ledger)
     }
