@@ -31,8 +31,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,11 +54,16 @@ import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.ui.components.Avatar
 import com.breakingbadhabits.app.ui.components.Chip
 import com.breakingbadhabits.app.ui.components.MeterBar
+import com.breakingbadhabits.app.ui.components.Reward
+import com.breakingbadhabits.app.ui.components.RewardPopup
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
+import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.MarkKind
+import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -71,18 +74,23 @@ import java.util.Locale
 @Composable
 fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
+    var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
 
     LaunchedEffect(Unit) {
+        var n = 0L
         vm.events.collect { event ->
             when (event) {
-                is SystemEvent.Progress -> {
-                    snackbar.currentSnackbarData?.dismiss()
-                    snackbar.showSnackbar("[SYSTEM] ${event.text}")
-                }
+                is SystemEvent.Progress -> reward = Reward(++n, event.name, event.emoji, event.xpDelta, event.done)
                 is SystemEvent.LevelUp -> levelUp = event
             }
+        }
+    }
+    LaunchedEffect(reward?.id) {
+        if (reward != null) {
+            delay(1800)
+            reward = null
         }
     }
 
@@ -95,7 +103,7 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             item { WeekStrip(ui.date, onSelect = vm::select) }
             item {
                 val done = ui.rows.count { it.due && it.complete }
-                val due = ui.rows.count { it.due }
+                val due = ui.rows.count { it.due && !it.skipped && !it.snoozed }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(dayTitle(ui.date), fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -117,10 +125,12 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     onEdit = { onEdit(row.habit.id) },
                     onLink = { vm.openLink(row) },
                     onMove = { up -> vm.move(row, up) },
+                    onMark = { kind -> vm.mark(row, kind) },
+                    isToday = ui.date == LocalDate.now(),
                 )
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        RewardPopup(reward, popupStyle)
     }
 
     levelUp?.let { event ->
@@ -228,11 +238,14 @@ private fun HabitRow(
     onEdit: () -> Unit,
     onLink: () -> Unit,
     onMove: (Boolean) -> Unit,
+    onMark: (MarkKind?) -> Unit,
+    isToday: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val parked = row.skipped || row.snoozed
     val border = if (row.complete) Bbh.ElementGreen else Bbh.Outline
     Row(
-        Modifier.fillMaxWidth().alpha(if (future) .55f else 1f)
+        Modifier.fillMaxWidth().alpha(if (future || parked) .55f else 1f)
             .clip(RoundedCornerShape(12.dp)).background(if (row.complete) Bbh.SurfaceHigh else Bbh.Surface)
             .border(1.dp, border, RoundedCornerShape(12.dp))
             .clickable(enabled = !future, onClick = onTap)
@@ -254,12 +267,15 @@ private fun HabitRow(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val sub = when {
+                    row.skipped -> "⏭ skipped today · +${Ledger.HEAT_PER_SKIP} heat"
+                    row.snoozed -> "💤 snoozed to tomorrow"
+                    row.carried -> "⏩ 2× today · snoozed from yesterday"
                     row.lateFor != null -> "⏰ make-up for " +
                         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " · half XP"
                     row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this week"
                     else -> "↻ " + HabitCodec.describe(row.habit.schedule)
                 }
-                Text(sub, color = if (row.lateFor != null) Bbh.Hazmat else Bbh.TextDim, fontSize = 13.sp)
+                Text(sub, color = if (row.lateFor != null || row.carried) Bbh.Hazmat else Bbh.TextDim, fontSize = 13.sp)
                 if (row.streak > 1) Text("🔥${row.streak}", fontSize = 12.sp, color = Bbh.Hazmat)
                 if (row.autoCompleted) Chip("⚡ auto", Bbh.Crystal)
                 else if (row.habit.autoRule.describe.isNotEmpty()) Text("⚡", fontSize = 12.sp, color = Bbh.CrystalDim)
@@ -279,6 +295,17 @@ private fun HabitRow(
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Bbh.TextDim) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (parked) {
+                    DropdownMenuItem(text = { Text(if (row.skipped) "Undo skip" else "Undo snooze") },
+                        onClick = { menu = false; onMark(null) })
+                } else if (!future && !row.complete && row.progress == 0) {
+                    if (row.canSkip) DropdownMenuItem(
+                        text = { Text("Skip today (+${Ledger.HEAT_PER_SKIP} heat)") },
+                        onClick = { menu = false; onMark(MarkKind.SKIP) })
+                    if (row.canSnooze && isToday) DropdownMenuItem(
+                        text = { Text("Snooze to tomorrow (owe 2×)") },
+                        onClick = { menu = false; onMark(MarkKind.SNOOZE) })
+                }
                 DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                 if (row.manual > 0) DropdownMenuItem(text = { Text("Undo one") }, onClick = { menu = false; onMinus() })
                 if (row.habit.link != null) DropdownMenuItem(text = { Text("Open link") }, onClick = { menu = false; onLink() })

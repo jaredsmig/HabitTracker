@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.BuildConfig
+import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.snapshot.SnapshotStore
 import com.breakingbadhabits.app.ui.components.SystemPanel
@@ -55,6 +56,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -68,6 +71,13 @@ class SettingsViewModel @Inject constructor(
     private val store: SnapshotStore,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    val popupStyle: StateFlow<PopupStyle> =
+        settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
+
+    fun setPopupStyle(style: PopupStyle) {
+        viewModelScope.launch { settings.setPopupStyle(style) }
+    }
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -108,6 +118,7 @@ class SettingsViewModel @Inject constructor(
 @Composable
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val message by vm.message.collectAsStateWithLifecycle()
+    val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(vm::export)
@@ -144,6 +155,22 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                     Column(Modifier.weight(1f)) {
                         Text(theme.label + if (selected) "  ✓" else "", fontWeight = FontWeight.Bold)
                         Text(theme.blurb, color = Bbh.TextDim, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "XP POPUPS") {
+            PopupStyle.entries.forEach { style ->
+                val selected = popupStyle == style
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, if (selected) Bbh.Crystal else Bbh.Outline, RoundedCornerShape(8.dp))
+                        .clickable { vm.setPopupStyle(style) }.padding(10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(style.label + if (selected) "  ✓" else "", fontWeight = FontWeight.Bold)
+                        Text(style.blurb, color = Bbh.TextDim, fontSize = 12.sp)
                     }
                 }
             }

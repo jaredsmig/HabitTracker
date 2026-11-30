@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.settings.PopupStyle
+import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Rank
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,15 +34,19 @@ data class TodayUi(
 
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
 sealed interface SystemEvent {
-    data class Progress(val text: String) : SystemEvent
+    data class Progress(val name: String, val emoji: String, val xpDelta: Long, val done: Boolean) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
 }
 
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val repo: HabitRepository,
+    settings: SettingsRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    val popupStyle: StateFlow<PopupStyle> =
+        settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
+
     private val selected = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = selected.asStateFlow()
 
@@ -48,7 +55,7 @@ class TodayViewModel @Inject constructor(
 
     private var lastXp: Long? = null
     private var lastLevel: Int? = null
-    private var pending: String? = null
+    private var pending: HabitDay? = null
 
     val ui: StateFlow<TodayUi> = combine(repo.state, selected) { game, date ->
         announce(game)
@@ -63,16 +70,16 @@ class TodayViewModel @Inject constructor(
         lastGame = game
         val xp = game.ledger.totalXp
         val level = game.ledger.level.level
-        val name = pending
+        val tapped = pending
         val before = lastXp
-        if (name != null && before != null) {
+        if (tapped != null && before != null) {
             // The first new state after a tap answers it, even when the tap earned nothing (a
             // quest Health Connect had already completed) — otherwise the message would wait and
             // attach itself to some later, unrelated change.
             val delta = xp - before
             if (delta != 0L) {
-                val sign = if (delta > 0) "+" else "−"
-                _events.trySend(SystemEvent.Progress("$name  $sign${kotlin.math.abs(delta)} XP"))
+                val now = game.ledger.day(selected.value)?.habits?.firstOrNull { it.habit.id == tapped.habit.id }
+                _events.trySend(SystemEvent.Progress(tapped.habit.name, tapped.habit.emoji, delta, now?.complete == true))
             }
             pending = null
         }
@@ -93,17 +100,23 @@ class TodayViewModel @Inject constructor(
     /** Tap: one more, or back to zero once it's complete — the way Finch's check works. */
     fun tap(row: HabitDay) {
         val date = selected.value
-        if (date.isAfter(LocalDate.now())) return
+        if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
-        pending = row.habit.name
+        pending = row
         viewModelScope.launch { repo.setCount(row.habit.id, date, next) }
     }
 
     fun minusOne(row: HabitDay) {
         val date = selected.value
-        pending = row.habit.name
+        pending = row
         viewModelScope.launch { repo.setCount(row.habit.id, date, (row.manual - 1).coerceAtLeast(0)) }
+    }
+
+    /** Skip (a little heat, streak paused) or snooze (owed twice tomorrow); null undoes either. */
+    fun mark(row: HabitDay, kind: MarkKind?) {
+        val date = selected.value
+        viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
     }
 
     fun move(row: HabitDay, up: Boolean) {

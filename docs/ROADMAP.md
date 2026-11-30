@@ -12,6 +12,8 @@ at a time.
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
 - Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
+- Skip (+3 heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
+- XP popups restyled as a slide-in system card (or minimal pill, or off); thin, expandable Lab banner
 
 ## Decisions so far
 
@@ -19,6 +21,8 @@ at a time.
 - Misses tax XP (heat) but never take progress away.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
+- Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
+- No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 
 ## Next (rough order, open to change)
 

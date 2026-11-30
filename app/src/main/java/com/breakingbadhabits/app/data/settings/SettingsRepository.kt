@@ -14,6 +14,13 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** How quest-progress rewards appear. A look choice: switchable in Settings. */
+enum class PopupStyle(val label: String, val blurb: String) {
+    SYSTEM_CARD("System card", "A status window slides down from the top"),
+    MINIMAL("Minimal", "A small pill at the bottom"),
+    OFF("Off", "No popups; level-ups still show"),
+}
+
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 @Singleton
@@ -25,6 +32,15 @@ class SettingsRepository @Inject constructor(
         val dismissedUpdate = intPreferencesKey("dismissed_update")
         val lastSeenBuild = stringPreferencesKey("last_seen_build")
         val theme = stringPreferencesKey("theme")
+        val popupStyle = stringPreferencesKey("popup_style")
+    }
+
+    val popupStyle: Flow<PopupStyle> = context.dataStore.data.map { prefs ->
+        PopupStyle.entries.firstOrNull { it.name == prefs[Keys.popupStyle] } ?: PopupStyle.SYSTEM_CARD
+    }
+
+    suspend fun setPopupStyle(style: PopupStyle) {
+        context.dataStore.edit { it[Keys.popupStyle] = style.name }
     }
 
     val theme: Flow<AppTheme> = context.dataStore.data.map { prefs ->

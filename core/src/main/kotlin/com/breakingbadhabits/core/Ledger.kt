@@ -12,6 +12,16 @@ import kotlin.math.sqrt
 /** What you tapped for one habit on one day. Auto progress is never stored here — see [AutoRule]. */
 data class Checkin(val habitId: Long, val date: LocalDate, val count: Int)
 
+/**
+ * A decision about one habit on one day, other than doing it:
+ *  - SKIP: not doing it today. Costs a little heat ([Ledger.HEAT_PER_SKIP], less than a miss),
+ *    pauses the streak, earns nothing, and the day can't be perfect.
+ *  - SNOOZE: push it to tomorrow. No miss today; tomorrow it's owed twice.
+ */
+enum class MarkKind { SKIP, SNOOZE }
+
+data class DayMark(val habitId: Long, val date: LocalDate, val kind: MarkKind)
+
 /** One habit on one day, as the Today screen shows it. */
 data class HabitDay(
     val habit: Habit,
@@ -35,11 +45,20 @@ data class HabitDay(
     /** For N-a-week quests: sessions done this week, including today's if complete. */
     val weekDone: Int? = null,
     val weekTarget: Int? = null,
+    /** Units owed today: the habit's target, doubled when yesterday's was snoozed onto it. */
+    val owed: Int = habit.target,
+    val skipped: Boolean = false,
+    val snoozed: Boolean = false,
+    /** Carrying a snoozed occurrence from yesterday. */
+    val carried: Boolean = false,
 ) {
-    val target: Int get() = habit.target
-    val complete: Boolean get() = progress >= habit.target
+    val target: Int get() = owed
+    val complete: Boolean get() = !skipped && !snoozed && progress >= owed
     /** True when Health Connect, not a tap, is what completed it. */
-    val autoCompleted: Boolean get() = complete && auto >= habit.target && manual < habit.target
+    val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
+    /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
+    val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
+    val canSnooze: Boolean get() = canSkip && !carried
 }
 
 data class DaySummary(
@@ -74,6 +93,8 @@ class Ledger private constructor(
     val statPoints: Map<Stat, Int>,
     private val weekCounts: Map<Long, Int>,
     private val finishedOnce: Set<Long>,
+    /** Snoozes made today, owed tomorrow. */
+    private val carryTomorrow: Map<Long, Int>,
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -92,18 +113,22 @@ class Ledger private constructor(
         days[date]?.let { return it.habits }
         val sameWeek = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) ==
             today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val carry = if (date == today.plusDays(1)) carryTomorrow else emptyMap()
         return habits
-            .filter { !it.archived && !date.isBefore(it.createdOn) && it.schedule.isDue(date) }
+            .filter { !it.archived && !date.isBefore(it.createdOn) && (it.schedule.isDue(date) || (carry[it.id] ?: 0) > 0) }
             .filterNot { it.schedule is Schedule.UntilDone && it.id in finishedOnce }
             .sortedWith(compareBy({ it.sortOrder }, { it.id }))
             .mapNotNull { h ->
                 val perWeek = h.schedule as? Schedule.TimesPerWeek
                 val doneThisWeek = if (perWeek != null && sameWeek) weekCounts[h.id] ?: 0 else 0
                 if (perWeek != null && doneThisWeek >= perWeek.times) return@mapNotNull null
+                val carried = carry[h.id] ?: 0
+                val occurrences = (if (h.schedule.isDue(date)) 1 else 0) + carried
                 HabitDay(
                     h, due = true, manual = 0, auto = 0, progress = 0, streak = streaks[h.id] ?: 0, xp = 0,
                     strict = perWeek == null && h.schedule !is Schedule.UntilDone,
                     weekDone = perWeek?.let { doneThisWeek }, weekTarget = perWeek?.times,
+                    owed = h.target * maxOf(1, occurrences), carried = carried > 0,
                 )
             }
     }
@@ -133,6 +158,7 @@ class Ledger private constructor(
 
     companion object {
         const val HEAT_PER_MISS = 8
+        const val HEAT_PER_SKIP = 3
         const val HEAT_COOL_PERFECT = 25
         const val HEAT_COOL_ACTIVE = 5
         const val HEAT_MAX = 100
@@ -163,7 +189,12 @@ class Ledger private constructor(
             health: Map<LocalDate, HealthDay>,
             since: LocalDate,
             today: LocalDate,
+            marks: List<DayMark> = emptyList(),
         ): Ledger {
+            val markOf = marks.associateBy { it.habitId to it.date }
+            /** Snoozed occurrences owed today, and the ones being pushed to tomorrow. */
+            var carryIn = HashMap<Long, Int>()
+            var carryOut = HashMap<Long, Int>()
             val manual = HashMap<Pair<Long, LocalDate>, Int>()
             checkins.forEach { manual[it.habitId to it.date] = (manual[it.habitId to it.date] ?: 0) + it.count }
 
@@ -187,6 +218,7 @@ class Ledger private constructor(
                 val dayOver = date.isBefore(today)
                 val rows = ArrayList<HabitDay>()
                 var settledMisses = 0
+                var skips = 0
 
                 if (date.dayOfWeek == DayOfWeek.MONDAY) weekCount.clear()
 
@@ -231,42 +263,83 @@ class Ledger private constructor(
                             }
                         }
 
-                        is Schedule.Weekly -> {
-                            val dueToday = !habit.archived && schedule.isDue(date)
+                        is Schedule.Weekly, Schedule.Daily -> {
+                            val grace = (schedule as? Schedule.Weekly)?.graceDays ?: 0
+                            val carry = carryIn[habit.id] ?: 0
+                            val occurrences = if (habit.archived) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
                             val pending = pendingLate[habit.id]
                             when {
-                                dueToday -> {
+                                occurrences > 0 -> {
                                     // A new due day closes any older make-up window.
                                     if (pending != null) {
                                         settledMisses++
                                         streaks[habit.id] = 0
                                         pendingLate.remove(habit.id)
                                     }
-                                    val s = streaks[habit.id] ?: 0
-                                    val streakAfter = when {
-                                        complete -> s + 1
-                                        !dayOver -> s
-                                        schedule.graceDays > 0 -> s // judged when grace runs out
-                                        else -> 0
-                                    }
-                                    streaks[habit.id] = streakAfter
-                                    record(HabitDay(habit, true, tapped, auto, progress, streakAfter, xpFor()))
-                                    if (dayOver && !complete) {
-                                        if (schedule.graceDays > 0) pendingLate[habit.id] = date else settledMisses++
+                                    when (markOf[habit.id to date]?.kind) {
+                                        MarkKind.SKIP -> {
+                                            skips += occurrences
+                                            record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0,
+                                                strict = false, skipped = true, carried = carry > 0,
+                                                owed = habit.target * occurrences))
+                                        }
+                                        MarkKind.SNOOZE -> {
+                                            // Only one occurrence can ride over; anything beyond it is
+                                            // a miss (the UI doesn't offer snoozing a carried quest).
+                                            carryOut[habit.id] = 1
+                                            if (occurrences > 1) settledMisses += occurrences - 1
+                                            record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0,
+                                                strict = false, snoozed = true, carried = carry > 0,
+                                                owed = habit.target * occurrences))
+                                        }
+                                        null -> {
+                                            val owed = habit.target * occurrences
+                                            val got = maxOf(tapped, auto).coerceAtMost(owed)
+                                            val done = got >= owed
+                                            val base = got * Leveling.XP_PER_UNIT +
+                                                (got / habit.target) * Leveling.XP_HABIT_COMPLETE
+                                            val xp = (base * Leveling.streakMultiplier(streakBefore)).roundToLong()
+                                            val streakAfter = when {
+                                                done -> streakBefore + 1
+                                                !dayOver -> streakBefore
+                                                grace > 0 -> streakBefore // judged when grace runs out
+                                                else -> 0
+                                            }
+                                            streaks[habit.id] = streakAfter
+                                            record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
+                                                owed = owed, carried = carry > 0))
+                                            if (dayOver && !done) {
+                                                val missed = occurrences - got / habit.target
+                                                if (grace > 0) {
+                                                    pendingLate[habit.id] = date
+                                                    settledMisses += missed - 1
+                                                } else {
+                                                    settledMisses += missed
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 pending != null && !habit.archived -> {
-                                    if (complete) {
-                                        streaks[habit.id] = streakBefore + 1
+                                    if (markOf[habit.id to date]?.kind == MarkKind.SKIP) {
+                                        // Skipping a make-up settles it at skip price instead of a miss.
+                                        skips++
                                         pendingLate.remove(habit.id)
-                                    }
-                                    record(HabitDay(habit, true, tapped, auto, progress, streaks[habit.id] ?: 0,
-                                        xpFor(LATE_XP_FACTOR), strict = false, lateFor = pending))
-                                    val windowOver = !date.isBefore(pending.plusDays(schedule.graceDays.toLong()))
-                                    if (dayOver && !complete && windowOver) {
-                                        settledMisses++
-                                        streaks[habit.id] = 0
-                                        pendingLate.remove(habit.id)
+                                        record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0,
+                                            strict = false, lateFor = pending, skipped = true))
+                                    } else {
+                                        if (complete) {
+                                            streaks[habit.id] = streakBefore + 1
+                                            pendingLate.remove(habit.id)
+                                        }
+                                        record(HabitDay(habit, true, tapped, auto, progress, streaks[habit.id] ?: 0,
+                                            xpFor(LATE_XP_FACTOR), strict = false, lateFor = pending))
+                                        val windowOver = !date.isBefore(pending.plusDays(grace.toLong()))
+                                        if (dayOver && !complete && windowOver) {
+                                            settledMisses++
+                                            streaks[habit.id] = 0
+                                            pendingLate.remove(habit.id)
+                                        }
                                     }
                                 }
                                 progress > 0 -> record(HabitDay(habit, false, tapped, auto, progress, streakBefore, xpFor()))
@@ -276,6 +349,11 @@ class Ledger private constructor(
                         Schedule.UntilDone -> {
                             val open = !habit.archived && habit.id !in finishedOnce
                             if (!open && progress == 0) continue
+                            if (open && progress == 0 && markOf[habit.id to date] != null) {
+                                record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0, strict = false,
+                                    snoozed = true))
+                                continue
+                            }
                             if (complete) {
                                 finishedOnce += habit.id
                                 streaks[habit.id] = streakBefore + 1
@@ -284,24 +362,11 @@ class Ledger private constructor(
                                 strict = false))
                         }
 
-                        Schedule.Daily -> {
-                            val due = !habit.archived
-                            if (!due && progress == 0) continue
-                            val streakAfter = when {
-                                !due -> streakBefore
-                                complete -> streakBefore + 1
-                                !dayOver -> streakBefore // the day isn't over yet
-                                else -> 0
-                            }
-                            streaks[habit.id] = streakAfter
-                            record(HabitDay(habit, due, tapped, auto, progress, streakAfter, xpFor()))
-                            if (due && dayOver && !complete) settledMisses++
-                        }
                     }
                 }
 
                 val judged = rows.filter { it.due && it.strict }
-                val perfect = judged.isNotEmpty() && judged.all { it.complete }
+                val perfect = judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped }
                 var dayXp = rows.sumOf { it.xp } + if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
                 dayXp = (dayXp * heatLevel.xpMultiplier).roundToLong()
                 totalXp += dayXp
@@ -309,7 +374,7 @@ class Ledger private constructor(
 
                 // Heat only moves when a day is over.
                 if (dayOver) {
-                    heat += settledMisses * HEAT_PER_MISS
+                    heat += settledMisses * HEAT_PER_MISS + skips * HEAT_PER_SKIP
                     heat -= when {
                         perfect -> HEAT_COOL_PERFECT
                         rows.any { it.progress > 0 } -> HEAT_COOL_ACTIVE
@@ -317,10 +382,12 @@ class Ledger private constructor(
                     }
                     heat = heat.coerceIn(0, HEAT_MAX)
                 }
+                carryIn = carryOut
+                carryOut = HashMap()
                 date = date.plusDays(1)
             }
 
-            return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce)
+            return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn)
         }
     }
 }

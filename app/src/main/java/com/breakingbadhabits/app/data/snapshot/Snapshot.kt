@@ -1,6 +1,7 @@
 package com.breakingbadhabits.app.data.snapshot
 
 import com.breakingbadhabits.app.data.db.CheckinEntity
+import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
 import kotlinx.serialization.Serializable
@@ -16,4 +17,6 @@ data class Snapshot(
     val habits: List<HabitEntity> = emptyList(),
     val checkins: List<CheckinEntity> = emptyList(),
     val healthDays: List<HealthDayEntity> = emptyList(),
+    /** Added in v2; older snapshots simply have none. */
+    val marks: List<DayMarkEntity> = emptyList(),
 )

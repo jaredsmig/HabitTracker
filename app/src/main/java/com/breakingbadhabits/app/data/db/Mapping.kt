@@ -1,6 +1,8 @@
 package com.breakingbadhabits.app.data.db
 
 import com.breakingbadhabits.core.Checkin
+import com.breakingbadhabits.core.DayMark
+import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HabitCodec
@@ -59,3 +61,6 @@ fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
     exerciseMinutes = exerciseMinutes,
     syncedAt = syncedAt,
 )
+
+fun DayMarkEntity.toMark(): DayMark? =
+    MarkKind.entries.firstOrNull { it.name == kind }?.let { DayMark(habitId, date(date), it) }

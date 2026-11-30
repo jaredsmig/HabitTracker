@@ -52,3 +52,13 @@ data class HealthDayEntity(
     val exerciseMinutes: Long = 0,
     val syncedAt: Long = 0,
 )
+
+/** A skip or snooze of one habit on one day (core: DayMark). One row per (habit, day). */
+@Serializable
+@Entity(tableName = "day_marks", primaryKeys = ["habitId", "date"])
+data class DayMarkEntity(
+    val habitId: Long,
+    val date: String,
+    /** "SKIP" or "SNOOZE". */
+    val kind: String,
+)

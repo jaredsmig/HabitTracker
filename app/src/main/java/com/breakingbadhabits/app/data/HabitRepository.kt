@@ -2,6 +2,10 @@ package com.breakingbadhabits.app.data
 
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.CheckinEntity
+import com.breakingbadhabits.app.data.db.DayMarkEntity
+import com.breakingbadhabits.app.data.db.HabitEntity
+import com.breakingbadhabits.app.data.db.HealthDayEntity
+import com.breakingbadhabits.app.data.db.toMark
 import com.breakingbadhabits.app.data.db.toCheckin
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.app.data.db.toHabit
@@ -10,6 +14,7 @@ import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.MarkKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -36,22 +41,39 @@ class HabitRepository @Inject constructor(
         today.value = LocalDate.now()
     }
 
-    val state: Flow<GameState> = combine(
+    private data class Inputs(
+        val habits: List<HabitEntity>,
+        val checkins: List<CheckinEntity>,
+        val health: List<HealthDayEntity>,
+        val marks: List<DayMarkEntity>,
+    )
+
+    private val inputs: Flow<Inputs> = combine(
         db.habits().observeAll(),
         db.checkins().observeAll(),
         db.healthDays().observeAll(),
-        settings.trackingSince,
-        today,
-    ) { habitRows, checkinRows, healthRows, since, day ->
-        val habits = habitRows.map { it.toHabit() }
-        val health = healthRows.map { it.toHealthDay() }.associateBy { it.date }
-        val ledger = Ledger.compute(habits, checkinRows.map { it.toCheckin() }, health, since, day)
+        db.dayMarks().observeAll(),
+    ) { h, c, hd, m -> Inputs(h, c, hd, m) }
+
+    val state: Flow<GameState> = combine(inputs, settings.trackingSince, today) { input, since, day ->
+        val habits = input.habits.map { it.toHabit() }
+        val health = input.health.map { it.toHealthDay() }.associateBy { it.date }
+        val ledger = Ledger.compute(
+            habits, input.checkins.map { it.toCheckin() }, health, since, day,
+            input.marks.mapNotNull { it.toMark() },
+        )
         GameState(habits, ledger)
     }
 
     val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }
 
     suspend fun habit(id: Long): Habit? = db.habits().byId(id)?.toHabit()
+
+    /** Skip or snooze a habit for a day; null clears whichever was set. */
+    suspend fun setMark(habitId: Long, date: LocalDate, kind: MarkKind?) {
+        if (kind == null) db.dayMarks().delete(habitId, date.toString())
+        else db.dayMarks().upsert(DayMarkEntity(habitId, date.toString(), kind.name))
+    }
 
     /** Set what you tapped for a habit on a day. Zero removes the row. */
     suspend fun setCount(habitId: Long, date: LocalDate, count: Int) {

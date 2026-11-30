@@ -82,3 +82,24 @@ interface HealthDayDao {
     @Query("DELETE FROM health_days")
     suspend fun deleteAll()
 }
+
+@Dao
+interface DayMarkDao {
+    @Query("SELECT * FROM day_marks")
+    fun observeAll(): Flow<List<DayMarkEntity>>
+
+    @Query("SELECT * FROM day_marks")
+    suspend fun all(): List<DayMarkEntity>
+
+    @Upsert
+    suspend fun upsert(mark: DayMarkEntity)
+
+    @Upsert
+    suspend fun upsertAll(marks: List<DayMarkEntity>)
+
+    @Query("DELETE FROM day_marks WHERE habitId = :habitId AND date = :date")
+    suspend fun delete(habitId: Long, date: String)
+
+    @Query("DELETE FROM day_marks")
+    suspend fun deleteAll()
+}
