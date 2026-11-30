@@ -1,0 +1,101 @@
+package com.breakingbadhabits.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+class SkipSnoozeTest {
+    private val mon = LocalDate.of(2026, 11, 23) // a Monday
+    private val tue = mon.plusDays(1)
+    private val wed = mon.plusDays(2)
+
+    private fun habit(id: Long, schedule: Schedule = Schedule.Daily, target: Int = 1) =
+        Habit(id, "h$id", "•", schedule, target = target, createdOn = mon)
+
+    private fun ledger(
+        habits: List<Habit>,
+        checkins: List<Checkin> = emptyList(),
+        marks: List<DayMark> = emptyList(),
+        today: LocalDate,
+    ) = Ledger.compute(habits, checkins, emptyMap(), mon, today, marks)
+
+    // ------------------------------------------------------------------ skip
+
+    @Test fun `a skip costs a little heat instead of a miss`() {
+        val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = tue)
+        assertEquals(Ledger.HEAT_PER_SKIP, l.heat)
+        assertTrue(l.day(mon)!!.habits.single().skipped)
+        assertEquals(0L, l.totalXp)
+    }
+
+    @Test fun `a skip pauses the streak rather than breaking it`() {
+        val checkins = listOf(Checkin(1, mon, 1), Checkin(1, wed, 1))
+        val l = ledger(listOf(habit(1)), checkins, listOf(DayMark(1, tue, MarkKind.SKIP)), today = wed)
+        assertEquals(1, l.day(tue)!!.habits.single().streak)
+        assertEquals(2, l.streaks[1L])
+    }
+
+    @Test fun `a day with a skip can't be perfect`() {
+        val habits = listOf(habit(1), habit(2))
+        val l = ledger(habits, listOf(Checkin(1, mon, 1)), listOf(DayMark(2, mon, MarkKind.SKIP)), today = tue)
+        assertFalse(l.day(mon)!!.perfect)
+    }
+
+    @Test fun `skipping today shows at once but heat waits for the day to end`() {
+        val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = mon)
+        assertTrue(l.day(mon)!!.habits.single().skipped)
+        assertEquals(0, l.heat)
+    }
+
+    // ------------------------------------------------------------------ snooze
+
+    @Test fun `a snooze costs nothing today and doubles tomorrow`() {
+        val h = habit(1)
+        val l = ledger(listOf(h), marks = listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = tue)
+        assertEquals(0, l.heat)
+        assertTrue(l.day(mon)!!.habits.single().snoozed)
+        val tomorrow = l.day(tue)!!.habits.single()
+        assertEquals(2, tomorrow.owed)
+        assertTrue(tomorrow.carried)
+        assertFalse(tomorrow.canSnooze)
+    }
+
+    @Test fun `doing both the next day clears everything`() {
+        val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 2)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
+        assertTrue(l.day(tue)!!.habits.single().complete)
+        assertEquals(0, l.heat)
+        val expected = 2 * (Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE) + Leveling.XP_PERFECT_DAY
+        assertEquals(expected.toLong(), l.day(tue)!!.xp)
+    }
+
+    @Test fun `doing only one of two owed is one miss`() {
+        val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 1)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
+        assertFalse(l.day(tue)!!.habits.single().complete)
+        // One miss; the active day cools 5.
+        assertEquals(Ledger.HEAT_PER_MISS - Ledger.HEAT_COOL_ACTIVE, l.heat)
+    }
+
+    @Test fun `snoozing a weekly quest makes it due the next day`() {
+        val h = habit(1, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))
+        val l = ledger(listOf(h), marks = listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = tue)
+        val row = l.day(tue)!!.habits.single()
+        assertTrue(row.due)
+        assertEquals(1, row.owed)
+    }
+
+    @Test fun `snoozing today shows tomorrow as doubled in the week strip`() {
+        val h = habit(1)
+        val l = ledger(listOf(h), marks = listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = mon)
+        val tomorrow = l.habitsOn(tue, listOf(h)).single()
+        assertEquals(2, tomorrow.owed)
+        assertTrue(tomorrow.carried)
+    }
+
+    @Test fun `per-week quests don't offer skip or snooze`() {
+        val l = ledger(listOf(habit(1, Schedule.TimesPerWeek(3))), today = mon)
+        assertFalse(l.day(mon)!!.habits.single().canSkip)
+    }
+}

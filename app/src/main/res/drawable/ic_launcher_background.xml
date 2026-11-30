@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Periodic-table green. BBH Lab swaps this for hazard yellow (src/lab/res). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:type="radial" android:gradientRadius="70%" android:centerX="0.5"
+        android:centerY="0.42" android:startColor="#2F7D4A" android:centerColor="#1C5232"
+        android:endColor="#0B2415" />
+</shape>

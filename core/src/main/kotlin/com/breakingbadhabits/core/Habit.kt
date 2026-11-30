@@ -1,0 +1,75 @@
+package com.breakingbadhabits.core
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/**
+ * When a habit is due. Mirrors the shapes Finch offers, because that is what the list being
+ * migrated uses: every day, certain days of the week, or once and kept until it's done.
+ */
+sealed interface Schedule {
+    fun isDue(date: LocalDate): Boolean
+
+    data object Daily : Schedule {
+        override fun isDue(date: LocalDate) = true
+    }
+
+    /**
+     * Pinned to certain weekdays. With [graceDays] > 0, a missed day can still be made up for
+     * that many days afterwards, for half XP, before it counts as a miss.
+     */
+    data class Weekly(val days: Set<DayOfWeek>, val graceDays: Int = 0) : Schedule {
+        init {
+            require(days.isNotEmpty()) { "A weekly habit needs at least one day" }
+            require(graceDays in 0..6) { "graceDays must be 0..6" }
+        }
+        override fun isDue(date: LocalDate) = date.dayOfWeek in days
+    }
+
+    /**
+     * Any [times] days a week (Monday–Sunday). Shows up every day until the week's quota is met;
+     * only a week that ends short counts as missed.
+     */
+    data class TimesPerWeek(val times: Int) : Schedule {
+        init { require(times in 1..7) { "times must be 1..7" } }
+        override fun isDue(date: LocalDate) = true
+    }
+
+    /**
+     * A one-off: due every day from creation until it is completed once, then never again.
+     * It never builds heat — nagging someone for a to-do they haven't reached is not the point.
+     */
+    data object UntilDone : Schedule {
+        override fun isDue(date: LocalDate) = true
+    }
+}
+
+/** The four attributes a habit trains. Each is shown as a periodic-table tile. */
+enum class Stat(val label: String, val symbol: String, val number: Int) {
+    CHEMISTRY("Chemistry", "Cm", 96),
+    MUSCLE("Muscle", "Mu", 12),
+    STAMINA("Stamina", "St", 38),
+    DISCIPLINE("Discipline", "Di", 66),
+}
+
+data class Habit(
+    val id: Long,
+    val name: String,
+    val emoji: String,
+    val schedule: Schedule,
+    /** How many times a day counts as done: "Brush teeth" is 2, "Track meal" is 3. */
+    val target: Int = 1,
+    val stat: Stat = Stat.DISCIPLINE,
+    val autoRule: AutoRule = AutoRule.None,
+    /** Not due — and so can't build heat — before the day it was created. */
+    val createdOn: LocalDate,
+    val archived: Boolean = false,
+    val sortOrder: Int = 0,
+    /**
+     * Optional place to go to do the habit: a web URL, or `app:<package>[|fallback URL]` to
+     * launch an installed app (see the app's util/Links.kt). Tapping the open button follows it.
+     */
+    val link: String? = null,
+) {
+    init { require(target >= 1) { "target must be at least 1" } }
+}

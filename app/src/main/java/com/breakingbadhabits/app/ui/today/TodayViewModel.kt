@@ -1,0 +1,162 @@
+package com.breakingbadhabits.app.ui.today
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.GameState
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.settings.PopupStyle
+import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.data.settings.TargetStyle
+import com.breakingbadhabits.app.util.Links
+import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.HabitDay
+import com.breakingbadhabits.core.Rank
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import javax.inject.Inject
+
+data class TodayUi(
+    val game: GameState? = null,
+    val date: LocalDate = LocalDate.now(),
+    val rows: List<HabitDay> = emptyList(),
+)
+
+/** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
+sealed interface SystemEvent {
+    data class Progress(val name: String, val emoji: String, val xpDelta: Long, val done: Boolean) : SystemEvent
+    data class Parked(val name: String, val emoji: String, val kind: MarkKind) : SystemEvent
+    data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
+}
+
+@HiltViewModel
+class TodayViewModel @Inject constructor(
+    private val repo: HabitRepository,
+    settings: SettingsRepository,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+    val popupStyle: StateFlow<PopupStyle> =
+        settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
+
+    val targetStyle: StateFlow<TargetStyle> =
+        settings.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
+
+    /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */
+    private var lastUndo: (suspend () -> Unit)? = null
+
+    fun undo() {
+        val action = lastUndo ?: return
+        lastUndo = null
+        pending = null // the reversal needs no announcement of its own
+        viewModelScope.launch { action() }
+    }
+
+    private val selected = MutableStateFlow(LocalDate.now())
+    val selectedDate: StateFlow<LocalDate> = selected.asStateFlow()
+
+    private val _events = Channel<SystemEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    private var lastXp: Long? = null
+    private var lastLevel: Int? = null
+    private var pending: HabitDay? = null
+
+    val ui: StateFlow<TodayUi> = combine(repo.state, selected) { game, date ->
+        announce(game)
+        // Still-to-do first, then skipped/snoozed, then done — each group keeps your own order
+        // (sortedBy is stable).
+        val rows = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
+            when {
+                row.complete -> 2
+                row.skipped || row.snoozed -> 1
+                else -> 0
+            }
+        }
+        TodayUi(game, date, rows)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
+
+    private var lastGame: GameState? = null
+
+    private fun announce(game: GameState) {
+        // Changing the selected day re-emits the same game state; only a new one is news.
+        if (game === lastGame) return
+        lastGame = game
+        val xp = game.ledger.totalXp
+        val level = game.ledger.level.level
+        val tapped = pending
+        val before = lastXp
+        if (tapped != null && before != null) {
+            // The first new state after a tap answers it, even when the tap earned nothing (a
+            // quest Health Connect had already completed) — otherwise the message would wait and
+            // attach itself to some later, unrelated change.
+            val delta = xp - before
+            if (delta != 0L) {
+                val now = game.ledger.day(selected.value)?.habits?.firstOrNull { it.habit.id == tapped.habit.id }
+                _events.trySend(SystemEvent.Progress(tapped.habit.name, tapped.habit.emoji, delta, now?.complete == true))
+            }
+            pending = null
+        }
+        val previous = lastLevel
+        if (previous != null && level > previous) {
+            val rankBefore = Rank.forLevel(previous)
+            val rankNow = Rank.forLevel(level)
+            _events.trySend(SystemEvent.LevelUp(level, rankNow.takeIf { it != rankBefore }))
+        }
+        lastXp = xp
+        lastLevel = level
+    }
+
+    fun select(date: LocalDate) {
+        selected.value = date
+    }
+
+    /** Tap: one more, or back to zero once it's complete — the way Finch's check works. */
+    fun tap(row: HabitDay) {
+        val date = selected.value
+        if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
+        val next = if (row.progress >= row.target) 0 else row.progress + 1
+        // Auto progress already counts; tapping builds on top of whatever is showing.
+        pending = row
+        val before = row.manual
+        lastUndo = { repo.setCount(row.habit.id, date, before) }
+        viewModelScope.launch { repo.setCount(row.habit.id, date, next) }
+    }
+
+    fun minusOne(row: HabitDay) {
+        val date = selected.value
+        pending = row
+        viewModelScope.launch { repo.setCount(row.habit.id, date, (row.manual - 1).coerceAtLeast(0)) }
+    }
+
+    /** Skip (a little heat, streak paused) or snooze (owed twice tomorrow); null undoes either. */
+    fun mark(row: HabitDay, kind: MarkKind?) {
+        val date = selected.value
+        if (kind != null) {
+            lastUndo = { repo.setMark(row.habit.id, date, null) }
+            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind))
+        }
+        viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
+    }
+
+    fun move(row: HabitDay, up: Boolean) {
+        viewModelScope.launch { repo.move(row.habit, up) }
+    }
+
+    private val _linkError = Channel<String>(Channel.BUFFERED)
+    val linkErrors = _linkError.receiveAsFlow()
+
+    fun openLink(row: HabitDay) {
+        val link = row.habit.link ?: return
+        Links.open(context, link)?.let { _linkError.trySend("${row.habit.name}: $it") }
+    }
+}

@@ -1,0 +1,157 @@
+package com.breakingbadhabits.app.ui.edit
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.core.AutoRule
+import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Habit
+import com.breakingbadhabits.core.Schedule
+import com.breakingbadhabits.core.Stat
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import javax.inject.Inject
+
+enum class ScheduleKind(val label: String) {
+    DAILY("Daily"), WEEKLY("Certain days"), PER_WEEK("N times a week"), ONCE("Until done")
+}
+enum class AutoKind(val label: String) {
+    NONE("Manual only"),
+    STEPS("Steps reach…"),
+    WEIGHT("Any weigh-in"),
+    MEALS("Meals logged (Cronometer)"),
+    CALORIES("Calories at most…"),
+    EXERCISE("Workout of type…"),
+}
+
+data class EditForm(
+    val loaded: Boolean = false,
+    val id: Long = 0,
+    val name: String = "",
+    val emoji: String = "⭐",
+    val scheduleKind: ScheduleKind = ScheduleKind.DAILY,
+    val days: Set<DayOfWeek> = emptySet(),
+    /** Fixed days only: how many days late a missed day can still be made up (half XP). */
+    val graceDays: Int = 0,
+    /** N-a-week only. */
+    val timesPerWeek: Int = 3,
+    val target: Int = 1,
+    val stat: Stat = Stat.DISCIPLINE,
+    val autoKind: AutoKind = AutoKind.NONE,
+    val autoNumber: String = "",
+    val exercises: Set<ExerciseKind> = emptySet(),
+    val link: String = "",
+    val createdOn: LocalDate = LocalDate.now(),
+    val sortOrder: Int = 0,
+) {
+    val valid: Boolean
+        get() = name.isNotBlank() &&
+            (scheduleKind != ScheduleKind.WEEKLY || days.isNotEmpty()) &&
+            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES || (autoNumber.toIntOrNull() ?: 0) > 0) &&
+            (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty())
+}
+
+@HiltViewModel
+class EditHabitViewModel @Inject constructor(
+    private val repo: HabitRepository,
+    handle: SavedStateHandle,
+) : ViewModel() {
+    private val id: Long = handle.get<Long>("id") ?: 0L
+    private val _form = MutableStateFlow(EditForm(loaded = id == 0L))
+    val form: StateFlow<EditForm> = _form.asStateFlow()
+
+    private var original: Habit? = null
+
+    init {
+        if (id != 0L) viewModelScope.launch {
+            val h = repo.habit(id) ?: return@launch
+            original = h
+            _form.value = EditForm(
+                loaded = true,
+                id = h.id,
+                name = h.name,
+                emoji = h.emoji,
+                scheduleKind = when (h.schedule) {
+                    Schedule.Daily -> ScheduleKind.DAILY
+                    Schedule.UntilDone -> ScheduleKind.ONCE
+                    is Schedule.Weekly -> ScheduleKind.WEEKLY
+                    is Schedule.TimesPerWeek -> ScheduleKind.PER_WEEK
+                },
+                days = (h.schedule as? Schedule.Weekly)?.days.orEmpty(),
+                graceDays = (h.schedule as? Schedule.Weekly)?.graceDays ?: 0,
+                timesPerWeek = (h.schedule as? Schedule.TimesPerWeek)?.times ?: 3,
+                target = h.target,
+                stat = h.stat,
+                autoKind = when (val r = h.autoRule) {
+                    AutoRule.None -> AutoKind.NONE
+                    AutoRule.WeightLogged -> AutoKind.WEIGHT
+                    AutoRule.MealsLogged -> AutoKind.MEALS
+                    is AutoRule.Steps -> AutoKind.STEPS
+                    is AutoRule.CaloriesAtMost -> AutoKind.CALORIES
+                    is AutoRule.Exercise -> AutoKind.EXERCISE
+                },
+                autoNumber = when (val r = h.autoRule) {
+                    is AutoRule.Steps -> r.min.toString()
+                    is AutoRule.CaloriesAtMost -> r.maxKcal.toString()
+                    else -> ""
+                },
+                exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
+                link = h.link.orEmpty(),
+                createdOn = h.createdOn,
+                sortOrder = h.sortOrder,
+            )
+        }
+    }
+
+    fun edit(change: (EditForm) -> EditForm) = _form.update(change)
+
+    fun save(onDone: () -> Unit) {
+        val f = _form.value
+        if (!f.valid) return
+        val schedule = when (f.scheduleKind) {
+            ScheduleKind.DAILY -> Schedule.Daily
+            ScheduleKind.ONCE -> Schedule.UntilDone
+            ScheduleKind.WEEKLY -> Schedule.Weekly(f.days, f.graceDays)
+            ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
+        }
+        val auto = when (f.autoKind) {
+            AutoKind.NONE -> AutoRule.None
+            AutoKind.WEIGHT -> AutoRule.WeightLogged
+            AutoKind.MEALS -> AutoRule.MealsLogged
+            AutoKind.STEPS -> AutoRule.Steps(f.autoNumber.toLong())
+            AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
+            AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
+        }
+        val habit = Habit(
+            id = f.id,
+            name = f.name.trim(),
+            emoji = f.emoji.ifBlank { "⭐" },
+            schedule = schedule,
+            target = f.target,
+            stat = f.stat,
+            autoRule = auto,
+            createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
+            sortOrder = f.sortOrder,
+            link = f.link.trim().ifBlank { null },
+        )
+        viewModelScope.launch {
+            repo.save(habit)
+            onDone()
+        }
+    }
+
+    fun delete(onDone: () -> Unit) {
+        val h = original ?: return onDone()
+        viewModelScope.launch {
+            repo.remove(h)
+            onDone()
+        }
+    }
+}

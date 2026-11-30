@@ -1,0 +1,101 @@
+package com.breakingbadhabits.app.data.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.core.Target
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** How quest-progress rewards appear. A look choice: switchable in Settings. */
+enum class PopupStyle(val label: String, val blurb: String) {
+    SYSTEM_CARD("System card", "A status window slides down from the top"),
+    MINIMAL("Minimal", "A small pill at the bottom"),
+    OFF("Off", "No popups; level-ups still show"),
+}
+
+/** How daily targets are drawn on Today. A look choice: switchable in Settings. */
+enum class TargetStyle(val label: String) { RINGS("Rings"), BARS("Bars") }
+
+private val Context.dataStore by preferencesDataStore(name = "settings")
+
+@Singleton
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private object Keys {
+        val trackingSince = stringPreferencesKey("tracking_since")
+        val dismissedUpdate = intPreferencesKey("dismissed_update")
+        val lastSeenBuild = stringPreferencesKey("last_seen_build")
+        val theme = stringPreferencesKey("theme")
+        val popupStyle = stringPreferencesKey("popup_style")
+        val targets = stringPreferencesKey("targets")
+        val targetStyle = stringPreferencesKey("target_style")
+    }
+
+    /** Daily targets (steps, calories, …) and their goals. */
+    val targets: Flow<List<Target>> = context.dataStore.data.map { Target.decode(it[Keys.targets]) }
+
+    suspend fun setTargets(targets: List<Target>) {
+        context.dataStore.edit { it[Keys.targets] = Target.encode(targets) }
+    }
+
+    val targetStyle: Flow<TargetStyle> = context.dataStore.data.map { prefs ->
+        TargetStyle.entries.firstOrNull { it.name == prefs[Keys.targetStyle] } ?: TargetStyle.RINGS
+    }
+
+    suspend fun setTargetStyle(style: TargetStyle) {
+        context.dataStore.edit { it[Keys.targetStyle] = style.name }
+    }
+
+    val popupStyle: Flow<PopupStyle> = context.dataStore.data.map { prefs ->
+        PopupStyle.entries.firstOrNull { it.name == prefs[Keys.popupStyle] } ?: PopupStyle.SYSTEM_CARD
+    }
+
+    suspend fun setPopupStyle(style: PopupStyle) {
+        context.dataStore.edit { it[Keys.popupStyle] = style.name }
+    }
+
+    val theme: Flow<AppTheme> = context.dataStore.data.map { prefs ->
+        AppTheme.entries.firstOrNull { it.name == prefs[Keys.theme] } ?: AppTheme.HEISENBERG
+    }
+
+    suspend fun setTheme(theme: AppTheme) {
+        context.dataStore.edit { it[Keys.theme] = theme.name }
+    }
+
+    /** First day the game counts — set once, on first launch. Days before it can't build heat. */
+    val trackingSince: Flow<LocalDate> = context.dataStore.data.map { prefs ->
+        prefs[Keys.trackingSince]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+    }
+
+    suspend fun trackingSinceOrNull(): LocalDate? =
+        context.dataStore.data.first()[Keys.trackingSince]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+    suspend fun setTrackingSince(date: LocalDate) {
+        context.dataStore.edit { it[Keys.trackingSince] = date.toString() }
+    }
+
+    val dismissedUpdate: Flow<Int> = context.dataStore.data.map { it[Keys.dismissedUpdate] ?: 0 }
+
+    suspend fun dismissUpdate(versionCode: Int) {
+        context.dataStore.edit { it[Keys.dismissedUpdate] = versionCode }
+    }
+
+    /** builtAt of the newest Lab build you've looked at; anything newer gets the badge. */
+    val lastSeenBuild: Flow<String> = context.dataStore.data.map { it[Keys.lastSeenBuild].orEmpty() }
+
+    suspend fun markBuildsSeen(builtAt: String) {
+        context.dataStore.edit { prefs ->
+            if (builtAt > prefs[Keys.lastSeenBuild].orEmpty()) prefs[Keys.lastSeenBuild] = builtAt
+        }
+    }
+}

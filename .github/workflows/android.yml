@@ -1,0 +1,323 @@
+name: Android CI
+
+# Two kinds of release, and that's the whole list (same loop as InfinityBottle):
+#
+#   pull_request           -> a BBH Lab build (package …app.lab) as the prerelease preview-pr-<N>.
+#                             Every PR shares the one Lab app; you pick which PR it runs from the
+#                             Lab tab in the real app. Deleted by pr-preview-cleanup.yml on close.
+#   push to default branch -> the production APK as v1.0.<build>. The newest three are kept.
+#
+# Push a tag (git tag v1.1.0 && git push origin v1.1.0) to pin a build the automation never
+# deletes. See docs/RELEASE_PROCESS.md.
+#
+# ITERATION MODE (current): built for cheap, fast loops while the app takes shape.
+#   - unit tests are OFF in CI (RUN_TESTS below); they still run locally
+#   - no R8/minification anywhere (bbh.minify=false in gradle.properties)
+#   - docs-only changes and PR title edits don't trigger a build
+# To lock it in later: set RUN_TESTS to 'true', set bbh.minify=true, and restore the
+# `full-preview` speed selection if wanted.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', '**.md']
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths-ignore: ['docs/**', '**.md']
+
+env:
+  # Flip to 'true' to enforce the unit tests on every run.
+  RUN_TESTS: 'false'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, build, publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The repo is public: a PR from someone else's fork gets no secrets and a read-only token,
+    # so it could neither sign nor publish. Only branches of this repo build.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      # No marketplace actions anywhere in this workflow — only shell — so it runs whatever the
+      # repo's "allowed actions" policy is. The ubuntu runner already has git, gh, JDK 17 and the
+      # Android SDK.
+      - name: Checkout (full history; versionCode is the commit count)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          echo "Checked out $(git rev-parse --short HEAD)"
+
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - run: chmod +x ./gradlew
+
+      # The repo is public, so the signing key is committed encrypted. One secret unlocks it.
+      - name: Unlock signing key
+        env:
+          BBH_SIGNING_PASSWORD: ${{ secrets.BBH_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BBH_SIGNING_PASSWORD:-}" ]; then
+            echo "::error::Missing the BBH_SIGNING_PASSWORD secret — see docs/RELEASE_PROCESS.md#signing"
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in app/signing/bbh.jks.enc -out app/signing/bbh.jks -pass env:BBH_SIGNING_PASSWORD
+
+      - name: Compute version
+        id: version
+        run: |
+          set -euo pipefail
+          CODE="$(git rev-list --count HEAD)"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"; NAME="${TAG#v}"
+          else
+            TAG="v1.0.$CODE"; NAME="1.0.$CODE"
+          fi
+          {
+            echo "code=$CODE"; echo "name=$NAME"; echo "tag=$TAG"; echo "short_sha=$SHORT_SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $TAG (versionCode $CODE)"
+
+      - name: Resolve channel
+        id: channel
+        run: |
+          set -euo pipefail
+          PINNED=false; ROLLING=false
+          if [ "${{ github.ref_type }}" = "tag" ]; then PINNED=true
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_name }}" = "${{ github.event.repository.default_branch }}" ]; then ROLLING=true
+          fi
+          PROD=false
+          if [ "$PINNED" = "true" ] || [ "$ROLLING" = "true" ]; then PROD=true; fi
+          { echo "pinned=$PINNED"; echo "rolling=$ROLLING"; echo "prod=$PROD"; } >> "$GITHUB_OUTPUT"
+
+      # Does the PR change the APK at all? A PR that doesn't gets no build.
+      - name: Scope
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch -q --no-tags origin "$BASE_SHA"
+          BASE="$(git merge-base "$BASE_SHA" HEAD)"
+          CHANGED="$(git diff --name-only "$BASE" HEAD)"
+          echo "Changed files:"; echo "$CHANGED" | sed 's/^/  /'
+          if echo "$CHANGED" | grep -qE '^(app/|core/|gradle/|gradlew|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'; then
+            APP=true; else APP=false; fi
+          {
+            echo "app_changed=$APP"; echo "speed=fast"; echo "task=assembleLabFast"; echo "dir=labFast"
+            echo "reason=iteration mode: no R8, no tests"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        if: env.RUN_TESTS == 'true'
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest
+
+      # ---------------------------------------------------------------- PR → BBH Lab
+
+      - name: Build Lab APK
+        if: github.event_name == 'pull_request' && steps.scope.outputs.app_changed == 'true'
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          PREVIEW_PR: ${{ github.event.pull_request.number }}
+          # Via env, never inlined: PR text is untrusted. Baked in so the Lab banner can name the
+          # feature without a network call.
+          PREVIEW_TITLE: ${{ github.event.pull_request.title }}
+          PREVIEW_BRANCH: ${{ github.event.pull_request.head.ref }}
+          UPDATE_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
+          BBH_SIGNING_PASSWORD: ${{ secrets.BBH_SIGNING_PASSWORD }}
+          TASK: ${{ steps.scope.outputs.task }}
+          DIR: ${{ steps.scope.outputs.dir }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon "$TASK"
+          APK="$(find "app/build/outputs/apk/$DIR" -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "::error::$TASK produced no APK"; ls -R app/build/outputs/apk || true; exit 1
+          fi
+          mkdir -p dist
+          cp "$APK" "dist/BBH-lab-pr$PR.apk"
+
+      - name: Publish Lab release
+        if: github.event_name == 'pull_request' && steps.scope.outputs.app_changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          SPEED: ${{ steps.scope.outputs.speed }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          SHORT_SHA: ${{ steps.version.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          TAG="preview-pr-$PR"
+          SUFFIX="-pr$PR"; [ "$SPEED" = "fast" ] && SUFFIX="$SUFFIX-fast"
+
+          # What the in-app Lab list reads: one API call covers every PR. jq so any title is valid JSON.
+          META="$(jq -cn \
+            --argjson pr "$PR" --arg title "$PR_TITLE" --arg branch "$PR_BRANCH" \
+            --arg commit "$SHORT_SHA" --arg versionName "$VERSION_NAME$SUFFIX" \
+            --arg speed "$SPEED" --arg builtAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{pr:$pr,title:$title,branch:$branch,commit:$commit,versionName:$versionName,speed:$speed,builtAt:$builtAt}')"
+
+          NOTES="$(cat <<NOTES_EOF
+          BBH Lab build of PR #$PR ($HEAD_SHA), version $VERSION_NAME$SUFFIX ($SPEED build).
+
+          Installs as **BBH Lab** (\`com.breakingbadhabits.app.lab\`), beside the real app. Already have
+          Breaking Bad Habits? Don't download this: open it → **Lab** tab → pick this feature.
+
+          Deleted automatically when the PR closes.
+
+          <!-- preview-meta $META -->
+          NOTES_EOF
+          )"
+
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" "dist/BBH-lab-pr$PR.apk" \
+            --title "Lab: PR #$PR" --notes "$NOTES" --prerelease --target "$HEAD_SHA"
+
+      - name: Comment on the PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          APP_CHANGED: ${{ steps.scope.outputs.app_changed }}
+          SPEED: ${{ steps.scope.outputs.speed }}
+          REASON: ${{ steps.scope.outputs.reason }}
+        run: |
+          set -euo pipefail
+          MARKER="<!-- bbh-lab-build -->"
+          URL="https://github.com/$REPO/releases/tag/preview-pr-$PR"
+          if [ "$APP_CHANGED" = "true" ]; then
+            BODY="$MARKER
+          ### 🧪 Lab build ready — $PR_TITLE
+
+          **On your phone:** open **Breaking Bad Habits** → **Lab** tab → **$PR_TITLE** → **Try it**.
+          It installs into *BBH Lab* (hazard banner, starts from a copy of your progress, saves nothing).
+          **← Back to main** in the banner returns you to the real app.
+
+          First time, with no app installed yet? Open the [preview-pr-$PR release]($URL) on your phone and
+          install \`BBH-lab-pr$PR.apk\` — or merge PR #1 first to get the real app.
+
+          | | |
+          |---|---|
+          | Build | **$SPEED** — $REASON |
+          | Version | \`${{ steps.version.outputs.name }}-pr$PR\` |
+          | Commit | \`${{ steps.version.outputs.short_sha }}\` |
+
+          Happy with it? Merge this PR and it ships to the real app as an update.
+
+          <sub>Posted by the Android CI workflow; refreshed on every push.</sub>"
+          else
+            BODY="$MARKER
+          ### 🚫 Nothing to install — $PR_TITLE
+
+          This PR doesn't change anything that ends up in the APK, so no Lab build was made. Tests still ran.
+
+          <sub>Posted by the Android CI workflow.</sub>"
+          fi
+          EXISTING="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.body | startswith(\"$MARKER\")) | .id] | first // empty" | head -n 1 || true)"
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$EXISTING" -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$BODY" >/dev/null
+          fi
+
+      # ------------------------------------------------------------------ production
+
+      - name: Build production APK
+        if: steps.channel.outputs.prod == 'true'
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          UPDATE_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
+          BBH_SIGNING_PASSWORD: ${{ secrets.BBH_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/BreakingBadHabits-${{ steps.version.outputs.tag }}.apk"
+
+      - name: Publish production release
+        if: steps.channel.outputs.prod == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PINNED: ${{ steps.channel.outputs.pinned }}
+        run: |
+          set -euo pipefail
+          MARKER="<!-- bbh-auto-prod -->"
+          NOTES="Version \`${{ steps.version.outputs.name }}\` (versionCode ${{ steps.version.outputs.code }}) from \`${{ steps.version.outputs.short_sha }}\`.
+
+          The app offers this as an update when you open it. First install: open \`BreakingBadHabits-$TAG.apk\` on your phone."
+          if [ "$PINNED" != "true" ]; then NOTES="$NOTES
+
+          Automatic release — the newest three are kept.
+
+          $MARKER"; fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if gh release view "$TAG" --json body --jq '.body // ""' | grep -qF "$MARKER" || [ "$PINNED" = "true" ]; then
+              gh release delete "$TAG" --yes --cleanup-tag
+            else
+              echo "::error::$TAG exists and is pinned; refusing to overwrite it."; exit 1
+            fi
+          fi
+
+          cat > dist/latest.json <<JSON
+          {
+            "versionCode": ${{ steps.version.outputs.code }},
+            "versionName": "${{ steps.version.outputs.name }}",
+            "apkName": "BreakingBadHabits-$TAG.apk",
+            "releaseUrl": "https://github.com/$REPO/releases/tag/$TAG"
+          }
+          JSON
+
+          gh release create "$TAG" "dist/BreakingBadHabits-$TAG.apk" dist/latest.json \
+            --title "Breaking Bad Habits ${{ steps.version.outputs.name }}" --notes "$NOTES" --target "${{ github.sha }}"
+
+      - name: Prune old production releases
+        if: steps.channel.outputs.rolling == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          MARKER="<!-- bbh-auto-prod -->"
+          AUTO="$(gh api "repos/$REPO/releases" --paginate \
+            --jq ".[] | select(.body != null and (.body | contains(\"$MARKER\"))) | \"\(.published_at // .created_at)\t\(.tag_name)\"" || true)"
+          printf '%s\n' "$AUTO" | sed '/^$/d' | sort -r | tail -n +4 | cut -f2 | while read -r tag; do
+            [ -n "$tag" ] && [ "$tag" != "$TAG" ] || continue
+            gh release delete "$tag" --yes --cleanup-tag && echo "Pruned $tag"
+          done

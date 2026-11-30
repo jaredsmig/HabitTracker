@@ -1,0 +1,66 @@
+package com.breakingbadhabits.app.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
+
+/**
+ * Schedule and auto rule are stored as short codes (see core HabitCodec) rather than columns per
+ * variant, so adding a new kind of rule never needs a migration.
+ *
+ * These are also @Serializable because they ARE the snapshot BBH Lab loads — see
+ * data/snapshot. Renaming a field breaks Lab's view of older production builds, so don't.
+ */
+@Serializable
+@Entity(tableName = "habits")
+data class HabitEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val emoji: String,
+    val schedule: String,
+    val target: Int,
+    val stat: String,
+    val autoRule: String,
+    /** ISO date. */
+    val createdOn: String,
+    val archived: Boolean = false,
+    val sortOrder: Int = 0,
+    val link: String? = null,
+)
+
+/** What you tapped for one habit on one day. One row per (habit, day). */
+@Serializable
+@Entity(tableName = "checkins", primaryKeys = ["habitId", "date"], indices = [Index("date")])
+data class CheckinEntity(
+    val habitId: Long,
+    val date: String,
+    val count: Int,
+)
+
+/** One day of Health Connect data, summed up at sync time. */
+@Serializable
+@Entity(tableName = "health_days")
+data class HealthDayEntity(
+    @PrimaryKey val date: String,
+    val steps: Long? = null,
+    val caloriesIn: Double? = null,
+    val mealsLogged: Int = 0,
+    val weightLb: Double? = null,
+    /** Comma-separated ExerciseKind names. */
+    val exercises: String = "",
+    val exerciseMinutes: Long = 0,
+    val syncedAt: Long = 0,
+    /** Added in v3. */
+    val activeCalories: Double? = null,
+)
+
+/** A skip or snooze of one habit on one day (core: DayMark). One row per (habit, day). */
+@Serializable
+@Entity(tableName = "day_marks", primaryKeys = ["habitId", "date"])
+data class DayMarkEntity(
+    val habitId: Long,
+    val date: String,
+    /** "SKIP" or "SNOOZE". */
+    val kind: String,
+)

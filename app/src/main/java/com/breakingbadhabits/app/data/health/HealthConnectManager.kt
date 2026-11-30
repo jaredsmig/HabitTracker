@@ -1,0 +1,280 @@
+package com.breakingbadhabits.app.data.health
+
+import android.content.Context
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.aggregate.AggregateMetric
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.MealType
+import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import com.breakingbadhabits.app.data.db.BbhDatabase
+import com.breakingbadhabits.app.data.db.toEntity
+import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.HealthDay
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.Instant
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.reflect.KClass
+
+enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, CONNECTED }
+
+/** One nutrition record exactly as Health Connect handed it over, for the Vitals food log. */
+data class FoodEntry(
+    val time: java.time.LocalTime,
+    val mealType: String,
+    val name: String?,
+    val kcal: Double?,
+    /** Package of the app that wrote it. */
+    val source: String,
+)
+
+/** What the last sync saw, so the Vitals screen can say exactly what happened. */
+data class SyncReport(
+    val at: Long,
+    val days: Int,
+    /** Data type → granted? (Steps, Food, Weight, Workouts) */
+    val granted: Map<String, Boolean>,
+    /** Data type → number of days that had any of it. */
+    val found: Map<String, Int>,
+    val error: String? = null,
+)
+
+/**
+ * Reads steps, food (Cronometer writes its diary into Health Connect as nutrition records),
+ * weight and workouts, sums them per day, and stores the days in Room. Read-only: nothing is ever
+ * written to Health Connect.
+ *
+ * Every failure is quiet. A sync that can't run leaves the last good numbers in place; the game
+ * must never stop working because Health Connect is having a bad day.
+ */
+@Singleton
+class HealthConnectManager @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val db: BbhDatabase,
+) {
+    val permissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(StepsRecord::class),
+        HealthPermission.getReadPermission(NutritionRecord::class),
+        HealthPermission.getReadPermission(WeightRecord::class),
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+    )
+
+    private val _status = MutableStateFlow(HealthStatus.NEEDS_PERMISSION)
+    val status: StateFlow<HealthStatus> = _status.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    private val _todayFood = MutableStateFlow<List<FoodEntry>>(emptyList())
+    /** Today's raw nutrition records from the last sync: shows how the source app reports meals. */
+    val todayFood: StateFlow<List<FoodEntry>> = _todayFood.asStateFlow()
+
+    private val _report = MutableStateFlow<SyncReport?>(null)
+    val report: StateFlow<SyncReport?> = _report.asStateFlow()
+
+    /** Opens Health Connect's own screen, where this app's access can be changed. */
+    fun settingsIntent(): android.content.Intent =
+        android.content.Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
+
+    fun permissionContract() = PermissionController.createRequestPermissionResultContract()
+
+    private fun client(): HealthConnectClient? =
+        if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE)
+            runCatching { HealthConnectClient.getOrCreate(context) }.getOrNull()
+        else null
+
+    suspend fun refreshStatus(): HealthStatus {
+        val sdk = HealthConnectClient.getSdkStatus(context)
+        val status = when {
+            sdk == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthStatus.NEEDS_UPDATE
+            sdk != HealthConnectClient.SDK_AVAILABLE -> HealthStatus.UNAVAILABLE
+            else -> {
+                val granted = runCatching {
+                    client()?.permissionController?.getGrantedPermissions().orEmpty()
+                }.getOrDefault(emptySet())
+                if (granted.containsAll(permissions)) HealthStatus.CONNECTED
+                // Partial grants still sync what they can.
+                else if (granted.any { it in permissions }) HealthStatus.CONNECTED
+                else HealthStatus.NEEDS_PERMISSION
+            }
+        }
+        _status.value = status
+        return status
+    }
+
+    /** Pull the last [days] days (today included) into the database. */
+    suspend fun sync(days: Long = 14): Boolean {
+        val status = refreshStatus()
+        if (status != HealthStatus.CONNECTED) {
+            _report.value = SyncReport(System.currentTimeMillis(), days.toInt(), emptyMap(), emptyMap(),
+                error = when (status) {
+                    HealthStatus.NEEDS_PERMISSION -> "No permissions granted yet"
+                    HealthStatus.NEEDS_UPDATE -> "Health Connect needs an update"
+                    else -> "Health Connect isn't available"
+                })
+            return false
+        }
+        val client = client() ?: return false
+        val granted = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        val grantedByType = mapOf(
+            "Steps" to (HealthPermission.getReadPermission(StepsRecord::class) in granted),
+            "Food" to (HealthPermission.getReadPermission(NutritionRecord::class) in granted),
+            "Weight" to (HealthPermission.getReadPermission(WeightRecord::class) in granted),
+            "Workouts" to (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted),
+            "Activity burn" to (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted),
+        )
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val start = today.minusDays(days - 1)
+        val startTime = start.atStartOfDay()
+        val endTime = today.plusDays(1).atStartOfDay()
+        val instantRange = TimeRangeFilter.between(startTime.atZone(zone).toInstant(), endTime.atZone(zone).toInstant())
+
+        return runCatching {
+            val byDay = (0 until days).associate { start.plusDays(it) to HealthDay(start.plusDays(it)) }.toMutableMap()
+
+            fun has(type: KClass<out Record>) = HealthPermission.getReadPermission(type) in granted
+
+            // Steps and calories: Health Connect de-duplicates overlapping sources itself when
+            // aggregating, which reading raw records would not.
+            val metrics = buildSet<AggregateMetric<*>> {
+                if (has(StepsRecord::class)) add(StepsRecord.COUNT_TOTAL)
+                if (has(NutritionRecord::class)) add(NutritionRecord.ENERGY_TOTAL)
+                if (has(ActiveCaloriesBurnedRecord::class)) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
+            }
+            if (metrics.isNotEmpty()) {
+                client.aggregateGroupByPeriod(
+                    AggregateGroupByPeriodRequest(
+                        metrics = metrics,
+                        timeRangeFilter = TimeRangeFilter.between(startTime, endTime),
+                        timeRangeSlicer = Period.ofDays(1),
+                    )
+                ).forEach { bucket ->
+                    val date = bucket.startTime.toLocalDate()
+                    val current = byDay[date] ?: return@forEach
+                    byDay[date] = current.copy(
+                        steps = bucket.result[StepsRecord.COUNT_TOTAL],
+                        caloriesIn = bucket.result[NutritionRecord.ENERGY_TOTAL]?.inKilocalories
+                            ?.takeIf { it > 0.0 },
+                        activeCalories = bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
+                            ?.inKilocalories?.takeIf { it > 0.0 },
+                    )
+                }
+            }
+
+            if (has(NutritionRecord::class)) {
+                val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, instantRange)).records
+                _todayFood.value = meals
+                    .filter { it.startTime.atZone(zone).toLocalDate() == today }
+                    .sortedBy { it.startTime }
+                    .map { r ->
+                        FoodEntry(
+                            time = r.startTime.atZone(zone).toLocalTime(),
+                            mealType = mealLabel(r.mealType),
+                            name = r.name,
+                            kcal = r.energy?.inKilocalories,
+                            source = r.metadata.dataOrigin.packageName,
+                        )
+                    }
+                meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
+                    val current = byDay[date] ?: return@forEach
+                    byDay[date] = current.copy(mealsLogged = countMeals(records, zone))
+                }
+            }
+
+            if (has(WeightRecord::class)) {
+                val weights = client.readRecords(ReadRecordsRequest(WeightRecord::class, instantRange)).records
+                weights.groupBy { it.time.atZone(zone).toLocalDate() }.forEach { (date, records) ->
+                    val current = byDay[date] ?: return@forEach
+                    byDay[date] = current.copy(weightLb = records.maxBy { it.time }.weight.inPounds)
+                }
+            }
+
+            if (has(ExerciseSessionRecord::class)) {
+                val sessions = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, instantRange)).records
+                sessions.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
+                    val current = byDay[date] ?: return@forEach
+                    byDay[date] = current.copy(
+                        exercises = records.map { kindOf(it.exerciseType) }.toSet(),
+                        exerciseMinutes = records.sumOf {
+                            java.time.Duration.between(it.startTime, it.endTime).toMinutes().coerceAtLeast(0)
+                        },
+                    )
+                }
+            }
+
+            val now = Instant.now().toEpochMilli()
+            db.healthDays().upsertAll(byDay.values.map { it.toEntity(now) })
+            _lastError.value = null
+            val values = byDay.values
+            _report.value = SyncReport(
+                at = now, days = days.toInt(), granted = grantedByType,
+                found = mapOf(
+                    "Steps" to values.count { (it.steps ?: 0) > 0 },
+                    "Food" to values.count { it.caloriesIn != null || it.mealsLogged > 0 },
+                    "Weight" to values.count { it.weightLb != null },
+                    "Workouts" to values.count { it.exercises.isNotEmpty() },
+                    "Activity burn" to values.count { it.activeCalories != null },
+                ),
+            )
+            true
+        }.getOrElse {
+            val message = it.message ?: it.javaClass.simpleName
+            _lastError.value = message
+            _report.value = SyncReport(System.currentTimeMillis(), days.toInt(), grantedByType, emptyMap(), error = message)
+            false
+        }
+    }
+
+    /**
+     * Meals in a day. Cronometer files food under its diary groups, which arrive as meal types —
+     * so distinct meal types are the meals. Records with no meal type are counted by the hour
+     * they were eaten, so a burst of entries for one sitting counts once.
+     */
+    private fun countMeals(records: List<NutritionRecord>, zone: ZoneId): Int {
+        val typed = records.filter { it.mealType != MealType.MEAL_TYPE_UNKNOWN }.map { it.mealType }.toSet()
+        val untypedHours = records.filter { it.mealType == MealType.MEAL_TYPE_UNKNOWN }
+            .map { it.startTime.atZone(zone).hour }.toSet()
+        return typed.size + untypedHours.size
+    }
+
+    private fun mealLabel(type: Int): String = when (type) {
+        MealType.MEAL_TYPE_BREAKFAST -> "Breakfast"
+        MealType.MEAL_TYPE_LUNCH -> "Lunch"
+        MealType.MEAL_TYPE_DINNER -> "Dinner"
+        MealType.MEAL_TYPE_SNACK -> "Snack"
+        else -> "No meal label"
+    }
+
+    private fun kindOf(type: Int): ExerciseKind = when (type) {
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> ExerciseKind.WALKING
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> ExerciseKind.WALKING
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> ExerciseKind.RUNNING
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> ExerciseKind.YOGA
+        ExerciseSessionRecord.EXERCISE_TYPE_PILATES -> ExerciseKind.PILATES
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING -> ExerciseKind.STRENGTH
+        ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS -> ExerciseKind.CALISTHENICS
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> ExerciseKind.HIIT
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> ExerciseKind.CYCLING
+        else -> ExerciseKind.OTHER
+    }
+}

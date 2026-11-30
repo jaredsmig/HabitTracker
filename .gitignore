@@ -1,0 +1,14 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+*.keystore
+.kotlin/
+# Decrypted signing key: only ever exists inside a CI run.
+app/signing/bbh.jks

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Bbh" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bbh_background</item>
+        <item name="android:statusBarColor">@color/bbh_background</item>
+        <item name="android:navigationBarColor">@color/bbh_background</item>
+    </style>
+</resources>
