@@ -42,4 +42,14 @@ data class HealthDay(
     val budgetClean: Boolean = false,
     /** Days since the least recently reconciled account was reconciled; null if unknown. */
     val reconcileAgeDays: Int? = null,
-)
+    /** Whether YNAB was looked at on this day at all. Without it, "not clean" means "not known". */
+    val budgetChecked: Boolean = false,
+) {
+    /**
+     * Whether Health Connect delivered anything at all for the day. A day with steps but no
+     * weigh-in still counts as reported: the scale was simply not stepped on.
+     */
+    val healthReported: Boolean
+        get() = steps != null || caloriesIn != null || mealsLogged > 0 || weightLb != null ||
+            exercises.isNotEmpty() || activeCalories != null
+}

@@ -14,14 +14,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Leveling
 import com.breakingbadhabits.core.Milestones
+import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.Targets
 
 /** The rules of the game in plain words. Numbers come from the code, so they can't go stale. */
 @Composable
-fun GameGuideDialog(onDismiss: () -> Unit) {
+fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
@@ -43,8 +45,29 @@ fun GameGuideDialog(onDismiss: () -> Unit) {
                 Section("Heat", "The only punishment. A meter from 0 to 100, like a wanted level. " +
                     "A quest you ignore adds ${Ledger.HEAT_PER_MISS}. A skip adds ${Ledger.HEAT_PER_SKIP}. " +
                     "A perfect day removes ${Ledger.HEAT_COOL_PERFECT}; any work at all removes ${Ledger.HEAT_COOL_ACTIVE}. " +
-                    "Below 50 nothing happens. From 50 you earn 15% less XP, from 75 you earn 40% less, until it " +
-                    "cools. You never lose XP or levels.")
+                    (if (rules.dailyDecay > 0) "It also fades by ${rules.dailyDecay} a day on its own. " else "") +
+                    "Below ${HeatLevel.HOT.min} nothing happens. From ${HeatLevel.HOT.min} you earn " +
+                    "${rules.taxPercent(HeatLevel.HOT)}% less XP, from ${HeatLevel.WANTED.min} you earn " +
+                    "${rules.taxPercent(HeatLevel.WANTED)}% less, until it cools. You never lose XP or levels.")
+                if (rules.shields) {
+                    Section("Shields", "Every ${rules.perfectDaysPerShield} perfect days earn a shield; you can hold " +
+                        "${rules.maxShields}. A shield takes a day of missed quests for you: no heat, no broken " +
+                        "streaks. It is spent on its own. Skips still cost their heat.")
+                }
+                if (rules.excuseMissingData) {
+                    Section("No data, no penalty", "A quest that completes itself from Health Connect or YNAB is " +
+                        "not held against you on a day that source sent nothing at all. Its streak pauses.")
+                }
+                if (rules.redemption) {
+                    Section("Redemption", "When heat is ${rules.redemptionFromHeat} or more, the day offers a " +
+                        "redemption quest: finish ${rules.redemptionQuests} quests that day (fewer if fewer are due) " +
+                        "and ${rules.redemptionCool} extra heat burns off that night.")
+                }
+                Section("Pause", "Sick or travelling? Pause from the Player tab or Settings. Nothing is judged on a " +
+                    "paused day: no heat either way, no broken streaks, no perfect-day bonus. Quests you check " +
+                    "off still pay XP.")
+                Section("Penalty style", "You are on ${rules.style.label}. Settings can switch between Forgiving " +
+                    "and Classic (heavier XP tax, no shields, no redemption, no fade).")
                 Section("Skip and snooze", "Swipe left fast to skip a quest (a little heat, streak paused). Drag left " +
                     "slowly for options, including snooze: nothing lost today, but you owe it twice tomorrow.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
