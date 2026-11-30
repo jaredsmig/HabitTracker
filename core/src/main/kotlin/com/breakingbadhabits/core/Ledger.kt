@@ -317,6 +317,43 @@ class Ledger private constructor(
     }
 
     /**
+     * Quests still open today, in your own order: due today (or sliding in from an earlier day),
+     * not done, not skipped, not snoozed or moved to tomorrow. What tomorrow's [upcomingDelta]
+     * is compared with. Display only.
+     */
+    fun openToday(habits: List<Habit>): List<Habit> {
+        val live = habits.filter { !it.archived }.associateBy { it.id }
+        return days[today]?.habits.orEmpty()
+            .filter { it.due && !it.complete && !it.skipped && !it.snoozed }
+            .mapNotNull { live[it.habit.id] }
+            .distinctBy { it.id }
+            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    }
+
+    /**
+     * What changes on a future [date] compared with the day before: quests new that day, quests
+     * gone since, and those carrying on. The day before tomorrow is today, so tomorrow is
+     * compared with what is still open today ([openToday]). Null for today and earlier.
+     */
+    fun upcomingDelta(date: LocalDate, habits: List<Habit>): UpcomingDelta? {
+        if (!date.isAfter(today)) return null
+        val previous = date.minusDays(1)
+        val list = upcoming(date, habits)
+        val before: List<Habit> =
+            if (previous == today) openToday(habits) else upcoming(previous, habits).map { it.habit }
+        val beforeIds = before.map { it.id }.toSet()
+        val ids = list.map { it.habit.id }.toSet()
+        val (continuing, new) = list.partition { it.habit.id in beforeIds }
+        return UpcomingDelta(
+            date = date,
+            previous = previous,
+            new = new,
+            continuing = continuing,
+            gone = before.filter { it.id !in ids }.sortedWith(compareBy({ it.sortOrder }, { it.id })),
+        )
+    }
+
+    /**
      * Purity: the average, over the last 7 finished days, of each day's paid share (the % its XP
      * came from: skips and snoozes count as not done). Today is left out so the number doesn't
      * crater every morning; pause days and days that asked nothing are left out too. Null until

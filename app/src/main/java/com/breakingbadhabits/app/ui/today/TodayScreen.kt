@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Refresh
@@ -104,6 +105,8 @@ fun TodayScreen(
      * replaces the player bar. The Today tab leaves it null and always shows today.
      */
     onBack: (() -> Unit)? = null,
+    /** Opens the All quests list (the list icon in the header). Null hides the icon. */
+    onAllQuests: (() -> Unit)? = null,
     vm: TodayViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -263,6 +266,7 @@ fun TodayScreen(
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
                     onAdd = { onEdit(0) },
+                    onAllQuests = onAllQuests,
                 )
             }
             if (local.isEmpty()) {
@@ -354,10 +358,12 @@ fun TodayScreen(
     val game = ui.game
     if (upcomingOpen && game != null) {
         val tomorrow = game.ledger.today.plusDays(1)
-        val quests = remember(game) { game.ledger.upcoming(tomorrow, game.habits) }
-        UpcomingSheet(
-            tomorrow, game.ledger.today, quests, paused = game.ledger.isPaused(tomorrow),
-            onSetPaused = { vm.setDayPaused(tomorrow, it) }, onDismiss = { upcomingOpen = false },
+        val delta = remember(game) { game.ledger.upcomingDelta(tomorrow, game.habits) }
+        if (delta != null) UpcomingSheet(
+            game.ledger.today, delta, paused = game.ledger.isPaused(tomorrow),
+            onSetPaused = { vm.setDayPaused(tomorrow, it) },
+            onEdit = { id -> upcomingOpen = false; onEdit(id) },
+            onDismiss = { upcomingOpen = false },
         )
     }
 
@@ -547,6 +553,7 @@ private fun DayHeader(
     hideCompleted: Boolean,
     onToggleHide: () -> Unit,
     onAdd: () -> Unit,
+    onAllQuests: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(top = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -557,6 +564,11 @@ private fun DayHeader(
                 if (lost > 0) {
                     Text("−$lost XP lost to missed days that night", style = BbhType.Caption, color = Bbh.Danger,
                         fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (onAllQuests != null) {
+                IconButton(onClick = onAllQuests) {
+                    Icon(Icons.AutoMirrored.Filled.List, "All quests", tint = Bbh.Muted)
                 }
             }
             IconButton(onClick = onToggleHide) {

@@ -76,3 +76,23 @@ data class UpcomingQuest(
             days.sorted().joinToString(" & ") { it.getDisplayName(TextStyle.SHORT, Locale.US) }
     }
 }
+
+/**
+ * How a future day's list ([Ledger.upcoming]) differs from the day before it
+ * ([Ledger.upcomingDelta]). Display only.
+ *
+ * @param previous the day compared with: the day before, which for tomorrow is today.
+ * @param new on the day, not on [previous] (in [Ledger.upcoming]'s order).
+ * @param continuing on both days (in [Ledger.upcoming]'s order), with the day's own reason.
+ * @param gone on [previous], not on the day, in your own quest order.
+ */
+data class UpcomingDelta(
+    val date: LocalDate,
+    val previous: LocalDate,
+    val new: List<UpcomingQuest>,
+    val continuing: List<UpcomingQuest>,
+    val gone: List<Habit>,
+) {
+    /** Everything the day will ask for, new first, then what carries on. */
+    val all: List<UpcomingQuest> get() = new + continuing
+}

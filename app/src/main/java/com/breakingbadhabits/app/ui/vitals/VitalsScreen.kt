@@ -164,6 +164,8 @@ fun VitalsScreen(
     onOpenSync: () -> Unit,
     /** Opens a past day's check-ins for editing (the Day summary's button). */
     onEditDay: (LocalDate) -> Unit,
+    /** Opens the quest editor, from a quest in Coming up. */
+    onEditQuest: (Long) -> Unit = {},
     vm: VitalsViewModel = hiltViewModel(),
 ) {
     val status by vm.status.collectAsStateWithLifecycle()
@@ -238,10 +240,12 @@ fun VitalsScreen(
     val day = picked?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     if (g != null && day != null && day.isAfter(g.ledger.today)) {
         // A day still to come: what it will ask for, read-only.
-        val quests = remember(g, day) { g.ledger.upcoming(day, g.habits) }
-        UpcomingSheet(
-            day, g.ledger.today, quests, paused = g.ledger.isPaused(day),
-            onSetPaused = { vm.setDayPaused(day, it) }, onDismiss = { picked = null },
+        val delta = remember(g, day) { g.ledger.upcomingDelta(day, g.habits) }
+        if (delta != null) UpcomingSheet(
+            g.ledger.today, delta, paused = g.ledger.isPaused(day),
+            onSetPaused = { vm.setDayPaused(day, it) },
+            onEdit = { id -> picked = null; onEditQuest(id) },
+            onDismiss = { picked = null },
         )
     } else if (g != null && day != null) {
         val report = remember(g, day) { DayCalendar.report(g.ledger, g.health, day) }
