@@ -35,7 +35,7 @@ val labId = "$productionId.lab"
 
 android {
     namespace = "com.breakingbadhabits.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = productionId

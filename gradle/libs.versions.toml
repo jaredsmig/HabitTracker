@@ -1,6 +1,7 @@
-# Versions match InfinityBottle's catalog, which is known to build in CI, plus Health Connect.
+# Started from InfinityBottle's catalog. AGP is 8.9.1 and compileSdk 36 because Health Connect
+# 1.1.0 requires both.
 [versions]
-agp = "8.7.3"
+agp = "8.9.1"
 kotlin = "2.1.0"
 ksp = "2.1.0-1.0.29"
 coreKtx = "1.15.0"
