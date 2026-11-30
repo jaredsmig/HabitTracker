@@ -401,7 +401,8 @@ fun SwipeRow(
                     val resist = if ((x <= -lastAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
                     val minX = when {
                         !skip && !snooze -> 0f
-                        snooze && skip -> -maxLeftSnooze
+                        // Snooze needs the wider strip for its label, even when it's the only stage.
+                        snooze -> -maxLeftSnooze
                         else -> -maxLeftSkip
                     }
                     val next = (x + dx * resist).coerceIn(minX, if (check) maxRight else 0f)
@@ -466,7 +467,7 @@ private fun StageLabel(stage: Stage, color: Color, skipHeat: Int, room: Dp) {
     val (icon: ImageVector?, title: String) = when (stage) {
         Stage.DONE -> Icons.Filled.Check to "Done"
         Stage.SKIP -> Icons.Filled.SkipNext to "Skip  +$skipHeat"
-        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze till tomorrow"
+        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze"
         Stage.NONE -> null to ""
     }
     if (icon == null) return
