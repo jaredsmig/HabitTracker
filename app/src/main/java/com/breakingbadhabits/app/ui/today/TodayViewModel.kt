@@ -27,6 +27,7 @@ import com.breakingbadhabits.core.TargetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -45,9 +46,23 @@ data class TodayUi(
     val rows: List<HabitDay> = emptyList(),
     /** Every row for the day, finished ones included even while they're hidden: the detail view reads these. */
     val allRows: List<HabitDay> = emptyList(),
-    val hideCompleted: Boolean = false,
-    /** Finished quests left out of [rows] because they're hidden. */
+    /**
+     * Whether done, skipped and snoozed rows are left out of [rows] right now: the setting, unless
+     * the owner tapped "Show" on the row at the end of the list ([peeking]).
+     */
+    val hideCompleted: Boolean = true,
+    /** The stored setting (the eye button), whatever the row at the end of the list did. */
+    val hideSetting: Boolean = true,
+    /** Hidden rows are shown for now by the row at the end of the list; not stored. */
+    val peeking: Boolean = false,
+    /** Done quests left out of [rows] because they're hidden. */
     val hiddenDone: Int = 0,
+    /** Skipped quests left out of [rows]. */
+    val hiddenSkipped: Int = 0,
+    /** Snoozed (or moved to tomorrow) quests left out of [rows]. */
+    val hiddenSnoozed: Int = 0,
+    /** Rows that hiding would tuck away (done, skipped, snoozed), shown or not. */
+    val hideable: Int = 0,
     /** Counts for the header, taken before hiding anything. */
     val doneCount: Int = 0,
     val dueCount: Int = 0,
@@ -154,8 +169,28 @@ class TodayViewModel @Inject constructor(
 
     private val hideCompleted = settingsRepo.hideCompleted
 
+    /**
+     * "Show" on the row at the end of the list: the tucked-away rows, for now. Not stored, so the
+     * list is tidy again next time; the eye button is the lasting choice.
+     */
+    private val peek = MutableStateFlow(false)
+
+    /** The eye button: the lasting choice. Clears a "Show" from the end of the list. */
     fun setHideCompleted(hide: Boolean) {
+        peek.value = false
         viewModelScope.launch { settingsRepo.setHideCompleted(hide) }
+    }
+
+    /** The row at the end of the list: show the hidden rows for now, or tuck them away again. */
+    fun showHidden(show: Boolean) {
+        if (show) {
+            peek.value = true
+        } else if (peek.value) {
+            peek.value = false
+        } else {
+            // Shown because the setting is off: "Hide" turns it back on.
+            setHideCompleted(true)
+        }
     }
 
     /** End a pause from the banner on Today. */
@@ -168,7 +203,8 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { repo.reorder(moved, after, before) }
     }
 
-    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted) { game, hide ->
+    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted, peek) { game, setting, peeking ->
+        val hide = setting && !peeking
         announce(game)
         val date = editing ?: game.ledger.today
         // Still-to-do first, then skipped, then done and put-away (snoozed or moved to tomorrow:
@@ -188,13 +224,20 @@ class TodayViewModel @Inject constructor(
             val since = Ledger.periodStartFor(h.schedule, date, h.createdOn)
             h.autoRule.status(day, row.target, since)?.let { h.id to it }
         }.toMap()
+        // Done, skipped and snoozed (or moved) are tucked away together: what's left is the to-do.
+        fun tucked(row: HabitDay) = row.complete || row.putAway || row.skipped || row.snoozed
         TodayUi(
             autoStatus = status,
             game = game, date = date,
-            rows = if (hide) rows.filterNot { it.complete || it.putAway } else rows,
+            rows = if (hide) rows.filterNot(::tucked) else rows,
             allRows = rows,
             hideCompleted = hide,
-            hiddenDone = if (hide) rows.count { it.complete || it.putAway } else 0,
+            hideSetting = setting,
+            peeking = peeking && setting,
+            hiddenDone = if (hide) rows.count { it.complete } else 0,
+            hiddenSkipped = if (hide) rows.count { it.skipped } else 0,
+            hiddenSnoozed = if (hide) rows.count { !it.complete && !it.skipped && it.snoozed } else 0,
+            hideable = rows.count(::tucked),
             doneCount = done,
             // The count is what today's % is worked out on: skipped quests stay in it (they pay
             // nothing, so they count as not done); a flexible quest sliding, a snoozed one or a

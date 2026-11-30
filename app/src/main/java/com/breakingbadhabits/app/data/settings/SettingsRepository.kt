@@ -243,8 +243,11 @@ class SettingsRepository @Inject constructor(
         }
     }
 
-    /** Whether finished quests are tucked away on Today. */
-    val hideCompleted: Flow<Boolean> = context.dataStore.data.map { it[Keys.hideCompleted] ?: false }
+    /**
+     * Whether done, skipped and snoozed quests are tucked away on Today. On unless the owner turned
+     * it off: an install that never touched the eye button has nothing stored and gets the default.
+     */
+    val hideCompleted: Flow<Boolean> = context.dataStore.data.map { it[Keys.hideCompleted] ?: true }
 
     suspend fun setHideCompleted(hide: Boolean) {
         context.dataStore.edit { it[Keys.hideCompleted] = hide }

@@ -50,7 +50,7 @@ class DayCalendarTest {
         assertEquals(DayGrade.REST, DayCalendar.grade(ledger.day(day(1)), day(1), ledger.today, ledger.rules))
     }
 
-    @Test fun `the month grid disables days before history and after today`() {
+    @Test fun `the month grid disables days before history and opens future days ungraded`() {
         val ledger = ledger(10, 8) // history: Nov 23 to Nov 25 (today)
         val weeks = DayCalendar.month(ledger, YearMonth.of(2026, 11))
         val cells = weeks.flatten().filterNotNull()
@@ -58,16 +58,21 @@ class DayCalendarTest {
         assertTrue(weeks.all { it.size == 7 })
         // November 2026 starts on a Sunday: six blank cells first.
         assertEquals(6, weeks.first().count { it == null })
-        val enabled = cells.filter { it.enabled }.map { it.date }
-        assertEquals(listOf(day(0), day(1), day(2)), enabled)
-        assertTrue(cells.filter { !it.enabled }.all { it.grade == DayGrade.NONE })
+        val past = cells.filter { it.enabled && !it.future }.map { it.date }
+        assertEquals(listOf(day(0), day(1), day(2)), past)
+        assertTrue(cells.filter { !it.enabled }.all { it.grade == DayGrade.NONE && it.date.isBefore(day(0)) })
+        // Days after today open what's coming up: tappable, never graded.
+        val future = cells.filter { it.future }
+        assertEquals((3L..7L).map { day(0).plusDays(it) }, future.map { it.date })
+        assertTrue(future.all { it.enabled && it.grade == DayGrade.NONE })
         assertEquals(DayGrade.PERFECT, cells.first { it.date == day(0) }.grade)
     }
 
-    @Test fun `months run from the one history began in to this one`() {
+    @Test fun `months run from the one history began in to next month`() {
         val habits = listOf(Habit(1, "h", "•", Schedule.Daily, createdOn = LocalDate.of(2026, 10, 30)))
         val ledger = Ledger.compute(habits, emptyList(), emptyMap(), LocalDate.of(2026, 10, 30), LocalDate.of(2026, 12, 2))
-        assertEquals(listOf(YearMonth.of(2026, 10), YearMonth.of(2026, 11), YearMonth.of(2026, 12)), DayCalendar.months(ledger))
+        assertEquals(listOf(YearMonth.of(2026, 10), YearMonth.of(2026, 11), YearMonth.of(2026, 12), YearMonth.of(2027, 1)),
+            DayCalendar.months(ledger))
     }
 
     @Test fun `the day report lists quests by what happened and carries the day's audit`() {

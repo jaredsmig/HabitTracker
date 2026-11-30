@@ -72,8 +72,9 @@ private fun monthTitle(m: YearMonth): String =
 
 /**
  * The calendar at the top of Stats. Folded, it is one row: this month and a chevron. Open, it is
- * the month's grid with arrows to other months; each day is tinted by how it went. Days before
- * history began and days after today can't be tapped. Tapping a day calls [onPick].
+ * the month's grid with arrows to other months (up to next month); each day is tinted by how it
+ * went. Days before history began can't be tapped. Tapping a day calls [onPick]: a past day opens
+ * its summary, a future one what's coming up.
  */
 @Composable
 internal fun DayCalendarPanel(ledger: Ledger, onPick: (LocalDate) -> Unit) {
@@ -140,8 +141,11 @@ private fun DayCell(cell: CalendarDay, isToday: Boolean, modifier: Modifier, onP
         modifier.aspectRatio(1f).clip(shape)
             .background(mark?.copy(alpha = .18f) ?: Color.Transparent)
             .border(if (isToday) 1.5.dp else 0.dp, if (isToday) Bbh.Primary else Color.Transparent, shape)
-            .clickable(enabled = cell.enabled, onClickLabel = "Open this day") { onPick(cell.date) }
-            .alpha(if (cell.enabled) 1f else .3f),
+            .clickable(enabled = cell.enabled, onClickLabel = if (cell.future) "See what's coming up" else "Open this day") {
+                onPick(cell.date)
+            }
+            // Days to come are tappable but quieter than the days that happened.
+            .alpha(if (!cell.enabled) .3f else if (cell.future) .6f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -174,4 +178,5 @@ internal const val GRADE_HELP =
     "Perfect: everything due was done. Good: at or above your difficulty's safe line, so no XP was lost. " +
         "Weak: some done, but below the safe line, so the night took XP (unless a shield took the day). " +
         "Blank: something was due and nothing was done. Paused: a pause day, nothing judged. " +
-        "Days with nothing due, and today until it's perfect, have no mark. Tap a day to see it."
+        "Days with nothing due, and today until it's perfect, have no mark. Tap a day to see it, or a day " +
+        "still to come to see what's coming up."

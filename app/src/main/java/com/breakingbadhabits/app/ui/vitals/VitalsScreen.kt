@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.vitals
 
+import com.breakingbadhabits.app.ui.today.UpcomingSheet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -230,7 +231,11 @@ fun VitalsScreen(
 
     val g = game
     val day = picked?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    if (g != null && day != null) {
+    if (g != null && day != null && day.isAfter(g.ledger.today)) {
+        // A day still to come: what it will ask for, read-only.
+        val quests = remember(g, day) { g.ledger.upcoming(day, g.habits) }
+        UpcomingSheet(day, g.ledger.today, quests, onDismiss = { picked = null })
+    } else if (g != null && day != null) {
         val report = remember(g, day) { DayCalendar.report(g.ledger, g.health, day) }
         DaySummarySheet(
             report,

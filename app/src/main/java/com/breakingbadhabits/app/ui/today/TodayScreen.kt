@@ -115,6 +115,8 @@ fun TodayScreen(
     val sync by vm.sync.collectAsStateWithLifecycle()
     /** The quest whose detail view is open, by id: the row itself is looked up fresh each time. */
     var detailId by remember { mutableStateOf<Long?>(null) }
+    /** Whether the "Coming up" sheet for tomorrow is open. */
+    var upcomingOpen by remember { mutableStateOf(false) }
     /** The quest whose video picker is open: its link is a `yt:` channel, not a page to open. */
     var pickerId by remember { mutableStateOf<Long?>(null) }
     fun openLink(row: HabitDay) {
@@ -257,6 +259,7 @@ fun TodayScreen(
                     xp = daySummary?.xp ?: 0L,
                     share = daySummary?.paidShare,
                     lost = daySummary?.xpLost ?: 0L,
+                    // The eye shows what you see; tapping it makes the opposite the lasting choice.
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
                     onAdd = { onEdit(0) },
@@ -271,11 +274,11 @@ fun TodayScreen(
                             body = "Add your first habit and start cooking. Each one you check off earns XP.",
                             action = { Button(onClick = { onEdit(0) }) { Text("+ New quest") } },
                         )
-                        ui.hiddenDone > 0 -> EmptyState(
+                        ui.hiddenDone + ui.hiddenSkipped + ui.hiddenSnoozed > 0 -> EmptyState(
                             emoji = "✅",
                             title = "All done for the day",
-                            body = "Every quest is finished. The finished ones are tucked away.",
-                            action = { TextButton(onClick = { vm.setHideCompleted(false) }) { Text("Show them") } },
+                            body = "Nothing left to do. Done, skipped and snoozed quests are tucked away.",
+                            action = { TextButton(onClick = { vm.showHidden(true) }) { Text("Show them") } },
                         )
                         else -> EmptyState(
                             emoji = "🏜️",
@@ -324,15 +327,35 @@ fun TodayScreen(
                     }
                 }
             }
-            if (ui.hiddenDone > 0 && local.isNotEmpty()) {
-                item {
-                    TextButton(onClick = { vm.setHideCompleted(false) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("✓ ${ui.hiddenDone} completed hidden · Show", color = Bbh.Muted)
+            // The row at the end of the list: what's tucked away and a way to see it, or, while
+            // it's showing, a way to tuck it away again without scrolling back up to the eye.
+            val hiddenCount = ui.hiddenDone + ui.hiddenSkipped + ui.hiddenSnoozed
+            if (hiddenCount > 0 && local.isNotEmpty()) {
+                item(key = "hidden-row") {
+                    HiddenRow(hiddenSummary(ui.hiddenDone, ui.hiddenSkipped, ui.hiddenSnoozed) + " — Show") {
+                        vm.showHidden(true)
+                    }
+                }
+            } else if (!ui.hideCompleted && ui.hideable > 0) {
+                item(key = "hidden-row") { HiddenRow("Hide done, skipped & snoozed") { vm.showHidden(false) } }
+            }
+            // A peek at tomorrow: what's due, what you moved there, what's still sliding.
+            if (editing == null && ledger != null && ui.date == ledger.today) {
+                item(key = "tomorrow") {
+                    TextButton(onClick = { upcomingOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Tomorrow ›", color = Bbh.Primary)
                     }
                 }
             }
         }
         RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
+    }
+
+    val game = ui.game
+    if (upcomingOpen && game != null) {
+        val tomorrow = game.ledger.today.plusDays(1)
+        val quests = remember(game) { game.ledger.upcoming(tomorrow, game.habits) }
+        UpcomingSheet(tomorrow, game.ledger.today, quests, onDismiss = { upcomingOpen = false })
     }
 
     val detailRow: HabitDay? = detailId?.let { id -> ui.allRows.firstOrNull { it.habit.id == id } }
@@ -490,6 +513,22 @@ private fun dayTitle(date: LocalDate): String {
     return "$label, " + date.format(DateTimeFormatter.ofPattern("MMM d"))
 }
 
+/** "✓ 5 done · 2 skipped · 1 snoozed": what the end-of-list row says is tucked away. */
+private fun hiddenSummary(done: Int, skipped: Int, snoozed: Int): String =
+    "✓ " + listOfNotNull(
+        done.takeIf { it > 0 }?.let { "$it done" },
+        skipped.takeIf { it > 0 }?.let { "$it skipped" },
+        snoozed.takeIf { it > 0 }?.let { "$it snoozed" },
+    ).joinToString(" · ")
+
+/** The compact row at the end of Today's list that shows or tucks away finished rows. */
+@Composable
+private fun HiddenRow(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = Bbh.Muted, style = BbhType.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** The day's name, how far along it is, and the hide-finished and new-quest buttons. */
 @Composable
 private fun DayHeader(
@@ -520,7 +559,7 @@ private fun DayHeader(
             IconButton(onClick = onToggleHide) {
                 Icon(
                     if (hideCompleted) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    if (hideCompleted) "Show completed" else "Hide completed",
+                    if (hideCompleted) "Show done, skipped and snoozed" else "Hide done, skipped and snoozed",
                     tint = if (hideCompleted) Bbh.Hazmat else Bbh.Muted,
                 )
             }
