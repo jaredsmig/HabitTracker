@@ -30,6 +30,16 @@ sealed interface Schedule {
      * Any [times] days a week (Monday–Sunday). Shows up every day until the week's quota is met;
      * only a week that ends short counts as missed.
      */
+    /**
+     * Any [times] days a calendar month. Like [TimesPerWeek], it shows up every day until the
+     * month's quota is met, and only a month that ends short counts as missed. Built for things
+     * like "reconcile accounts once a month".
+     */
+    data class TimesPerMonth(val times: Int) : Schedule {
+        init { require(times in 1..31) { "times must be 1..31" } }
+        override fun isDue(date: LocalDate) = true
+    }
+
     data class TimesPerWeek(val times: Int) : Schedule {
         init { require(times in 1..7) { "times must be 1..7" } }
         override fun isDue(date: LocalDate) = true
@@ -70,6 +80,15 @@ data class Habit(
      * launch an installed app (see the app's util/Links.kt). Tapping the open button follows it.
      */
     val link: String? = null,
+    /**
+     * An automatic quest that may also be checked off by hand, for days the data doesn't show it
+     * (a yoga video Health Connect never hears about). Off by default: a synced quest is done
+     * when its data says so.
+     */
+    val handToo: Boolean = false,
 ) {
     init { require(target >= 1) { "target must be at least 1" } }
+
+    /** Whether a tap or swipe may check it off. */
+    val checkableByHand: Boolean get() = autoRule == AutoRule.None || handToo
 }

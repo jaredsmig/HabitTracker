@@ -10,10 +10,11 @@ import java.time.LocalDate
 class BudgetTest {
     private val today = LocalDate.of(2026, 11, 30)
 
-    @Test fun `clean means nothing uncategorized and nothing unapproved`() {
+    @Test fun `clean means nothing uncategorized, unapproved or overspent`() {
         assertTrue(BudgetCheck(0, 0, emptyList()).clean)
         assertFalse(BudgetCheck(1, 0, emptyList()).clean)
         assertFalse(BudgetCheck(0, 2, emptyList()).clean)
+        assertFalse(BudgetCheck(0, 0, emptyList(), overspent = 1).clean)
     }
 
     @Test fun `reconcile age follows the stalest account`() {
@@ -49,15 +50,44 @@ class BudgetTest {
         assertEquals(1, AutoRule.BudgetClean.progress(clean, 1))
         assertEquals(0, AutoRule.BudgetClean.progress(HealthDay(today), 1))
         assertEquals(0, AutoRule.BudgetClean.progress(null, 1))
-        assertEquals(1, AutoRule.BudgetReconciled(7).progress(clean, 1))
-        assertEquals(0, AutoRule.BudgetReconciled(3).progress(clean, 1))
-        assertEquals(0, AutoRule.BudgetReconciled(7).progress(HealthDay(today), 1))
+        // Stalest reconcile 5 days ago: counts for a period that began 5 or more days ago.
+        assertEquals(1, AutoRule.BudgetReconciled().progress(clean, 1, periodStart = today.minusDays(6)))
+        assertEquals(1, AutoRule.BudgetReconciled().progress(clean, 1, periodStart = today.minusDays(5)))
+        assertEquals(0, AutoRule.BudgetReconciled().progress(clean, 1, periodStart = today.minusDays(4)))
+        assertEquals(0, AutoRule.BudgetReconciled().progress(HealthDay(today), 1, periodStart = today.minusDays(30)))
+        val never = HealthDay(today, budgetChecked = true, reconcileAgeDays = BudgetCheck.NEVER)
+        assertEquals(0, AutoRule.BudgetReconciled().progress(never, 1, periodStart = today.minusDays(30)))
+    }
+
+    @Test fun `budget statuses say what is outstanding`() {
+        val dirty = HealthDay(today, budgetChecked = true, budgetUncategorized = 3, budgetUnapproved = 0,
+            budgetOverspent = 2)
+        assertEquals("3 uncategorized · 2 overspent", AutoRule.BudgetClean.status(dirty, 1))
+        assertEquals("YNAB not checked yet today", AutoRule.BudgetClean.status(HealthDay(today), 1))
+        val old = HealthDay(today, budgetChecked = true, reconcileAgeDays = 9)
+        assertEquals("Needs a reconcile since Nov 24 · last Nov 21",
+            AutoRule.BudgetReconciled().status(old, 1, periodStart = today.minusDays(6)))
+    }
+
+    @Test fun `a weekly reconcile quest completes on the day reconciling happens, not before`() {
+        val mon = LocalDate.of(2026, 11, 23)
+        val h = Habit(1, "Reconcile", "•", Schedule.TimesPerWeek(1), autoRule = AutoRule.BudgetReconciled(), createdOn = mon)
+        // Last reconciled the Saturday before; reconciled again on Wednesday.
+        val health = mapOf(
+            mon to HealthDay(mon, budgetChecked = true, reconcileAgeDays = 2),
+            mon.plusDays(2) to HealthDay(mon.plusDays(2), budgetChecked = true, reconcileAgeDays = 0),
+        )
+        val l = Ledger.compute(listOf(h), emptyList(), health, mon, mon.plusDays(3))
+        assertFalse(l.day(mon)!!.habits.single().complete)
+        assertTrue(l.day(mon.plusDays(2))!!.habits.single().complete)
+        assertTrue("done for the week", l.day(mon.plusDays(3))!!.habits.isEmpty())
     }
 
     @Test fun `budget rules round trip through storage`() {
-        listOf(AutoRule.BudgetClean, AutoRule.BudgetReconciled(7)).forEach {
+        listOf(AutoRule.BudgetClean, AutoRule.BudgetReconciled()).forEach {
             assertEquals(it, HabitCodec.decodeAutoRule(HabitCodec.encode(it)))
         }
-        assertEquals(AutoRule.None, HabitCodec.decodeAutoRule("ynabrecon:soon"))
+        // The old "within N days" form reads as the period rule.
+        assertEquals(AutoRule.BudgetReconciled(), HabitCodec.decodeAutoRule("ynabrecon:7"))
     }
 }

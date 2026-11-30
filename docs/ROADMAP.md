@@ -44,7 +44,7 @@ own pull request, listed by name in the Lab tab, tried in BBH Lab, and merged wh
 1. **Reminders**: a daily "[SYSTEM] quests available" notification, plus a nudge when heat is rising.
 2. **Deeper per-quest integrations**: many goals are links out to other apps or sites. Make each
    one smarter where an API or Health Connect signal exists (e.g. pushups/situps from a workout
-   app, Duolingo streak). YNAB is done: categorized and reconciled both auto-complete.
+   app, Duolingo streak). YNAB is done: "categorize & cover" (daily) and "reconcile accounts" (weekly or monthly) auto-complete, and automatic quests can't be checked by hand; tapping one explains what it's waiting for.
 3. **Background Health Connect sync** so auto-quests complete without opening the app.
 4. **YouTube suggestion engine**: suggest videos tied to quests (a Darebee workout, a piano
    lesson, an ASL lesson) and learn from what you watch.

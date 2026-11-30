@@ -44,10 +44,24 @@ class SkipSnoozeTest {
         assertFalse(l.day(mon)!!.perfect)
     }
 
-    @Test fun `skipping today shows at once but heat waits for the day to end`() {
+    @Test fun `skipping today costs its heat at once`() {
+        // A skip is a decision already made, so its heat shows immediately (it used to wait for
+        // midnight, which looked like nothing happened).
         val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = mon)
         assertTrue(l.day(mon)!!.habits.single().skipped)
+        assertEquals(Ledger.HEAT_PER_SKIP, l.heat)
+        assertEquals(0, l.pendingHeat)
+    }
+
+    @Test fun `skip heat is not charged twice once the day is over`() {
+        val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = tue)
+        assertEquals(Ledger.HEAT_PER_SKIP, l.heat)
+    }
+
+    @Test fun `open quests today report the heat they would add tonight`() {
+        val l = ledger(listOf(habit(1), habit(2), habit(3)), listOf(Checkin(1, mon, 1)), today = mon)
         assertEquals(0, l.heat)
+        assertEquals(2 * Ledger.HEAT_PER_MISS, l.pendingHeat)
     }
 
     // ------------------------------------------------------------------ snooze

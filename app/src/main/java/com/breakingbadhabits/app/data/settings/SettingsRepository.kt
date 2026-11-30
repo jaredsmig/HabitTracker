@@ -56,6 +56,7 @@ class SettingsRepository @Inject constructor(
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
         val ynabPlanName = stringPreferencesKey("ynab_plan_name")
         val morningOn = booleanPreferencesKey("reminder_morning_on")
@@ -93,6 +94,19 @@ class SettingsRepository @Inject constructor(
 
     suspend fun resumeFromPause() {
         setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
+    }
+
+    /** The overspent-category count from the latest YNAB check, and the day it was taken. */
+    val ynabOverspent: Flow<Pair<LocalDate, Int>?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ynabOverspent]?.split(':')?.takeIf { it.size == 2 }?.let { (d, n) ->
+            val date = runCatching { LocalDate.parse(d) }.getOrNull()
+            val count = n.toIntOrNull()
+            if (date != null && count != null) date to count else null
+        }
+    }
+
+    suspend fun setYnabOverspent(date: LocalDate, count: Int) {
+        context.dataStore.edit { it[Keys.ynabOverspent] = "$date:$count" }
     }
 
     /**

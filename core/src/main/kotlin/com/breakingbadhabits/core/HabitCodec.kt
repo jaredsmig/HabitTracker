@@ -12,6 +12,7 @@ object HabitCodec {
         Schedule.Daily -> "daily"
         Schedule.UntilDone -> "once"
         is Schedule.TimesPerWeek -> "perweek:${schedule.times}"
+        is Schedule.TimesPerMonth -> "permonth:${schedule.times}"
         is Schedule.Weekly -> "weekly:" + schedule.days.sorted().joinToString(",") { it.name.take(3) } +
             if (schedule.graceDays > 0) "+${schedule.graceDays}" else ""
     }
@@ -20,6 +21,9 @@ object HabitCodec {
         val c = code.trim()
         return when {
             c == "once" -> Schedule.UntilDone
+            c.startsWith("permonth:") ->
+                c.removePrefix("permonth:").toIntOrNull()?.takeIf { it in 1..31 }?.let { Schedule.TimesPerMonth(it) }
+                    ?: Schedule.Daily
             c.startsWith("perweek:") ->
                 c.removePrefix("perweek:").toIntOrNull()?.takeIf { it in 1..7 }?.let { Schedule.TimesPerWeek(it) }
                     ?: Schedule.Daily
@@ -41,18 +45,32 @@ object HabitCodec {
         is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
         AutoRule.BudgetClean -> "ynabclean"
-        is AutoRule.BudgetReconciled -> "ynabrecon:${rule.withinDays}"
+        is AutoRule.BudgetReconciled -> "ynabrecon" + rule.accounts.sorted().joinToString(",").let { if (it.isEmpty()) "" else ":$it" }
     }
 
+    /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
+    private const val HAND_TOO = "+hand"
+
+    /** The auto rule as stored, with the by-hand switch riding along (no schema change needed). */
+    fun encodeAuto(rule: AutoRule, handToo: Boolean): String =
+        encode(rule) + if (handToo && rule != AutoRule.None) HAND_TOO else ""
+
+    fun decodeHandToo(code: String): Boolean = code.trim().endsWith(HAND_TOO)
+
     fun decodeAutoRule(code: String): AutoRule {
-        val c = code.trim()
+        val c = code.trim().removeSuffix(HAND_TOO)
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged
             "meals" -> AutoRule.MealsLogged
             "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
             "ynabclean" -> AutoRule.BudgetClean
-            "ynabrecon" -> arg.toIntOrNull()?.takeIf { it >= 0 }?.let { AutoRule.BudgetReconciled(it) } ?: AutoRule.None
+            // "ynabrecon:N" was the old "within N days" form; it now means "since this period began",
+            // for every account. Otherwise the argument lists the account ids the quest watches.
+            "ynabrecon" -> AutoRule.BudgetReconciled(
+                if (arg.isEmpty() || arg.all(Char::isDigit)) emptySet()
+                else arg.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            )
             "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }
@@ -73,7 +91,8 @@ object HabitCodec {
     fun describe(schedule: Schedule): String = when (schedule) {
         Schedule.Daily -> "daily"
         Schedule.UntilDone -> "keep until complete"
-        is Schedule.TimesPerWeek -> "${schedule.times}× a week"
+        is Schedule.TimesPerWeek -> if (schedule.times == 1) "once a week" else "${schedule.times}× a week"
+        is Schedule.TimesPerMonth -> if (schedule.times == 1) "once a month" else "${schedule.times}× a month"
         is Schedule.Weekly -> (if (schedule.days.size == 7) "daily" else
             "weekly on " + schedule.days.sorted().joinToString(", ") {
                 it.name.take(1) + it.name.substring(1, 3).lowercase()

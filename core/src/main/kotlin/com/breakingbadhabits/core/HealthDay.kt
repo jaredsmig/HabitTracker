@@ -44,7 +44,26 @@ data class HealthDay(
     val reconcileAgeDays: Int? = null,
     /** Whether YNAB was looked at on this day at all. Without it, "not clean" means "not known". */
     val budgetChecked: Boolean = false,
+    /** As of the day's last YNAB check, for showing why a budget quest is or isn't done. */
+    val budgetUncategorized: Int? = null,
+    val budgetUnapproved: Int? = null,
+    val budgetOverspent: Int? = null,
+    /** When YNAB was last checked that day (epoch millis). */
+    val budgetCheckedAt: Long? = null,
+    /**
+     * Budget account id → the date it was last reconciled (null: never), as of the best check
+     * that day. Lets a reconcile quest watch one account or a group. Empty for days recorded
+     * before accounts were tracked one by one.
+     */
+    val reconciledOn: Map<String, LocalDate?> = emptyMap(),
 ) {
+    /**
+     * The date the least recently reconciled account was last reconciled, or null when an
+     * account has never been reconciled or nothing is known.
+     */
+    val stalestReconciled: LocalDate?
+        get() = reconcileAgeDays?.takeIf { it < BudgetCheck.NEVER }?.let { date.minusDays(it.toLong()) }
+
     /**
      * Whether Health Connect delivered anything at all for the day. A day with steps but no
      * weigh-in still counts as reported: the scale was simply not stepped on.

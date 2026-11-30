@@ -30,8 +30,11 @@ object StarterHabits {
         Triple("Track meal", "😋", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, target = 3, auto = AutoRule.MealsLogged,
                 link = "app:com.cronometer.android.gold|https://cronometer.com"),
-        Triple("YNAB categorization", "💰", Schedule.Daily) to
+        Triple("Categorize & cover overspending", "💰", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetClean,
+                link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
+        Triple("Reconcile accounts", "🧾", Schedule.TimesPerWeek(1)) to
+            Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetReconciled(),
                 link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Triple("Darebee", "🏋️", Schedule.TimesPerWeek(3)) to Extra(stat = Stat.MUSCLE,
             link = "https://darebee.com"),
@@ -50,6 +53,8 @@ object StarterHabits {
             id = 0, name = name, emoji = emoji, schedule = schedule, target = extra.target,
             stat = extra.stat, autoRule = extra.auto, createdOn = createdOn, sortOrder = i,
             link = extra.link,
+            // A workout is sometimes done without a tracker (a video at home): let a tap count too.
+            handToo = extra.auto is AutoRule.Exercise,
         )
     }
 

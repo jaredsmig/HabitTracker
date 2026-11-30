@@ -4,6 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.budget.YnabAccount
+import com.breakingbadhabits.app.data.budget.YnabRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Habit
@@ -20,7 +25,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 enum class ScheduleKind(val label: String) {
-    DAILY("Daily"), WEEKLY("Certain days"), PER_WEEK("N times a week"), ONCE("Until done")
+    DAILY("Daily"), WEEKLY("Certain days"), PER_WEEK("N times a week"), PER_MONTH("N times a month"), ONCE("Until done")
 }
 enum class AutoKind(val label: String) {
     NONE("Manual only"),
@@ -29,8 +34,8 @@ enum class AutoKind(val label: String) {
     MEALS("Meals logged (Cronometer)"),
     CALORIES("Calories at most…"),
     EXERCISE("Workout of type…"),
-    YNAB_CLEAN("YNAB: nothing to categorize"),
-    YNAB_RECONCILED("YNAB: reconciled within…"),
+    YNAB_CLEAN("YNAB: categorized & covered"),
+    YNAB_RECONCILED("YNAB: accounts reconciled"),
 }
 
 data class EditForm(
@@ -44,11 +49,17 @@ data class EditForm(
     val graceDays: Int = 0,
     /** N-a-week only. */
     val timesPerWeek: Int = 3,
+    /** N-a-month only. */
+    val timesPerMonth: Int = 1,
     val target: Int = 1,
     val stat: Stat = Stat.DISCIPLINE,
     val autoKind: AutoKind = AutoKind.NONE,
     val autoNumber: String = "",
     val exercises: Set<ExerciseKind> = emptySet(),
+    /** An automatic quest that may also be checked off by hand. */
+    val handToo: Boolean = false,
+    /** Reconcile quests only: YNAB account ids it watches; empty means all accounts. */
+    val reconAccounts: Set<String> = emptySet(),
     val link: String = "",
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
@@ -56,7 +67,7 @@ data class EditForm(
     val valid: Boolean
         get() = name.isNotBlank() &&
             (scheduleKind != ScheduleKind.WEEKLY || days.isNotEmpty()) &&
-            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES && autoKind != AutoKind.YNAB_RECONCILED ||
+            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES ||
                 (autoNumber.toIntOrNull() ?: 0) > 0) &&
             (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty())
 }
@@ -64,8 +75,21 @@ data class EditForm(
 @HiltViewModel
 class EditHabitViewModel @Inject constructor(
     private val repo: HabitRepository,
+    private val ynab: YnabRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** YNAB budget accounts to pick from for a reconcile quest (names stay on the phone). */
+    val ynabAccounts: StateFlow<List<YnabAccount>> =
+        ynab.state.map { it.accounts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val ynabConnected: StateFlow<Boolean> =
+        ynab.state.map { it.connected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The account list comes from a YNAB check; ask for one if none has happened yet. */
+    fun loadYnabAccounts() {
+        if (ynab.state.value.accounts.isEmpty()) viewModelScope.launch { ynab.sync() }
+    }
+
     private val id: Long = handle.get<Long>("id") ?: 0L
     private val _form = MutableStateFlow(EditForm(loaded = id == 0L))
     val form: StateFlow<EditForm> = _form.asStateFlow()
@@ -86,10 +110,12 @@ class EditHabitViewModel @Inject constructor(
                     Schedule.UntilDone -> ScheduleKind.ONCE
                     is Schedule.Weekly -> ScheduleKind.WEEKLY
                     is Schedule.TimesPerWeek -> ScheduleKind.PER_WEEK
+                    is Schedule.TimesPerMonth -> ScheduleKind.PER_MONTH
                 },
                 days = (h.schedule as? Schedule.Weekly)?.days.orEmpty(),
                 graceDays = (h.schedule as? Schedule.Weekly)?.graceDays ?: 0,
                 timesPerWeek = (h.schedule as? Schedule.TimesPerWeek)?.times ?: 3,
+                timesPerMonth = (h.schedule as? Schedule.TimesPerMonth)?.times ?: 1,
                 target = h.target,
                 stat = h.stat,
                 autoKind = when (val r = h.autoRule) {
@@ -105,10 +131,11 @@ class EditHabitViewModel @Inject constructor(
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
                     is AutoRule.CaloriesAtMost -> r.maxKcal.toString()
-                    is AutoRule.BudgetReconciled -> r.withinDays.toString()
                     else -> ""
                 },
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
+                handToo = h.handToo,
+                reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 link = h.link.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
@@ -126,6 +153,7 @@ class EditHabitViewModel @Inject constructor(
             ScheduleKind.ONCE -> Schedule.UntilDone
             ScheduleKind.WEEKLY -> Schedule.Weekly(f.days, f.graceDays)
             ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
+            ScheduleKind.PER_MONTH -> Schedule.TimesPerMonth(f.timesPerMonth.coerceIn(1, 31))
         }
         val auto = when (f.autoKind) {
             AutoKind.NONE -> AutoRule.None
@@ -135,7 +163,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
-            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.autoNumber.toInt())
+            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
         }
         val habit = Habit(
             id = f.id,
@@ -148,6 +176,7 @@ class EditHabitViewModel @Inject constructor(
             createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
             sortOrder = f.sortOrder,
             link = f.link.trim().ifBlank { null },
+            handToo = f.handToo && auto != AutoRule.None,
         )
         viewModelScope.launch {
             repo.save(habit)
