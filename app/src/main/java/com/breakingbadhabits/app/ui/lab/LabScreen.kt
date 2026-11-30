@@ -17,6 +17,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.breakingbadhabits.app.ui.components.BuildNotesView
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
@@ -106,7 +110,14 @@ private fun BuildCard(
     installing: Boolean,
     onTry: () -> Unit,
     onPr: () -> Unit,
+    notesVm: BuildNotesViewModel = hiltViewModel(),
 ) {
+    // The notes are fetched from GitHub on first opening, then kept for the session.
+    var showNotes by rememberSaveable(build.pr) { mutableStateOf(false) }
+    val allNotes by notesVm.notes.collectAsStateWithLifecycle()
+    LaunchedEffect(showNotes, build.pr) {
+        if (showNotes) notesVm.load(build.pr, build.branch)
+    }
     SystemPanel(Modifier.fillMaxWidth(), accent = if (inLab) Bbh.Hazmat else Bbh.Crystal) {
         Text(build.label, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         if (stale) Text("A newer build of this feature is ready.", color = Bbh.Hazmat, fontSize = 13.sp)
@@ -129,6 +140,17 @@ private fun BuildCard(
             }
             Button(onClick = onTry, enabled = !installing && (stale || !(isLab && inLab))) { Text(label) }
             OutlinedButton(onClick = onPr) { Text("Review & merge") }
+        }
+        TextButton(onClick = { showNotes = !showNotes }) {
+            Text(if (showNotes) "Hide notes ▴" else "Notes ▾", color = Bbh.Crystal)
+        }
+        if (showNotes) {
+            BuildNotesView(
+                state = allNotes[build.pr],
+                color = Bbh.Text,
+                codeBackground = Bbh.SurfaceHigh,
+                onRetry = { notesVm.load(build.pr, build.branch) },
+            )
         }
     }
 }

@@ -10,7 +10,8 @@ signing key only in encrypted form (see RELEASE_PROCESS.md → Signing).
 ## Optional: a token for a higher rate limit
 
 Unauthenticated GitHub API calls are limited to 60 an hour per IP address. Each app open costs
-about three, so this only matters if you open the app constantly. If it ever does, add a
+about three, and opening a build's notes in Lab costs two more the first time (they're then kept
+until the app closes), so this only matters if you open the app constantly. If it ever does, add a
 fine-grained read-only token for this repo as the `UPDATE_READ_TOKEN` secret, and the next build
 will carry it.
 

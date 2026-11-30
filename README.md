@@ -39,6 +39,7 @@ recomputed from that history, so editing a past day re-derives everything. The r
    "TEST LAB" banner.
 2. In the real app, open the **Lab** tab, pick the feature by name, and tap **Try it**. BBH Lab
    starts from a copy of your real progress, held in memory, so nothing you do there is saved.
+   Tap the banner for the build's notes: what changed, what to test, and how it works.
    **← Back to main** in the banner returns you to the real app.
 3. Like it? **Review & merge** opens the PR. Merging publishes the production build, and the real
    app offers it as an update the next time you open it.

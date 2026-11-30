@@ -29,6 +29,11 @@ fast/full speed selection if it's worth having.
 3. **You test in BBH Lab.** The banner names the feature and PR. On every launch Lab copies your
    real progress into an in-memory database, so you test against real data and nothing is saved.
    **Switch build** picks another PR (A/B: flip between two). **← Back to main** opens the real app.
+   **Build notes:** tap the banner to see what changed, where to look and what to test, and how
+   it works, read live from the PR description (its `## What changed`,
+   `## Where to look and what to test` and `## How it works` sections), plus the changes on the
+   branch that the real app doesn't have yet. Each build in the Lab list has the same **Notes**.
+   Editing the PR description updates the notes the next time Lab starts; no rebuild needed.
 4. **The PR merges.** CI builds the production APK as `v1.0.<commit count>` and prunes all but
    the newest three. The real app shows the update banner next time you open it.
    **A new push to the same PR** rebuilds it. Lab notices on its next open: the banner shows

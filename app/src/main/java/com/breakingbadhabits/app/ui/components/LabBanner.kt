@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -23,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,17 +36,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.breakingbadhabits.app.data.snapshot.LabSeed
+import com.breakingbadhabits.app.ui.lab.BuildNotesViewModel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 
 /**
  * BBH Lab's banner: one thin hazard stripe that's always there (a test build must never pass for
- * the real app). Tap it to expand the details and the Back to main / Switch build buttons.
+ * the real app). Tap it to expand the details and the Back to main / Switch build buttons, with
+ * the build's notes beneath them: read from its PR when first expanded, then kept for the session.
+ * The notes scroll inside a capped height, so the banner never covers the whole screen.
  * Never dismissable.
  */
 @Composable
@@ -54,8 +64,15 @@ fun LabBanner(
     onSwitchBuild: () -> Unit,
     modifier: Modifier = Modifier,
     updateAvailable: Boolean = false,
+    branch: String = "",
+    notesVm: BuildNotesViewModel = hiltViewModel(),
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val allNotes by notesVm.notes.collectAsStateWithLifecycle()
+    // Only on expanding, never per recomposition; the repository skips anything already loaded.
+    LaunchedEffect(expanded, pr) {
+        if (expanded && pr != null) notesVm.load(pr, branch)
+    }
     Column(modifier.fillMaxWidth().background(Bbh.Hazmat).statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().clickable { expanded = !expanded }.height(36.dp),
@@ -97,6 +114,23 @@ fun LabBanner(
                         onClick = onSwitchBuild,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
                     ) { Text("Switch build") }
+                }
+                val maxNotes = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = maxNotes).verticalScroll(rememberScrollState())
+                        .padding(top = 6.dp),
+                ) {
+                    if (pr == null) {
+                        Text("A local test build has no PR, so there are no notes.",
+                            color = Color.Black.copy(alpha = .8f), fontSize = 12.sp)
+                    } else {
+                        BuildNotesView(
+                            state = allNotes[pr],
+                            color = Color.Black,
+                            codeBackground = Color.Black.copy(alpha = .12f),
+                            onRetry = { notesVm.load(pr, branch) },
+                        )
+                    }
                 }
             }
         }
