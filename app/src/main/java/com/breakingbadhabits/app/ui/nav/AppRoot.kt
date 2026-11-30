@@ -66,6 +66,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
     val offer by vm.updateOffer.collectAsStateWithLifecycle()
     val installing by vm.installing.collectAsStateWithLifecycle()
     val unseen by vm.unseenBuilds.collectAsStateWithLifecycle()
+    val labUpdate by vm.labUpdateAvailable.collectAsStateWithLifecycle()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
 
@@ -85,6 +86,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     seed = seed ?: com.breakingbadhabits.app.data.snapshot.LabSeed.REAL_PROGRESS,
                     onBackToMain = onBackToMain,
                     onSwitchBuild = { go("lab") },
+                    updateAvailable = labUpdate,
                 )
             } else if (offer != null) {
                 Row(
@@ -109,8 +111,8 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                             selected = route == tab.route,
                             onClick = { go(tab.route) },
                             icon = {
-                                if (tab.route == "lab" && unseen > 0) {
-                                    BadgedBox(badge = { Badge { Text("$unseen") } }) { Icon(tab.icon, tab.label) }
+                                if (tab.route == "lab" && (unseen > 0 || labUpdate)) {
+                                    BadgedBox(badge = { Badge { Text(if (labUpdate) "↑" else "$unseen") } }) { Icon(tab.icon, tab.label) }
                                 } else Icon(tab.icon, tab.label)
                             },
                             label = { Text(tab.label) },

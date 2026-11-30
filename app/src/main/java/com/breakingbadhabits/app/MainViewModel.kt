@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -58,7 +59,15 @@ class MainViewModel @Inject constructor(
         if (AppChannel.isLab) 0 else PreviewBuilds.unseen(list, seen).size
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
+    /** In BBH Lab: the PR it's running has a newer build than the one installed. */
+    val labUpdateAvailable: StateFlow<Boolean> = builds.map { list ->
+        AppChannel.isLab && list.any {
+            it.isCurrent && it.versionName.isNotBlank() && it.versionName != BuildConfig.VERSION_NAME
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private var lastSync = 0L
+    private var lastBuildCheck = 0L
 
     init {
         viewModelScope.launch {
@@ -67,11 +76,20 @@ class MainViewModel @Inject constructor(
             syncHealth(force = true)
         }
         viewModelScope.launch { checkForUpdate() }
+        refreshBuilds()
+    }
+
+    /** At most every couple of minutes: unauthenticated GitHub calls are limited per hour. */
+    private fun refreshBuilds() {
+        val now = System.currentTimeMillis()
+        if (now - lastBuildCheck < 120_000) return
+        lastBuildCheck = now
         viewModelScope.launch { updates.labBuilds().onSuccess { builds.value = it } }
     }
 
     fun onResume() {
         repo.refreshToday()
+        refreshBuilds()
         viewModelScope.launch {
             ready.await()
             syncHealth(force = false)

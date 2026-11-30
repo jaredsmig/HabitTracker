@@ -84,6 +84,7 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
             BuildCard(
                 build = build,
                 inLab = vm.isInLab(build),
+                stale = vm.isStale(build),
                 isLab = vm.isLab,
                 installing = ui.installingPr == build.pr,
                 onTry = { vm.tryBuild(build) },
@@ -100,6 +101,7 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
 private fun BuildCard(
     build: PreviewBuild,
     inLab: Boolean,
+    stale: Boolean,
     isLab: Boolean,
     installing: Boolean,
     onTry: () -> Unit,
@@ -107,6 +109,7 @@ private fun BuildCard(
 ) {
     SystemPanel(Modifier.fillMaxWidth(), accent = if (inLab) Bbh.Hazmat else Bbh.Crystal) {
         Text(build.label, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        if (stale) Text("A newer build of this feature is ready.", color = Bbh.Hazmat, fontSize = 13.sp)
         Text(
             listOfNotNull(
                 "PR #${build.pr}",
@@ -119,11 +122,12 @@ private fun BuildCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = when {
                 installing -> "Downloading…"
+                stale -> "Update to newer build"
                 isLab && inLab -> "Running now"
                 inLab -> "Open in Lab"
                 else -> "Try it"
             }
-            Button(onClick = onTry, enabled = !installing && !(isLab && inLab)) { Text(label) }
+            Button(onClick = onTry, enabled = !installing && (stale || !(isLab && inLab))) { Text(label) }
             OutlinedButton(onClick = onPr) { Text("Review & merge") }
         }
     }

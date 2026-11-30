@@ -66,12 +66,23 @@ class LabViewModel @Inject constructor(
     fun isInLab(build: PreviewBuild): Boolean =
         if (isLab) build.isCurrent else _ui.value.lab.installed && _ui.value.lab.labPr == build.pr
 
+    /**
+     * True when BBH Lab is on this PR but an older build of it: the PR got a new push since.
+     * Version names are stamped by CI on both sides ("1.0.16-pr1-fast"), so they compare exactly.
+     */
+    fun isStale(build: PreviewBuild): Boolean {
+        if (!isInLab(build) || build.versionName.isBlank()) return false
+        val installed = if (isLab) version else _ui.value.lab.versionName
+        return installed != null && installed != build.versionName
+    }
+
     fun tryBuild(build: PreviewBuild) {
-        if (!isLab && isInLab(build)) {
+        val stale = isStale(build)
+        if (!isLab && isInLab(build) && !stale) {
             switcher.openLab()
             return
         }
-        if (_ui.value.installingPr != null || (isLab && build.isCurrent)) return
+        if (_ui.value.installingPr != null || (isLab && build.isCurrent && !stale)) return
         viewModelScope.launch {
             _ui.update { it.copy(installingPr = build.pr) }
             try {

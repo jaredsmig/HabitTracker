@@ -49,6 +49,7 @@ fun LabBanner(
     onBackToMain: () -> Unit,
     onSwitchBuild: () -> Unit,
     modifier: Modifier = Modifier,
+    updateAvailable: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().background(Bbh.Hazmat).statusBarsPadding()) {
@@ -63,6 +64,11 @@ fun LabBanner(
                 color = Color.Black, fontFamily = SystemFont, fontWeight = FontWeight.Bold, fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
+            if (updateAvailable) {
+                TextButton(onClick = onSwitchBuild, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                    Text("↑ Update", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
             TextButton(onClick = onBackToMain, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
                 Text("← Main", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }

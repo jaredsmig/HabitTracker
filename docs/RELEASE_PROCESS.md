@@ -31,6 +31,8 @@ fast/full speed selection if it's worth having.
    **Switch build** picks another PR (A/B: flip between two). **← Back to main** opens the real app.
 4. **The PR merges.** CI builds the production APK as `v1.0.<commit count>` and prunes all but
    the newest three. The real app shows the update banner next time you open it.
+   **A new push to the same PR** rebuilds it. Lab notices on its next open: the banner shows
+   **↑ Update** and the build's card says **Update to newer build**. One tap installs it.
 5. **The Lab build is deleted** when the PR closes, merged or not, so it drops out of the list.
 
 ## The two apps
