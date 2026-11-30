@@ -8,11 +8,14 @@ import kotlin.math.roundToInt
 
 /**
  * A daily target: something measured, not checked off. Health Connect fills it in and it shows as
- * a ring or bar. Hitting one earns bonus XP; missing one costs nothing (no heat, and it can't
+ * a ring or bar. Hitting one pays no XP and missing one costs nothing (no heat, and it can't
  * spoil a perfect day).
  *
  * @param roundTo what a smart goal's daily number is rounded to: steps to the nearest 100,
  *   minutes to whole minutes, kcal to the nearest 10.
+ * @param defaultFloor Beat recent's floor until the owner sets one. For an "at least" target
+ *   it is half the usual goal (5,000 steps, 15 min…); for the calorie limit it is the lowest the
+ *   limit may ever go ("Never below").
  */
 enum class TargetKind(
     val label: String,
@@ -20,30 +23,54 @@ enum class TargetKind(
     val atMost: Boolean,
     val defaultGoal: Int,
     val roundTo: Int,
+    val defaultFloor: Int,
 ) {
-    STEPS("Steps", "steps", false, 10_000, 100),
-    CALORIES_MAX("Calories", "kcal", true, 2_200, 10),
-    ACTIVE_MINUTES("Active time", "min", false, 30, 1),
-    ACTIVE_CALORIES("Activity burn", "kcal", false, 400, 10),
+    STEPS("Steps", "steps", false, 10_000, 100, 5_000),
+    CALORIES_MAX("Calories", "kcal", true, 2_200, 10, 1_200),
+    ACTIVE_MINUTES("Active time", "min", false, 30, 1, 15),
+    ACTIVE_CALORIES("Activity burn", "kcal", false, 400, 10, 200),
     ;
 
-    /** Only "reach at least" targets can be smart. A calorie limit stays the number you typed. */
-    val canBeSmart: Boolean get() = !atMost
-
-    /** Beat-recent's floor until the owner sets one: half the usual goal (5,000 steps, 15 min…). */
-    val defaultFloor: Int get() = defaultGoal / 2
+    /**
+     * The modes the target offers, in the order Settings shows them. The calorie limit can also
+     * just show what was logged, with no limit at all ([GoalMode.SHOW_ONLY]).
+     */
+    val modes: List<GoalMode>
+        get() = if (atMost) listOf(GoalMode.SHOW_ONLY, GoalMode.FIXED, GoalMode.RAMP, GoalMode.BEAT_RECENT)
+        else listOf(GoalMode.FIXED, GoalMode.RAMP, GoalMode.BEAT_RECENT)
 }
 
-/** How an "at least" target picks each day's goal. */
+/**
+ * How a target picks each day's goal. An "at least" target climbs; the calorie limit (an "at most"
+ * target) mirrors it and comes down.
+ */
 enum class GoalMode(val label: String) {
     /** The number you typed, every day. */
     FIXED("Fixed"),
 
-    /** From your recent median up to an end goal by an end date, a step each Monday. */
+    /** From your recent median to an end goal by an end date, a step each Monday. */
     RAMP("Ramp to goal"),
 
-    /** Each week: your median of the 14 days with data before Monday, plus a percentage. */
+    /**
+     * Each week: your median of the 14 days with data before Monday, plus a percentage (or, for
+     * the calorie limit, minus it).
+     */
     BEAT_RECENT("Beat recent"),
+
+    /**
+     * Calorie limit only: no limit. Today shows what was logged, and nothing is judged: no ring,
+     * no over-limit warning, no limit on the Stats chart.
+     */
+    SHOW_ONLY("Show only (no goal)"),
+    ;
+
+    /** What Settings calls the mode for [kind]: the calorie limit's ramp goes down. */
+    fun labelFor(kind: TargetKind): String = when {
+        !kind.atMost -> label
+        this == RAMP -> "Ramp down to a goal"
+        this == BEAT_RECENT -> "Below your recent self"
+        else -> label
+    }
 }
 
 /**
@@ -72,12 +99,23 @@ data class Target(
     /** Beat recent: never below this. */
     val floor: Int? = null,
 ) {
-    val smart: Boolean get() = mode != GoalMode.FIXED && kind.canBeSmart
+    /** The goal moves by itself: a ramp, or beat (or below) recent. */
+    val smart: Boolean get() = mode == GoalMode.RAMP || mode == GoalMode.BEAT_RECENT
+
+    /**
+     * Whether the target is judged at all: switched on and with a goal. A calorie target set to
+     * [GoalMode.SHOW_ONLY] is on but sets no limit, so it gets no ring, no warning and no verdict.
+     */
+    val judged: Boolean get() = enabled && mode != GoalMode.SHOW_ONLY
+
+    /** The calorie target set to show what was logged, with no limit. */
+    val showOnly: Boolean get() = enabled && mode == GoalMode.SHOW_ONLY
 
     companion object {
         val defaults: List<Target> = listOf(
             Target(TargetKind.STEPS, TargetKind.STEPS.defaultGoal),
-            Target(TargetKind.CALORIES_MAX, TargetKind.CALORIES_MAX.defaultGoal),
+            // No made-up limit: show what Cronometer logged until the owner picks one.
+            Target(TargetKind.CALORIES_MAX, TargetKind.CALORIES_MAX.defaultGoal, mode = GoalMode.SHOW_ONLY),
             Target(TargetKind.ACTIVE_MINUTES, TargetKind.ACTIVE_MINUTES.defaultGoal),
             // Off until the sync shows your phone actually reports it.
             Target(TargetKind.ACTIVE_CALORIES, TargetKind.ACTIVE_CALORIES.defaultGoal, enabled = false),
@@ -103,9 +141,10 @@ data class Target(
         }
 
         /**
-         * Unknown or damaged entries are dropped; kinds missing from [text] get their default. Old
-         * three-field entries decode as Fixed. A damaged smart field is read as unset, and a mode
-         * the kind can't have (a smart calorie limit) as Fixed.
+         * Unknown or damaged entries are dropped; kinds missing from [text] get their default (so
+         * a missing calorie entry is Show only). Old three-field entries decode as Fixed, so a
+         * stored `CALORIES_MAX:2200:1` stays a fixed limit and `:0` stays off. A damaged smart
+         * field is read as unset, and a mode the kind can't have (Show only on steps) as Fixed.
          */
         fun decode(text: String?): List<Target> {
             val parsed = text.orEmpty().split(';').mapNotNull { part ->
@@ -116,7 +155,7 @@ data class Target(
                 fun date(i: Int) = bits.getOrNull(i)?.takeIf { it.isNotBlank() }
                     ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 val mode = GoalMode.entries.firstOrNull { it.name == bits.getOrNull(3) }
-                    ?.takeIf { kind.canBeSmart } ?: GoalMode.FIXED
+                    ?.takeIf { it in kind.modes } ?: GoalMode.FIXED
                 Target(
                     kind, goal, bits.getOrNull(2) != "0",
                     mode = mode,
@@ -219,7 +258,7 @@ object Targets {
         date: LocalDate? = day?.date,
         history: Map<LocalDate, HealthDay> = emptyMap(),
     ): List<TargetProgress> =
-        targets.filter { it.enabled }.map { t ->
+        targets.filter { it.judged }.map { t ->
             val value: Double? = when (t.kind) {
                 TargetKind.STEPS -> day?.steps?.toDouble()
                 TargetKind.CALORIES_MAX -> day?.caloriesIn
@@ -253,7 +292,7 @@ object Targets {
         val start = target.startDate
         if (start != null && date.isBefore(start)) return fixed
         return when (target.mode) {
-            GoalMode.FIXED -> fixed
+            GoalMode.FIXED, GoalMode.SHOW_ONLY -> fixed
             GoalMode.RAMP -> ramp(target, date) ?: fixed
             GoalMode.BEAT_RECENT -> beatRecent(target, date, history)
         }
@@ -263,19 +302,22 @@ object Targets {
      * Ramp: one step each Monday, in a straight line from the baseline (the week it started) to
      * the end goal (the week of the end date), so the end date is already at the goal. After the
      * end date it stays at the goal, and a baseline already at the goal means the goal from the
-     * start. Steps in between are rounded ([TargetKind.roundTo]) and never pass the goal.
+     * start. Steps in between are rounded ([TargetKind.roundTo]) and never pass the goal. An "at
+     * least" target ramps up; the calorie limit ramps down, the same way.
      */
     private fun ramp(t: Target, date: LocalDate): DayGoal? {
         val end = t.endGoal ?: return null
         val endDate = t.endDate ?: return null
         val baseline = t.baseline ?: return null
         val start = t.startDate ?: return null
-        if (baseline >= end) return DayGoal(end, GoalBasis.RAMP_DONE)
+        val down = t.kind.atMost
+        if (if (down) baseline <= end else baseline >= end) return DayGoal(end, GoalBasis.RAMP_DONE)
         val weeks = weeksBetween(start, endDate)
         val k = weeksBetween(start, date)
         if (k >= weeks || date.isAfter(endDate)) return DayGoal(end, GoalBasis.RAMP_DONE)
         val raw = baseline + (end - baseline).toDouble() * k / weeks
-        val goal = round(t.kind, raw).coerceAtMost(end).coerceAtLeast(t.kind.roundTo)
+        val rounded = round(t.kind, raw)
+        val goal = (if (down) rounded.coerceAtLeast(end) else rounded.coerceAtMost(end)).coerceAtLeast(t.kind.roundTo)
         return DayGoal(goal, GoalBasis.RAMPING)
     }
 
@@ -283,11 +325,20 @@ object Targets {
      * Beat recent: the week's goal is set on its Monday, from the median of the 14 days with
      * data before that Monday, times 1 + pct, rounded, and never below the floor. With fewer than
      * 3 days of data, the floor.
+     *
+     * Below recent (the calorie limit): the same median times 1 − pct, never below the floor
+     * ("Never below"), so it can't push the limit too low. With too little data: the typed
+     * limit, never below the floor, since the floor is a safety net rather than a goal.
      */
     private fun beatRecent(t: Target, date: LocalDate, history: Map<LocalDate, HealthDay>): DayGoal {
         val floor = t.floor ?: t.kind.defaultFloor
         val median = recentMedian(t.kind, history, before = mondayOf(date))
-            ?: return DayGoal(floor, GoalBasis.FLOOR)
+        if (t.kind.atMost) {
+            if (median == null) return DayGoal(maxOf(t.goal, floor), GoalBasis.FIXED)
+            val goal = round(t.kind, median * (1 - t.pct / 100.0))
+            return if (goal < floor) DayGoal(floor, GoalBasis.FLOOR, median) else DayGoal(goal, GoalBasis.MEDIAN, median)
+        }
+        if (median == null) return DayGoal(floor, GoalBasis.FLOOR)
         val goal = round(t.kind, median * (1 + t.pct / 100.0))
         return if (goal < floor) DayGoal(floor, GoalBasis.FLOOR, median) else DayGoal(goal, GoalBasis.MEDIAN, median)
     }
@@ -318,16 +369,35 @@ object Targets {
     /**
      * The median of the last [RECENT_DAYS] days with data before [before] (that day not
      * included), looking back at most [LOOKBACK_DAYS]. Null with fewer than [MIN_DATA_DAYS].
+     *
+     * Calories only count days with food logged. When the owner has a Food diary complete quest
+     * (the days carry [HealthDay.diaryComplete]), days marked complete are preferred: a half-logged
+     * day would drag the median down. With fewer than [MIN_DATA_DAYS] complete days, every
+     * logged day counts.
      */
     fun recentMedian(kind: TargetKind, history: Map<LocalDate, HealthDay>, before: LocalDate): Double? {
+        if (kind == TargetKind.CALORIES_MAX) {
+            val complete = recentValues(kind, history, before) { it.diaryComplete == true }
+            if (complete.size >= MIN_DATA_DAYS) return median(complete)
+        }
+        val values = recentValues(kind, history, before) { true }
+        return if (values.size < MIN_DATA_DAYS) null else median(values)
+    }
+
+    private fun recentValues(
+        kind: TargetKind,
+        history: Map<LocalDate, HealthDay>,
+        before: LocalDate,
+        keep: (HealthDay) -> Boolean,
+    ): List<Double> {
         val values = ArrayList<Double>(RECENT_DAYS)
         var d = before.minusDays(1)
         val stop = before.minusDays(LOOKBACK_DAYS)
         while (values.size < RECENT_DAYS && !d.isBefore(stop)) {
-            measured(kind, history[d])?.let { values += it }
+            history[d]?.takeIf(keep)?.let { day -> measured(kind, day)?.let { values += it } }
             d = d.minusDays(1)
         }
-        return if (values.size < MIN_DATA_DAYS) null else median(values)
+        return values
     }
 
     fun median(values: List<Double>): Double {
@@ -340,10 +410,12 @@ object Targets {
      * Switch [target] to [mode] on [today]. A smart mode records today as its start, and a ramp
      * records its baseline: the median of the last 14 days with data before today, or the typed
      * goal when there are fewer than 3. Missing settings get their defaults: the ramp ends at the
-     * typed goal 8 weeks from now; beat recent is +10% with a floor of half the usual goal.
+     * typed goal 8 weeks from now; beat recent is +10% (the calorie limit: −10%) with a floor of
+     * half the usual goal (the calorie limit: never below 1,200).
      */
     fun choose(target: Target, mode: GoalMode, today: LocalDate, history: Map<LocalDate, HealthDay>): Target {
-        if (mode == GoalMode.FIXED || !target.kind.canBeSmart) return target.copy(mode = GoalMode.FIXED)
+        if (mode !in target.kind.modes) return target.copy(mode = GoalMode.FIXED)
+        if (mode == GoalMode.FIXED || mode == GoalMode.SHOW_ONLY) return target.copy(mode = mode)
         val median = recentMedian(target.kind, history, before = today)
         return target.copy(
             mode = mode,
@@ -355,14 +427,18 @@ object Targets {
         )
     }
 
-    /** A ramp's step per week before rounding, or null when it isn't climbing. */
+    /**
+     * A ramp's step per week before rounding, or null when it isn't moving. Negative for the
+     * calorie limit, which ramps down.
+     */
     fun rampPerWeek(t: Target): Double? {
         val end = t.endGoal ?: return null
         val baseline = t.baseline ?: return null
         val start = t.startDate ?: return null
         val endDate = t.endDate ?: return null
         val weeks = weeksBetween(start, endDate)
-        if (baseline >= end || weeks <= 0) return null
+        val moving = if (t.kind.atMost) baseline > end else baseline < end
+        if (!moving || weeks <= 0) return null
         return (end - baseline).toDouble() / weeks
     }
 }

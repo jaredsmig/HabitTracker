@@ -399,6 +399,10 @@ class Ledger private constructor(
             val ordered = habits.sortedWith(compareBy({ it.sortOrder }, { it.id }))
             val diaryQuests = ordered.filter { it.autoRule is AutoRule.FoodDiaryComplete }
             val milestoneTracker = MilestoneTracker(milestones, milestoneEntries, health, start, today)
+            // The health history smart targets read, with each replayed day's food-diary verdict
+            // filled in as it is reached, so a calorie median can prefer complete days. A day's
+            // goal only reads days before its Monday, which are already in here.
+            val judgedHealth = HashMap(health)
             var date = start
             while (!date.isAfter(today)) {
                 val heatLevel = HeatLevel.of(heat)
@@ -410,6 +414,7 @@ class Ledger private constructor(
                     healthDay?.foodLogged == true && diaryToday.any { (manual[it.id to date] ?: 0) > 0 }
                 val ruleDay = if (diaryComplete == null) healthDay
                     else (healthDay ?: HealthDay(date)).copy(diaryComplete = diaryComplete)
+                if (diaryComplete != null) judgedHealth[date] = ruleDay!!
                 val dayOver = date.isBefore(today)
                 val rows = ArrayList<HabitDay>()
                 // The day's heat count (see heatFor). Today's is what midnight would judge if
@@ -676,7 +681,7 @@ class Ledger private constructor(
                 // tracking started don't count. A smart target's goal for the day comes from its
                 // settings and the health history, so a replay gives each day the goal it had.
                 val targetRows = if (date.isBefore(since)) emptyList() else
-                    Targets.evaluate(targets, healthDay, dayOver, date = date, history = health)
+                    Targets.evaluate(targets, healthDay, dayOver, date = date, history = judgedHealth)
                 // XP is quests done: targets are measures and a perfect day pays nothing extra
                 // (it still earns shields and cools heat). Heat taxes the lot.
                 val dayXp = (rows.sumOf { it.xp } * rules.xpMultiplier(heatLevel)).roundToLong()
