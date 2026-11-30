@@ -2,6 +2,7 @@ package com.breakingbadhabits.app.data.health
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
@@ -32,6 +33,9 @@ import javax.inject.Singleton
 import kotlin.reflect.KClass
 
 enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, CONNECTED }
+
+/** Whether Health Connect can be read while the app is closed (needed for background sync). */
+enum class BackgroundAccess { UNSUPPORTED, NOT_GRANTED, GRANTED }
 
 /** One nutrition record exactly as Health Connect handed it over, for the Vitals food log. */
 data class FoodEntry(
@@ -74,6 +78,33 @@ class HealthConnectManager @Inject constructor(
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
     )
+
+    /** Asked for separately from the data types: it only matters for the background sync. */
+    val backgroundPermission: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+    private val _background = MutableStateFlow(BackgroundAccess.UNSUPPORTED)
+    val background: StateFlow<BackgroundAccess> = _background.asStateFlow()
+
+    /**
+     * Background reading is a newer Health Connect feature, so availability is checked before
+     * the permission is ever asked for. Any failure reads as "unsupported", which simply leaves
+     * syncing to the times the app is open.
+     */
+    suspend fun refreshBackgroundAccess(): BackgroundAccess {
+        val client = client()
+        val access = if (client == null) BackgroundAccess.UNSUPPORTED else runCatching {
+            val available = client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+            when {
+                !available -> BackgroundAccess.UNSUPPORTED
+                backgroundPermission in client.permissionController.getGrantedPermissions() -> BackgroundAccess.GRANTED
+                else -> BackgroundAccess.NOT_GRANTED
+            }
+        }.getOrDefault(BackgroundAccess.UNSUPPORTED)
+        _background.value = access
+        return access
+    }
 
     private val _status = MutableStateFlow(HealthStatus.NEEDS_PERMISSION)
     val status: StateFlow<HealthStatus> = _status.asStateFlow()

@@ -12,6 +12,7 @@ import com.breakingbadhabits.app.data.update.ApkInstaller
 import com.breakingbadhabits.app.data.update.AppSwitcher
 import com.breakingbadhabits.app.data.update.UpdateOffer
 import com.breakingbadhabits.app.data.update.UpdateRepository
+import com.breakingbadhabits.app.work.WorkScheduler
 import com.breakingbadhabits.core.PreviewBuild
 import com.breakingbadhabits.core.PreviewBuilds
 import com.breakingbadhabits.core.UpdateAvailability
@@ -40,6 +41,7 @@ class MainViewModel @Inject constructor(
     private val installer: ApkInstaller,
     private val switcher: AppSwitcher,
     private val ynab: YnabRepository,
+    private val scheduler: WorkScheduler,
 ) : ViewModel() {
 
     private val ready = CompletableDeferred<Unit>()
@@ -72,6 +74,19 @@ class MainViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /**
+     * True when a reminder is switched on but the app has never asked to show notifications.
+     * The screen then asks once; after that the choice lives in Settings.
+     */
+    val shouldAskForNotifications: StateFlow<Boolean> =
+        combine(settings.reminders, settings.notificationsAsked) { reminders, asked ->
+            reminders.anyOn && !asked
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun notificationsAsked() {
+        viewModelScope.launch { settings.markNotificationsAsked() }
+    }
+
     private var lastSync = 0L
     private var lastBuildCheck = 0L
 
@@ -80,6 +95,15 @@ class MainViewModel @Inject constructor(
             _seed.value = bootstrapper.ensure()
             ready.complete(Unit)
             syncHealth(force = true)
+        }
+        viewModelScope.launch {
+            // Queue the background jobs. Both calls leave an already-waiting job alone, so this
+            // is safe on every start. BBH Lab keeps no data, so a background sync there would
+            // only wake the real app for nothing.
+            runCatching {
+                if (!AppChannel.isLab) scheduler.ensureBackgroundSync()
+                scheduler.applyReminders(settings.reminders.first(), replace = false)
+            }
         }
         viewModelScope.launch { updates.checkProduction() }
         refreshBuilds()
