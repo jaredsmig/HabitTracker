@@ -129,25 +129,58 @@ sealed interface AutoRule {
     }
 
     /**
-     * Done once every tracked account has been reconciled since the quest's period began: since
-     * Monday for a once-a-week quest, since the 1st for once a month.
+     * Done once every account it watches has been reconciled since the quest's period began:
+     * since Monday for a once-a-week quest, since the 1st for once a month. [accounts] holds YNAB
+     * account ids; empty means every open budget account. One quest can watch a single account,
+     * a group, or all of them, so reconciling can be split into several quests.
      */
-    data object BudgetReconciled : AutoRule {
-        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?): Int {
-            val on = day?.stalestReconciled ?: return 0
-            val since = periodStart ?: day.date
-            return if (!on.isBefore(since)) target else 0
+    data class BudgetReconciled(val accounts: Set<String> = emptySet()) : AutoRule {
+        /** Each watched account's last reconcile date (null: never), or null when not known. */
+        private fun dates(day: HealthDay): List<LocalDate?>? {
+            if (accounts.isEmpty()) {
+                if (day.reconciledOn.isNotEmpty()) return day.reconciledOn.values.toList()
+                if (day.reconcileAgeDays == null) return null
+                return listOf(day.stalestReconciled)
+            }
+            if (day.reconciledOn.isEmpty()) return null
+            // An account that has since closed simply drops out of the group.
+            return accounts.filter { it in day.reconciledOn }.map { day.reconciledOn[it] }.takeIf { it.isNotEmpty() }
         }
+
+        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?): Int {
+            if (day == null) return 0
+            val since = periodStart ?: day.date
+            val all = dates(day) ?: return 0
+            return if (all.all { it != null && !it.isBefore(since) }) target else 0
+        }
+
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
             if (day?.budgetChecked != true) return "YNAB not checked yet today"
             val since = periodStart ?: day.date
-            val on = day.stalestReconciled ?: return "An account has never been reconciled"
-            return if (!on.isBefore(since)) "All accounts reconciled since ${shortDate(since)}"
-            else "Oldest reconcile: ${shortDate(on)} (needs one since ${shortDate(since)})"
+            val all = dates(day) ?: return "No account data from YNAB yet"
+            val done = all.count { it != null && !it.isBefore(since) }
+            val noun = if (all.size == 1) "account" else "accounts"
+            if (done == all.size) {
+                return (if (all.size == 1) "Reconciled" else "All ${all.size} $noun reconciled") +
+                    " since ${shortDate(since)}"
+            }
+            val oldest = all.filter { it == null || it.isBefore(since) }
+                .minWithOrNull(nullsFirst(naturalOrder<LocalDate>()))
+            val tail = if (oldest == null) "one never reconciled" else "oldest ${shortDate(oldest)}"
+            return if (all.size == 1) "Needs a reconcile since ${shortDate(since)} · last ${oldest?.let(::shortDate) ?: "never"}"
+            else "$done of ${all.size} reconciled since ${shortDate(since)} · $tail"
         }
-        override val describe = "Auto: YNAB accounts reconciled"
-        override val explain =
-            "Done once every tracked YNAB account has been reconciled since this period began."
+
+        override val describe get() =
+            if (accounts.isEmpty()) "Auto: all YNAB accounts reconciled"
+            else "Auto: ${accounts.size} YNAB account${if (accounts.size == 1) "" else "s"} reconciled"
+
+        override val explain get() = when (accounts.size) {
+            0 -> "Done once every budget account in YNAB has"
+            1 -> "Done once the chosen account has"
+            else -> "Done once all ${accounts.size} chosen accounts have"
+        } + " been reconciled since this period began (Monday for weekly, the 1st for monthly)."
+
         override val source get() = AutoSource.BUDGET
     }
 }

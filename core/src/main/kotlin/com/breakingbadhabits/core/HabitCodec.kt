@@ -45,7 +45,7 @@ object HabitCodec {
         is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
         AutoRule.BudgetClean -> "ynabclean"
-        AutoRule.BudgetReconciled -> "ynabrecon"
+        is AutoRule.BudgetReconciled -> "ynabrecon" + rule.accounts.sorted().joinToString(",").let { if (it.isEmpty()) "" else ":$it" }
     }
 
     /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
@@ -65,8 +65,12 @@ object HabitCodec {
             "meals" -> AutoRule.MealsLogged
             "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
             "ynabclean" -> AutoRule.BudgetClean
-            // "ynabrecon:N" was the old "within N days" form; it now means "since this period began".
-            "ynabrecon" -> AutoRule.BudgetReconciled
+            // "ynabrecon:N" was the old "within N days" form; it now means "since this period began",
+            // for every account. Otherwise the argument lists the account ids the quest watches.
+            "ynabrecon" -> AutoRule.BudgetReconciled(
+                if (arg.isEmpty() || arg.all(Char::isDigit)) emptySet()
+                else arg.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            )
             "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }

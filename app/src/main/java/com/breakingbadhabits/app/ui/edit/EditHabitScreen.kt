@@ -31,6 +31,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -183,9 +184,39 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     "overspent. Connect YNAB in Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
             }
             if (f.autoKind == AutoKind.YNAB_RECONCILED) {
-                Text("Completes once every tracked account has been reconciled since the period began: since " +
-                    "Monday for once a week, since the 1st for once a month. Pick the schedule above and the " +
-                    "accounts in Settings → YNAB.", color = Bbh.TextDim, fontSize = 13.sp)
+                Text("Completes once the accounts below have all been reconciled since the period began: since " +
+                    "Monday for once a week, since the 1st for once a month. Pick one account, a group, or all. " +
+                    "Want them separate? Make one reconcile quest per account or group.",
+                    color = Bbh.TextDim, fontSize = 13.sp)
+                val accounts by vm.ynabAccounts.collectAsStateWithLifecycle()
+                val connected by vm.ynabConnected.collectAsStateWithLifecycle()
+                LaunchedEffect(Unit) { vm.loadYnabAccounts() }
+                when {
+                    !connected -> Text("Connect YNAB in Settings to pick accounts.", color = Bbh.Hazmat, fontSize = 13.sp)
+                    accounts.isEmpty() -> Text("Loading accounts from YNAB…", color = Bbh.TextDim, fontSize = 13.sp)
+                    else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = f.reconAccounts.isEmpty(),
+                            onClick = { vm.edit { it.copy(reconAccounts = emptySet()) } },
+                            label = { Text("All accounts") },
+                        )
+                        accounts.forEach { a ->
+                            FilterChip(
+                                selected = a.id in f.reconAccounts,
+                                onClick = {
+                                    vm.edit {
+                                        it.copy(reconAccounts = if (a.id in it.reconAccounts) it.reconAccounts - a.id else it.reconAccounts + a.id)
+                                    }
+                                },
+                                label = { Text(a.name) },
+                            )
+                        }
+                    }
+                }
+                // An account picked earlier that YNAB no longer lists (closed) is simply ignored.
+                if (f.reconAccounts.isNotEmpty() && accounts.isNotEmpty() && f.reconAccounts.none { id -> accounts.any { it.id == id } }) {
+                    Text("None of the chosen accounts are open any more; pick again.", color = Bbh.Hazmat, fontSize = 13.sp)
+                }
             }
             if (f.autoKind != AutoKind.NONE) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

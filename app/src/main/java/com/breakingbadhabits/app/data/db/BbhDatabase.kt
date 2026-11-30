@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class,
         BudgetDayEntity::class, MilestoneEntity::class, MilestoneEntryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -55,6 +55,13 @@ abstract class BbhDatabase : RoomDatabase() {
          * v5: milestones and their hand-entered values. Must match MilestoneEntity and
          * MilestoneEntryEntity exactly — Room validates it.
          */
+        /** v6: per-account reconcile dates on a budget day. Matches BudgetDayEntity.reconciled. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `budget_days` ADD COLUMN `reconciled` TEXT")
+            }
+        }
+
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

@@ -70,8 +70,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setReconcileAccounts(ids: Set<String>) { viewModelScope.launch { ynabRepo.setReconcileAccounts(ids) } }
-
     /** Add one of the two YNAB quests: categorize daily, or reconcile weekly / monthly. */
     fun addYnabQuest(rule: AutoRule, schedule: Schedule) {
         viewModelScope.launch {

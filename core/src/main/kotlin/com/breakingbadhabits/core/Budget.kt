@@ -44,6 +44,31 @@ data class BudgetCheck(
          */
         fun mergeClean(before: Boolean?, now: Boolean): Boolean = before == true || now
 
+        /**
+         * Per-account reconcile dates as stored on a budget day: `id=2026-11-28;id2=never`.
+         * Ids only; account names are never stored.
+         */
+        fun encodeReconciled(map: Map<String, LocalDate?>): String? =
+            map.entries.sortedBy { it.key }.joinToString(";") { (id, d) -> "$id=${d ?: "never"}" }.ifEmpty { null }
+
+        fun decodeReconciled(text: String?): Map<String, LocalDate?> =
+            text.orEmpty().split(';').mapNotNull { part ->
+                val id = part.substringBefore('=', "").trim()
+                if (id.isEmpty()) return@mapNotNull null
+                val d = part.substringAfter('=').trim()
+                id to (if (d == "never") null else runCatching { LocalDate.parse(d) }.getOrNull())
+            }.toMap()
+
+        /**
+         * Folding a new look into the day's record: each account keeps the latest reconcile date
+         * seen that day, so a later check can only add to what was done. Accounts that have since
+         * closed are kept for that day.
+         */
+        fun mergeReconciled(before: Map<String, LocalDate?>, now: Map<String, LocalDate?>): Map<String, LocalDate?> =
+            (before.keys + now.keys).associateWith { id ->
+                listOfNotNull(before[id], now[id]).maxOrNull()
+            }
+
         fun mergeAge(before: Int?, now: Int?): Int? = when {
             before == null -> now
             now == null -> before
