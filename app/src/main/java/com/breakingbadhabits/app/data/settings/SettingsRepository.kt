@@ -5,9 +5,12 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.core.Pause
+import com.breakingbadhabits.core.PenaltyStyle
 import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.Target
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,6 +63,36 @@ class SettingsRepository @Inject constructor(
         val eveningOn = booleanPreferencesKey("reminder_evening_on")
         val eveningAt = intPreferencesKey("reminder_evening_at")
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
+        val penaltyStyle = stringPreferencesKey("penalty_style")
+        val pausedDays = stringSetPreferencesKey("paused_days")
+    }
+
+    /** Which penalty rules the game runs under. Forgiving unless the owner picks Classic. */
+    val penaltyStyle: Flow<PenaltyStyle> = context.dataStore.data.map { prefs ->
+        PenaltyStyle.entries.firstOrNull { it.name == prefs[Keys.penaltyStyle] } ?: PenaltyStyle.FORGIVING
+    }
+
+    suspend fun setPenaltyStyle(style: PenaltyStyle) {
+        context.dataStore.edit { it[Keys.penaltyStyle] = style.name }
+    }
+
+    /** Pause days (sick, travelling): never judged. Past ones are kept, as history. */
+    val pausedDays: Flow<Set<LocalDate>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.pausedDays].orEmpty().mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
+    }
+
+    suspend fun setPausedDays(days: Set<LocalDate>) {
+        context.dataStore.edit { prefs -> prefs[Keys.pausedDays] = days.map { it.toString() }.toSet() }
+    }
+
+    /** Pause from today through [until]. Replaces any pause already running. */
+    suspend fun pauseUntil(until: LocalDate) {
+        val today = LocalDate.now()
+        setPausedDays(Pause.resume(pausedDays.first(), today) + Pause.range(today, until))
+    }
+
+    suspend fun resumeFromPause() {
+        setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
     }
 
     /**

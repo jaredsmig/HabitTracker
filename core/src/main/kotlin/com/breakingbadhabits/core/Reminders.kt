@@ -16,9 +16,13 @@ object Reminders {
     const val DEFAULT_MORNING_MINUTES = 8 * 60
     const val DEFAULT_EVENING_MINUTES = 20 * 60
 
-    /** Quests still asking for something today: due, and neither skipped nor snoozed. */
+    /**
+     * Quests still asking for something today: due, and neither skipped nor snoozed. A pause
+     * day (sick, travelling) asks for nothing, so neither reminder speaks on one.
+     */
     private fun open(day: DaySummary?): List<HabitDay> =
-        day?.habits.orEmpty().filter { it.due && !it.skipped && !it.snoozed && !it.complete }
+        if (day == null || day.paused) emptyList()
+        else day.habits.filter { it.due && !it.skipped && !it.snoozed && !it.complete }
 
     private fun quests(n: Int) = if (n == 1) "1 quest" else "$n quests"
 

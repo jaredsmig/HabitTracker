@@ -39,6 +39,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.text.input.KeyboardType
 import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.ui.components.GameGuideDialog
+import com.breakingbadhabits.app.ui.components.PauseControl
+import com.breakingbadhabits.core.HeatLevel
+import com.breakingbadhabits.core.Pause
+import com.breakingbadhabits.core.PenaltyRules
+import com.breakingbadhabits.core.PenaltyStyle
+import kotlinx.coroutines.flow.map
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
 import androidx.compose.material3.Text
@@ -94,6 +100,21 @@ class SettingsViewModel @Inject constructor(
     fun checkYnab() { viewModelScope.launch { ynabRepo.sync(force = true) } }
     fun chooseYnabPlan(plan: PlanDto) { viewModelScope.launch { ynabRepo.choosePlan(plan) } }
     fun disconnectYnab() { viewModelScope.launch { ynabRepo.disconnect() } }
+
+    val penaltyStyle: StateFlow<PenaltyStyle> =
+        settings.penaltyStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PenaltyStyle.FORGIVING)
+
+    fun setPenaltyStyle(style: PenaltyStyle) {
+        viewModelScope.launch { settings.setPenaltyStyle(style) }
+    }
+
+    /** The last day of the pause running today, or null when not paused. */
+    val pausedUntil: StateFlow<LocalDate?> = settings.pausedDays
+        .map { Pause.until(it, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun pause(until: LocalDate) { viewModelScope.launch { settings.pauseUntil(until) } }
+    fun resume() { viewModelScope.launch { settings.resumeFromPause() } }
 
     val popupStyle: StateFlow<PopupStyle> =
         settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
@@ -160,6 +181,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val ynab by vm.ynab.collectAsStateWithLifecycle()
+    val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
+    val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -200,6 +223,34 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                     }
                 }
             }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "PENALTY STYLE") {
+            Text("How hard a missed quest lands. Switching re-scores your whole history under the other rules; " +
+                "nothing is lost and you can switch back.", color = Bbh.TextDim, fontSize = 12.sp)
+            PenaltyStyle.entries.forEach { style ->
+                val selected = penaltyStyle == style
+                val rules = PenaltyRules.of(style)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, if (selected) Bbh.Crystal else Bbh.Outline, RoundedCornerShape(8.dp))
+                        .clickable { vm.setPenaltyStyle(style) }.padding(10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(style.label + if (selected) "  ✓" else "", fontWeight = FontWeight.Bold)
+                        Text(style.blurb, color = Bbh.TextDim, fontSize = 12.sp)
+                        Text(
+                            "XP tax: ${rules.taxPercent(HeatLevel.HOT)}% when Hot, " +
+                                "${rules.taxPercent(HeatLevel.WANTED)}% when Wanted",
+                            color = Bbh.TextDim, fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "PAUSE") {
+            PauseControl(pausedUntil, onPause = vm::pause, onResume = vm::resume)
         }
 
         SystemPanel(Modifier.fillMaxWidth(), title = "DAILY TARGETS") {
@@ -330,7 +381,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
         }
     }
 
-    if (guide) GameGuideDialog(onDismiss = { guide = false })
+    if (guide) GameGuideDialog(rules = PenaltyRules.of(penaltyStyle), onDismiss = { guide = false })
 
     pendingImport?.let { uri ->
         AlertDialog(

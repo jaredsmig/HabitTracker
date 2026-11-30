@@ -17,7 +17,8 @@ class RemindersTest {
         habits: List<Habit>,
         checkins: List<Checkin> = emptyList(),
         marks: List<DayMark> = emptyList(),
-    ) = Ledger.compute(habits, checkins, emptyMap(), mon, mon, marks).day(mon)
+        paused: Set<LocalDate> = emptySet(),
+    ) = Ledger.compute(habits, checkins, emptyMap(), mon, mon, marks, paused = paused).day(mon)
 
     @Test fun `morning counts what is still to do`() {
         val m = Reminders.morning(day(listOf(habit(1), habit(2), habit(3)), listOf(Checkin(1, mon, 1))))!!
@@ -52,6 +53,13 @@ class RemindersTest {
         val marks = listOf(DayMark(1, mon, MarkKind.SKIP), DayMark(2, mon, MarkKind.SNOOZE))
         assertNull(Reminders.evening(day(listOf(habit(1), habit(2)), marks = marks)))
         assertNull(Reminders.morning(day(listOf(habit(1), habit(2)), marks = marks)))
+    }
+
+    @Test fun `a paused day sends nothing, morning or evening`() {
+        val paused = day(listOf(habit(1), habit(2)), paused = setOf(mon))
+        assertTrue(paused!!.paused)
+        assertNull(Reminders.morning(paused))
+        assertNull(Reminders.evening(paused))
     }
 
     @Test fun `only flexible quests left means no heat warning`() {

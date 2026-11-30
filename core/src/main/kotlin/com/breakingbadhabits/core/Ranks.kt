@@ -26,12 +26,17 @@ enum class Rank(
     }
 }
 
-/** How hot things are. Misses build heat; clean days burn it off. Heat taxes the XP you earn. */
+/**
+ * How hot things are. Misses build heat; clean days burn it off. Heat taxes the XP you earn.
+ *
+ * [xpMultiplier] is the Classic tax. What actually applies depends on the penalty style: ask
+ * [PenaltyRules.xpMultiplier] and [PenaltyRules.blurb], which also word the tax.
+ */
 enum class HeatLevel(val min: Int, val label: String, val xpMultiplier: Double, val blurb: String) {
     COLD(0, "Cold", 1.0, "Nobody's looking."),
     WARM(25, "Warm", 1.0, "Someone noticed a missed day or two."),
-    HOT(50, "Hot", 0.85, "The DEA has questions. XP −15%."),
-    WANTED(75, "Wanted", 0.6, "Your face is on a board. XP −40% until you cool off."),
+    HOT(50, "Hot", 0.85, "The DEA has questions."),
+    WANTED(75, "Wanted", 0.6, "Your face is on a board."),
     ;
 
     companion object {
