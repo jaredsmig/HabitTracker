@@ -125,7 +125,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions {
+        jvmTarget = "17"
+        // Health Connect's feature-availability check (is background reading supported?) has been
+        // an opt-in API. Opting in here keeps the build working whether or not this version of
+        // the library still marks it experimental: an unknown marker is only a warning.
+        freeCompilerArgs = freeCompilerArgs + "-opt-in=androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi"
+    }
 
     buildFeatures {
         compose = true
@@ -169,6 +175,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.health.connect)
     implementation(libs.reorderable)
+    implementation(libs.androidx.work.runtime)
 
     testImplementation(libs.junit)
 }

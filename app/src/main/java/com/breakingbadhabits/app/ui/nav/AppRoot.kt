@@ -24,7 +24,14 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.breakingbadhabits.app.work.Notifier
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +77,21 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
     val installing by vm.installing.collectAsStateWithLifecycle()
     val unseen by vm.unseenBuilds.collectAsStateWithLifecycle()
     val labUpdate by vm.labUpdateAvailable.collectAsStateWithLifecycle()
+
+    // Reminders are on by default, and Android 13+ shows nothing until the owner agrees. Ask
+    // once, after the first screen is up; from then on it is a switch in Settings.
+    val askForNotifications by vm.shouldAskForNotifications.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(askForNotifications, seed) {
+        if (askForNotifications && seed != null) {
+            vm.notificationsAsked()
+            if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(context)) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
 
