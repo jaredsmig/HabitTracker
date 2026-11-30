@@ -131,7 +131,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
 private fun xpText(): String =
     "A day pays for the share of it you did, not for how many quests it had. Everything due done is a good " +
         "day: ${Leveling.GOOD_DAY_XP} XP. 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good " +
-        "day pays the same, so adding quests never earns more. A skip counts as two thirds done. Perfect day: " +
+        "day pays the same, so adding quests never earns more. A skip earns no XP but costs only a third of a miss. Perfect day: " +
         "+${Leveling.PERFECT_BONUS}, the only bonus. Targets are just measures; milestones pay their own " +
         "one-off reward. Heat can tax what a day pays (see Heat), and a weak day can lose XP (see Missed days)."
 

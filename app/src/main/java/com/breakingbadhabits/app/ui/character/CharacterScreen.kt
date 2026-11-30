@@ -186,7 +186,7 @@ private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<H
         LabelWithInfo(
             "Perfect day: +${Leveling.PERFECT_BONUS}",
             "A day pays its share done: 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good day is " +
-                "${Leveling.GOOD_DAY_XP}, so adding quests never earns more. A skip counts two thirds. The " +
+                "${Leveling.GOOD_DAY_XP}, so adding quests never earns more. A skip earns no XP. The " +
                 "perfect-day +${Leveling.PERFECT_BONUS} is the only bonus; targets are measures, and milestones pay " +
                 "their own one-off reward.",
             color = Bbh.Cash, fontWeight = FontWeight.SemiBold, infoTitle = "How a day pays",

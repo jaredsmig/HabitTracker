@@ -68,14 +68,14 @@ class DecayTest {
         assertEquals(60L, l.day(thu)!!.xp)
     }
 
-    @Test fun `a skip counts as two thirds done`() {
+    @Test fun `a skip counts as two thirds done for losses but earns nothing`() {
         val l = ledger(quests(3), done(1L..2L, mon), today = tue).day(mon)!!
         assertEquals(2.0 / 3, l.doneShare!!, 1e-9)
         val skipped = Ledger.compute(quests(3), done(1L..2L, mon), emptyMap(), mon, tue,
             marks = listOf(DayMark(3, mon, MarkKind.SKIP))).day(mon)!!
-        // (3 − 1/3) / 3 = 0.889.
+        // Judged (3 − 1/3) / 3 = 0.889, but the skip pays nothing: 2 of 3 done earns 67.
         assertEquals(8.0 / 9, skipped.doneShare!!, 1e-9)
-        assertEquals(89L, skipped.xp)
+        assertEquals(67L, skipped.xp)
     }
 
     @Test fun `a day with nothing judged earns and loses nothing`() {

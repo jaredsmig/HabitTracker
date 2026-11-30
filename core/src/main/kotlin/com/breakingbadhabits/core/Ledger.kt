@@ -713,6 +713,8 @@ class Ledger private constructor(
                 // What the day earns comes from its share done. A pause day still pays for what was
                 // done (worked out before its count is dropped below), but is never judged.
                 val earnShare = Leveling.doneShare(judgedCount, settledMisses + honestMisses, skips)
+                // What pays XP: a skip earns nothing (it still costs only a third of a miss in losses).
+                val paidShare = Leveling.paidShare(judgedCount, settledMisses + honestMisses, skips)
                 val earnJudged = judgedCount
                 val earnBy = judgedBy.toMap()
                 val earnMissed = missedBy.toMap()
@@ -741,7 +743,7 @@ class Ledger private constructor(
                 // the lot. For today: as if the day ended now. [share] is what the day is judged by
                 // (losses, shields); a pause day has none.
                 val share = if (pausedDay) null else earnShare
-                val dayXp = (Leveling.dayXp(earnShare) * rules.xpMultiplier(heatLevel)).roundToLong()
+                val dayXp = (Leveling.dayXp(paidShare) * rules.xpMultiplier(heatLevel)).roundToLong()
                 totalXp += dayXp
                 // Each row shows its part of the share (before tax and boost): what the quest
                 // history adds up. The day's total above is what counts.
@@ -751,7 +753,7 @@ class Ledger private constructor(
                         val id = rows[i].habit.id
                         if (!seen.add(id)) return@forEach
                         val n = earnBy[id] ?: return@forEach
-                        val done = n - (earnMissed[id] ?: 0) - (earnSkipped[id] ?: 0).toDouble() / SKIPS_PER_MISS
+                        val done = (n - (earnMissed[id] ?: 0) - (earnSkipped[id] ?: 0)).toDouble()
                         val xp = (Leveling.GOOD_DAY_XP * done / earnJudged).roundToLong()
                         if (xp > 0 && !rows[i].skipped) rows[i] = rows[i].copy(xp = xp)
                     }
