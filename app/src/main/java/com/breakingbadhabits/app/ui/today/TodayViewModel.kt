@@ -67,8 +67,11 @@ data class SyncStatus(
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
 sealed interface SystemEvent {
     data class Progress(val name: String, val emoji: String, val xpDelta: Long, val done: Boolean) : SystemEvent
-    data class Parked(val name: String, val emoji: String, val kind: MarkKind) : SystemEvent
+    /** A skip or snooze. [heat] is what a skip adds, worked out before it lands; null for a snooze. */
+    data class Parked(val name: String, val emoji: String, val kind: MarkKind, val heat: Int? = null) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
+    /** Heat drained enough XP to drop a level (Classic). [newRank] is set when the rank fell too. */
+    data class LevelLost(val level: Int, val newRank: Rank?) : SystemEvent
     /** A milestone checkpoint, completion, or partial payout that just landed. */
     data class MilestoneHit(val event: MilestoneEvent) : SystemEvent
 }
@@ -106,6 +109,7 @@ class TodayViewModel @Inject constructor(
     private var lastXp: Long? = null
     private var lastLevel: Int? = null
     private var lastMilestoneXp: Long? = null
+    private var lastDrained: Long? = null
     private var seenMilestoneHits: Set<String>? = null
     private var pending: HabitDay? = null
 
@@ -175,13 +179,18 @@ class TodayViewModel @Inject constructor(
         if (seen != null) hits.filterKeys { it !in seen }.values.forEach { _events.trySend(SystemEvent.MilestoneHit(it)) }
         seenMilestoneHits = hits.keys
 
+        // XP heat drained overnight (Classic) is not a quest's doing: keep it out of the popup.
+        val drained = game.ledger.days.values.sumOf { it.xpDrained }
+        val drainDelta = drained - (lastDrained ?: drained)
+        lastDrained = drained
+
         val tapped = pending
         val before = lastXp
         if (tapped != null && before != null) {
             // The first new state after a tap answers it, even when the tap earned nothing (a
             // quest Health Connect had already completed) — otherwise the message would wait and
             // attach itself to some later, unrelated change.
-            val delta = xp - before - milestoneDelta
+            val delta = xp - before - milestoneDelta + drainDelta
             if (delta != 0L) {
                 val now = game.ledger.day(selected.value)?.habits?.firstOrNull { it.habit.id == tapped.habit.id }
                 _events.trySend(SystemEvent.Progress(tapped.habit.name, tapped.habit.emoji, delta, now?.complete == true))
@@ -193,6 +202,12 @@ class TodayViewModel @Inject constructor(
             val rankBefore = Rank.forLevel(previous)
             val rankNow = Rank.forLevel(level)
             _events.trySend(SystemEvent.LevelUp(level, rankNow.takeIf { it != rankBefore }))
+        }
+        // Announced only when a drain did it, not when undoing a check takes a level back.
+        if (previous != null && level < previous && drainDelta > 0) {
+            val rankBefore = Rank.forLevel(previous)
+            val rankNow = Rank.forLevel(level)
+            _events.trySend(SystemEvent.LevelLost(level, rankNow.takeIf { it != rankBefore }))
         }
         lastXp = xp
         lastLevel = level
@@ -259,7 +274,9 @@ class TodayViewModel @Inject constructor(
         val date = selected.value
         if (kind != null) {
             lastUndo = { repo.setMark(row.habit.id, date, null) }
-            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind))
+            // Heat is relative to the day's size, so the popup asks the ledger what this skip costs.
+            val heat = if (kind == MarkKind.SKIP) lastGame?.ledger?.heatForSkip(row, date) else null
+            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind, heat))
         }
         viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
     }

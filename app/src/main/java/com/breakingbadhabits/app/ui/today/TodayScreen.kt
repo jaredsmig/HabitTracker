@@ -73,7 +73,6 @@ import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
-import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.MilestoneEventKind
@@ -103,6 +102,7 @@ fun TodayScreen(
     var syncPanel by remember { mutableStateOf(false) }
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
+    var levelLost by remember { mutableStateOf<SystemEvent.LevelLost?>(null) }
     var milestoneHits by remember { mutableStateOf<List<MilestoneEvent>>(emptyList()) }
 
     LaunchedEffect(Unit) {
@@ -124,10 +124,11 @@ fun TodayScreen(
                     id = ++n,
                     header = if (event.kind == MarkKind.SKIP) "SKIPPED" else "SNOOZED TO TOMORROW",
                     name = event.name, emoji = event.emoji,
-                    amount = if (event.kind == MarkKind.SKIP) "+${Ledger.HEAT_PER_SKIP} heat" else null,
+                    amount = if (event.kind == MarkKind.SKIP) "+${event.heat ?: 0} heat" else null,
                     positive = false, undoable = true,
                 )
                 is SystemEvent.LevelUp -> levelUp = event
+                is SystemEvent.LevelLost -> levelLost = event
                 // Several can land at once (a jump past two checkpoints): show them together.
                 is SystemEvent.MilestoneHit -> milestoneHits = milestoneHits + event.event
             }
@@ -202,6 +203,7 @@ fun TodayScreen(
                     done = ui.doneCount,
                     due = ui.dueCount,
                     xp = daySummary?.xp ?: 0L,
+                    drained = daySummary?.xpDrained ?: 0L,
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
                     onAdd = { onEdit(0) },
@@ -364,6 +366,28 @@ fun TodayScreen(
             containerColor = Bbh.Surface1,
         )
     }
+
+    levelLost?.let { event ->
+        AlertDialog(
+            onDismissRequest = { levelLost = null },
+            confirmButton = { TextButton(onClick = { levelLost = null }) { Text("Continue") } },
+            title = { Text("[SYSTEM] LEVEL LOST", style = BbhType.Label, fontSize = 14.sp, color = Bbh.Danger) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    event.newRank?.let { Avatar(it, size = 120.dp) }
+                    Text("Heat drained you back to level ${event.level}.", style = BbhType.Title, fontSize = 20.sp)
+                    event.newRank?.let {
+                        Spacer(Modifier.size(Space.sm))
+                        Text("Rank lost. Back to: ${it.title}", color = Bbh.Danger, fontWeight = FontWeight.Bold)
+                        Text(it.tagline, color = Bbh.Muted, style = BbhType.BodySmall)
+                    }
+                    Spacer(Modifier.size(Space.sm))
+                    Text("Cool off below Hot and the drain stops.", color = Bbh.Muted, style = BbhType.BodySmall)
+                }
+            },
+            containerColor = Bbh.Surface1,
+        )
+    }
 }
 
 private fun dayTitle(date: LocalDate): String {
@@ -384,6 +408,8 @@ private fun DayHeader(
     done: Int,
     due: Int,
     xp: Long,
+    /** XP heat drained the night after this day (Classic). Shown apart: the day didn't earn it. */
+    drained: Long,
     hideCompleted: Boolean,
     onToggleHide: () -> Unit,
     onAdd: () -> Unit,
@@ -393,6 +419,10 @@ private fun DayHeader(
             Column(Modifier.weight(1f)) {
                 Text(dayTitle(date), style = BbhType.ScreenTitle, fontSize = 21.sp, color = Bbh.Text)
                 Text("$done of $due quests · $xp XP", style = BbhType.Caption, color = Bbh.Muted)
+                if (drained > 0) {
+                    Text("−$drained XP drained by heat that night", style = BbhType.Caption, color = Bbh.Danger,
+                        fontWeight = FontWeight.SemiBold)
+                }
             }
             IconButton(onClick = onToggleHide) {
                 Icon(
@@ -442,6 +472,10 @@ private fun PlayerBar(game: GameState) {
         ) {
             Chip("Heat ${ledger.heat} · ${heat.label}", heatColor(heat))
             if (ledger.pendingHeat > 0) Chip("+${ledger.pendingHeat} tonight if left undone", Bbh.Hazmat)
+            // Classic only (Forgiving never drains): where tonight would leave heat costs XP.
+            if (ledger.tonightDrain > 0) {
+                Chip("−${ledger.tonightDrain} XP tonight (${HeatLevel.of(ledger.tonightHeat).label})", Bbh.Danger)
+            }
             ledger.purity?.let { Chip("Purity %.1f%%".format(it), Bbh.Crystal) }
             if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak} clean", Bbh.Rust)
             if (ledger.rules.shields && ledger.shields > 0) Chip("🛡 ${ledger.shields}", Bbh.Crystal)

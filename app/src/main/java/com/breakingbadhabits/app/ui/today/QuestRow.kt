@@ -88,11 +88,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * What skipping [row] on [date] costs in heat. The one place the app asks, so a change to how
- * heat is counted only has to be made here.
+ * What skipping [row] on [date] costs in heat (or, once skipped, cost), from the same count
+ * midnight uses. The one place the screens ask.
  */
-@Suppress("UNUSED_PARAMETER")
-fun skipHeatFor(ledger: Ledger?, row: HabitDay, date: LocalDate): Int = Ledger.HEAT_PER_SKIP
+fun skipHeatFor(ledger: Ledger?, row: HabitDay, date: LocalDate): Int = ledger?.heatForSkip(row, date) ?: 0
 
 /** Whether [row] can be skipped (or snoozed) on the day shown: due, untouched, fixed-schedule. */
 fun canPark(row: HabitDay, future: Boolean): Boolean =

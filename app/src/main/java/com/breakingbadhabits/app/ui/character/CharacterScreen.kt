@@ -52,6 +52,7 @@ import com.breakingbadhabits.app.ui.milestones.MilestonesPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
+import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Rank
@@ -174,13 +175,24 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
             Text("${ledger.heat} / 100", style = BbhType.Caption, color = Bbh.Muted)
         }
         MeterBar(ledger.heat / 100f, color = heatColor(level))
-        Text(rules.blurb(level), color = Bbh.TextDim, fontSize = 13.sp)
+        Text(rules.blurb(level), color = Bbh.Text, style = BbhType.BodySmall)
         Text(
-            "Each missed quest adds ${Ledger.HEAT_PER_MISS}, a skip ${Ledger.HEAT_PER_SKIP}. A perfect day burns off " +
+            "A day with everything missed adds ${Ledger.HEAT_FOR_BLANK_DAY}; half missed adds " +
+                "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. A skip costs a third of a miss. A perfect day burns off " +
                 "${Ledger.HEAT_COOL_PERFECT}; any work burns off ${Ledger.HEAT_COOL_ACTIVE}." +
                 if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
-            color = Bbh.TextDim, fontSize = 12.sp,
+            color = Bbh.Muted, style = BbhType.Caption,
         )
+        if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
+            // Classic's level-down rule, set apart: it is the one way to lose progress.
+            Text(
+                "A night that ends Hot drains ${rules.drainPercent(HeatLevel.HOT)}% of your level's XP span; Wanted " +
+                    "drains ${rules.drainPercent(HeatLevel.WANTED)}%. Stay hot and you can drop a level.",
+                color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                    .background(Bbh.Danger.copy(alpha = .12f)).padding(Space.sm),
+            )
+        }
         if (rules.shields) {
             Text("🛡 Shields: ${ledger.shields} of ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
             Text(
@@ -188,14 +200,14 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
                     if (ledger.shields >= rules.maxShields) "You are holding the most you can."
                     else "Next one in ${rules.perfectDaysPerShield - ledger.shieldProgress} perfect " +
                         "day${if (rules.perfectDaysPerShield - ledger.shieldProgress == 1) "" else "s"}.",
-                color = Bbh.TextDim, fontSize = 12.sp,
+                color = Bbh.Muted, style = BbhType.Caption,
             )
         }
         if (rules.redemption) {
             Text(
                 "At ${rules.redemptionFromHeat} heat or more, finishing ${rules.redemptionQuests} quests in a day burns " +
                     "off ${rules.redemptionCool} extra.",
-                color = Bbh.TextDim, fontSize = 12.sp,
+                color = Bbh.Muted, style = BbhType.Caption,
             )
         }
         ledger.purity?.let { Text("Purity (last 7 days): %.1f%%".format(it), color = Bbh.Crystal) }

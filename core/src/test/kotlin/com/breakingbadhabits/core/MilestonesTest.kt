@@ -94,7 +94,8 @@ class MilestonesTest {
         assertEquals(MilestoneState.REACHED, s.state)
         assertEquals(d(10), s.reachedOn)
         assertEquals(m.rewardXp + 3 * Milestones.checkpointXp(m), s.xpEarned)
-        assertEquals(s.xpEarned, l.totalXp)
+        // Classic drains XP on nights that end Hot or Wanted; the payout itself is not docked.
+        assertEquals(s.xpEarned - l.days.values.sumOf { it.xpDrained }, l.totalXp)
     }
 
     @Test fun `reaching it today wipes heat at once`() {
