@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -59,6 +60,7 @@ import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.QuestDayState
 import com.breakingbadhabits.core.QuestHistory
@@ -245,10 +247,13 @@ fun QuestDetailSheet(
                     Text("Edit")
                 }
                 if (habit.link != null) {
-                    OutlinedButton(onClick = onLink) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(18.dp))
+                    // A video picker opens its own sheet, so this one steps aside first.
+                    val picker = LinkSpec.decode(habit.link) is LinkSpec.VideoPicker
+                    OutlinedButton(onClick = { if (picker) close(onLink) else onLink() }) {
+                        Icon(if (picker) Icons.Filled.PlayArrow else Icons.AutoMirrored.Filled.OpenInNew, null,
+                            modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(Space.xs))
-                        Text("Open link")
+                        Text(if (picker) "Pick a video" else "Open link")
                     }
                 }
             }

@@ -69,6 +69,7 @@ fun SyncSection(vm: SettingsViewModel) {
     HealthPanel(vm, sync.report)
     FoodPanel(vm)
     YnabPanel(vm)
+    YoutubePanel()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "BACKGROUND SYNC") {
         if (AppChannel.isLab) {
