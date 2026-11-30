@@ -8,9 +8,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class,
-        BudgetDayEntity::class,
+        BudgetDayEntity::class, MilestoneEntity::class, MilestoneEntryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -19,6 +19,8 @@ abstract class BbhDatabase : RoomDatabase() {
     abstract fun healthDays(): HealthDayDao
     abstract fun dayMarks(): DayMarkDao
     abstract fun budgetDays(): BudgetDayDao
+    abstract fun milestones(): MilestoneDao
+    abstract fun milestoneEntries(): MilestoneEntryDao
 
     companion object {
         /** v2: skips and snoozes. Must match DayMarkEntity exactly — Room validates it. */
@@ -45,6 +47,26 @@ abstract class BbhDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `budget_days` (`date` TEXT NOT NULL, `clean` INTEGER NOT NULL, " +
                         "`reconcileAgeDays` INTEGER, `uncategorized` INTEGER NOT NULL, " +
                         "`unapproved` INTEGER NOT NULL, `checkedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))"
+                )
+            }
+        }
+
+        /**
+         * v5: milestones and their hand-entered values. Must match MilestoneEntity and
+         * MilestoneEntryEntity exactly — Room validates it.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `milestones` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `emoji` TEXT NOT NULL, `measure` TEXT NOT NULL, " +
+                        "`unit` TEXT NOT NULL, `startValue` REAL NOT NULL, `targetValue` REAL NOT NULL, " +
+                        "`startDate` TEXT NOT NULL, `dueDate` TEXT NOT NULL, `habitId` INTEGER, " +
+                        "`rewardXp` INTEGER NOT NULL, `extendedFrom` INTEGER)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `milestone_entries` (`milestoneId` INTEGER NOT NULL, " +
+                        "`date` TEXT NOT NULL, `value` REAL NOT NULL, PRIMARY KEY(`milestoneId`, `date`))"
                 )
             }
         }

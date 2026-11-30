@@ -11,11 +11,15 @@ import com.breakingbadhabits.app.data.db.toCheckin
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.app.data.db.toHabit
 import com.breakingbadhabits.app.data.db.toHealthDay
+import com.breakingbadhabits.app.data.db.toEntry
+import com.breakingbadhabits.app.data.db.toMilestone
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.Milestone
+import com.breakingbadhabits.core.MilestoneEntry
 import com.breakingbadhabits.core.Reorder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,7 +63,15 @@ class HabitRepository @Inject constructor(
         db.budgetDays().observeAll(),
     ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) }
 
-    val state: Flow<GameState> = combine(inputs, settings.trackingSince, today, settings.targets) { input, since, day, targets ->
+    /** Milestones and their hand-entered values, already in core form. */
+    private val milestoneInputs: Flow<Pair<List<Milestone>, List<MilestoneEntry>>> = combine(
+        db.milestones().observeAll(),
+        db.milestoneEntries().observeAll(),
+    ) { goals, entries -> goals.mapNotNull { it.toMilestone() } to entries.map { it.toEntry() } }
+
+    val state: Flow<GameState> = combine(
+        inputs, settings.trackingSince, today, settings.targets, milestoneInputs,
+    ) { input, since, day, targets, (milestones, milestoneEntries) ->
         val habits = input.habits.map { it.toHabit() }
         val health = input.health.map { it.toHealthDay() }.associateBy { it.date }.toMutableMap()
         // YNAB's per-day facts ride on the same per-day record the auto rules read.
@@ -72,6 +84,8 @@ class HabitRepository @Inject constructor(
             habits, input.checkins.map { it.toCheckin() }, health, since, day,
             input.marks.mapNotNull { it.toMark() },
             targets,
+            milestones,
+            milestoneEntries,
         )
         GameState(habits, ledger)
     }

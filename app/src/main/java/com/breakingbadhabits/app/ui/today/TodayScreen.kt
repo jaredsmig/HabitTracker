@@ -76,6 +76,11 @@ import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.Reward
 import com.breakingbadhabits.app.ui.components.RewardPopup
 import com.breakingbadhabits.app.ui.components.TargetsStrip
+import com.breakingbadhabits.app.ui.milestones.MilestoneCard
+import com.breakingbadhabits.app.ui.milestones.forDisplay
+import com.breakingbadhabits.core.MilestoneEvent
+import com.breakingbadhabits.core.MilestoneEventKind
+import com.breakingbadhabits.core.MilestoneState
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.HabitCodec
@@ -92,12 +97,18 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 @Composable
-fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
+fun TodayScreen(
+    onEdit: (Long) -> Unit,
+    onSettings: () -> Unit,
+    onMilestones: () -> Unit,
+    vm: TodayViewModel = hiltViewModel(),
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
+    var milestoneHits by remember { mutableStateOf<List<MilestoneEvent>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         var n = 0L
@@ -122,6 +133,8 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     positive = false, undoable = true,
                 )
                 is SystemEvent.LevelUp -> levelUp = event
+                // Several can land at once (a jump past two checkpoints): show them together.
+                is SystemEvent.MilestoneHit -> milestoneHits = milestoneHits + event.event
             }
         }
     }
@@ -168,6 +181,12 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             ui.game?.let { game -> item { PlayerBar(game, onSettings) } }
             val dayTargets = ui.game?.ledger?.day(ui.date)?.targets.orEmpty()
             if (dayTargets.isNotEmpty()) item { TargetsStrip(dayTargets, targetStyle) }
+            // The one or two milestones closest to their date; the rest are on the Player tab.
+            val openMilestones = ui.game?.ledger?.milestones.orEmpty().forDisplay()
+                .filter { it.state == MilestoneState.OPEN }.take(2)
+            items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
+                MilestoneCard(status, onClick = onMilestones)
+            }
             item { WeekStrip(ui.date, onSelect = vm::select) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -244,6 +263,39 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             }
         }
         RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
+    }
+
+    if (milestoneHits.isNotEmpty()) {
+        val reached = milestoneHits.any { it.kind == MilestoneEventKind.REACHED }
+        AlertDialog(
+            onDismissRequest = { milestoneHits = emptyList() },
+            confirmButton = { TextButton(onClick = { milestoneHits = emptyList() }) { Text("Continue") } },
+            title = {
+                Text(if (reached) "[SYSTEM] MILESTONE REACHED" else "[SYSTEM] MILESTONE", fontFamily = SystemFont,
+                    color = if (reached) Bbh.Cash else Bbh.Crystal)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    milestoneHits.forEach { hit ->
+                        Column {
+                            Text("${hit.emoji}  ${hit.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(
+                                when (hit.kind) {
+                                    MilestoneEventKind.CHECKPOINT -> "${hit.percent}% of the way there."
+                                    MilestoneEventKind.REACHED -> "You made it. Heat wiped to zero."
+                                    MilestoneEventKind.PARTIAL ->
+                                        "The date passed at ${hit.percent}%. You're paid for how far you got, and you can set a new date for the rest."
+                                },
+                                color = Bbh.TextDim, fontSize = 13.sp,
+                            )
+                            Text("+" + "%,d".format(hit.xp) + " XP", color = Bbh.Hazmat, fontWeight = FontWeight.Bold,
+                                fontFamily = SystemFont)
+                        }
+                    }
+                }
+            },
+            containerColor = Bbh.Surface,
+        )
     }
 
     levelUp?.let { event ->

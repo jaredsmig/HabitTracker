@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Leveling
+import com.breakingbadhabits.core.Milestones
 import com.breakingbadhabits.core.Targets
 
 /** The rules of the game in plain words. Numbers come from the code, so they can't go stale. */
@@ -46,6 +47,11 @@ fun GameGuideDialog(onDismiss: () -> Unit) {
                     "cools. You never lose XP or levels.")
                 Section("Skip and snooze", "Swipe left fast to skip a quest (a little heat, streak paused). Drag left " +
                     "slowly for options, including snooze: nothing lost today, but you owe it twice tomorrow.")
+                Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
+                    "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +
+                    "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}), and wipes your heat to zero. Passing 25%, 50% and " +
+                    "75% of the way pays ${Milestones.CHECKPOINT_SHARE_PERCENT}% of that each. If the date passes first, " +
+                    "you're paid for how far you got and can set a new date for the rest.")
                 Section("Purity", "The share of your quests you did over the last 7 days. Just a score.")
                 Section("Cash", "Your total XP shown as a pile of money. For fun, for now.")
             }

@@ -11,6 +11,7 @@ import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.util.Links
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.HabitDay
+import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.Rank
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,6 +44,8 @@ sealed interface SystemEvent {
     data class Progress(val name: String, val emoji: String, val xpDelta: Long, val done: Boolean) : SystemEvent
     data class Parked(val name: String, val emoji: String, val kind: MarkKind) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
+    /** A milestone checkpoint, completion, or partial payout that just landed. */
+    data class MilestoneHit(val event: MilestoneEvent) : SystemEvent
 }
 
 @HiltViewModel
@@ -75,6 +78,8 @@ class TodayViewModel @Inject constructor(
 
     private var lastXp: Long? = null
     private var lastLevel: Int? = null
+    private var lastMilestoneXp: Long? = null
+    private var seenMilestoneHits: Set<String>? = null
     private var pending: HabitDay? = null
 
     private val hideCompleted = settingsRepo.hideCompleted
@@ -118,13 +123,25 @@ class TodayViewModel @Inject constructor(
         lastGame = game
         val xp = game.ledger.totalXp
         val level = game.ledger.level.level
+
+        // Milestone payouts announce themselves, and are kept out of the quest popup's figure.
+        val milestoneXp = game.ledger.milestones.sumOf { it.xpEarned }
+        val milestoneDelta = milestoneXp - (lastMilestoneXp ?: milestoneXp)
+        lastMilestoneXp = milestoneXp
+        val hits = game.ledger.days.values.flatMap { it.milestoneEvents }
+            .associateBy { "${it.milestoneId}:${it.kind}:${it.percent}" }
+        val seen = seenMilestoneHits
+        // The first state is the baseline: only what lands after it is news.
+        if (seen != null) hits.filterKeys { it !in seen }.values.forEach { _events.trySend(SystemEvent.MilestoneHit(it)) }
+        seenMilestoneHits = hits.keys
+
         val tapped = pending
         val before = lastXp
         if (tapped != null && before != null) {
             // The first new state after a tap answers it, even when the tap earned nothing (a
             // quest Health Connect had already completed) — otherwise the message would wait and
             // attach itself to some later, unrelated change.
-            val delta = xp - before
+            val delta = xp - before - milestoneDelta
             if (delta != 0L) {
                 val now = game.ledger.day(selected.value)?.habits?.firstOrNull { it.habit.id == tapped.habit.id }
                 _events.trySend(SystemEvent.Progress(tapped.habit.name, tapped.habit.emoji, delta, now?.complete == true))

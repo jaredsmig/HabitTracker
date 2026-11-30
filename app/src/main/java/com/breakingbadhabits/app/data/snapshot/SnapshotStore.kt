@@ -23,6 +23,8 @@ class SnapshotStore @Inject constructor(
         healthDays = db.healthDays().all(),
         marks = db.dayMarks().all(),
         budgetDays = db.budgetDays().all(),
+        milestones = db.milestones().all(),
+        milestoneEntries = db.milestoneEntries().all(),
     )
 
     /** Replace everything with [snap]. All or nothing. */
@@ -32,12 +34,16 @@ class SnapshotStore @Inject constructor(
             db.healthDays().deleteAll()
             db.dayMarks().deleteAll()
             db.budgetDays().deleteAll()
+            db.milestoneEntries().deleteAll()
+            db.milestones().deleteAll()
             db.habits().deleteAll()
             db.habits().insertAll(snap.habits)
             db.checkins().upsertAll(snap.checkins)
             db.healthDays().upsertAll(snap.healthDays)
             db.dayMarks().upsertAll(snap.marks)
             db.budgetDays().upsertAll(snap.budgetDays)
+            db.milestones().insertAll(snap.milestones)
+            db.milestoneEntries().upsertAll(snap.milestoneEntries)
         }
         snap.trackingSince?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?.let { settings.setTrackingSince(it) }

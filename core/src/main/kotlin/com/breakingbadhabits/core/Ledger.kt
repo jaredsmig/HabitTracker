@@ -68,6 +68,8 @@ data class DaySummary(
     val perfect: Boolean,
     val heatAtStart: Int,
     val targets: List<TargetProgress> = emptyList(),
+    /** Milestone checkpoints and payouts that landed on this day. Their XP is part of [xp]. */
+    val milestoneEvents: List<MilestoneEvent> = emptyList(),
 ) {
     private val judged get() = habits.filter { it.due && it.strict }
     val dueUnits: Int get() = judged.sumOf { it.target }
@@ -96,6 +98,8 @@ class Ledger private constructor(
     private val finishedOnce: Set<Long>,
     /** Snoozes made today, owed tomorrow. */
     private val carryTomorrow: Map<Long, Int>,
+    /** Where every milestone stands today. */
+    val milestones: List<MilestoneStatus> = emptyList(),
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -192,6 +196,8 @@ class Ledger private constructor(
             today: LocalDate,
             marks: List<DayMark> = emptyList(),
             targets: List<Target> = emptyList(),
+            milestones: List<Milestone> = emptyList(),
+            milestoneEntries: List<MilestoneEntry> = emptyList(),
         ): Ledger {
             val markOf = marks.associateBy { it.habitId to it.date }
             /** Snoozed occurrences owed today, and the ones being pushed to tomorrow. */
@@ -213,6 +219,7 @@ class Ledger private constructor(
             // A check-in from before tracking started (backfilling last week) still counts.
             val start = (checkins.map { it.date } + since).min().let { minOf(it, today) }
             val ordered = habits.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val milestoneTracker = MilestoneTracker(milestones, milestoneEntries, health, start, today)
             var date = start
             while (!date.isAfter(today)) {
                 val heatLevel = HeatLevel.of(heat)
@@ -376,7 +383,12 @@ class Ledger private constructor(
                     if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
                 dayXp = (dayXp * heatLevel.xpMultiplier).roundToLong()
                 totalXp += dayXp
-                days[date] = DaySummary(date, rows, dayXp, perfect, heat, targetRows)
+                // Milestone payouts are added after the heat tax: a long-earned reward isn't docked.
+                val milestoneDay = milestoneTracker.advance(date, rows)
+                totalXp += milestoneDay.xp
+                days[date] = DaySummary(
+                    date, rows, dayXp + milestoneDay.xp, perfect, heat, targetRows, milestoneDay.events,
+                )
 
                 // Heat only moves when a day is over.
                 if (dayOver) {
@@ -388,12 +400,17 @@ class Ledger private constructor(
                     }
                     heat = heat.coerceIn(0, HEAT_MAX)
                 }
+                // Reaching a milestone wipes heat clean, there and then.
+                if (milestoneDay.wipeHeat) heat = 0
                 carryIn = carryOut
                 carryOut = HashMap()
                 date = date.plusDays(1)
             }
 
-            return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn)
+            return Ledger(
+                today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn,
+                milestoneTracker.statuses(),
+            )
         }
     }
 }
