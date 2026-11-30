@@ -1,5 +1,19 @@
 package com.breakingbadhabits.app.ui.character
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.breakingbadhabits.app.ui.components.BbhCard
+import com.breakingbadhabits.app.ui.components.StatTile
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Radius
+import com.breakingbadhabits.app.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -78,27 +92,42 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
     val money = NumberFormat.getCurrencyInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = Space.screen, end = Space.screen, top = Space.md, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
-        Avatar(ledger.rank, size = 200.dp)
-        Text(ledger.rank.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(ledger.rank.tagline, color = Bbh.TextDim, textAlign = TextAlign.Center)
-        TextButton(onClick = { guide = true }) { Text("How does this work?", color = Bbh.Crystal) }
+        // The hero: who you are right now.
+        BbhCard(Modifier.fillMaxWidth(), contentPadding = Space.lg) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Box(
+                    Modifier.size(200.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Bbh.Primary.copy(alpha = .18f), Color.Transparent))),
+                    contentAlignment = Alignment.Center,
+                ) { Avatar(ledger.rank, size = 184.dp) }
+                Text("LV ${ledger.level.level} · RANK ${ledger.rank.ordinal + 1} OF ${Rank.entries.size}",
+                    style = BbhType.Label, color = Bbh.Primary)
+                Text(ledger.rank.title, style = BbhType.ScreenTitle, fontSize = 26.sp, color = Bbh.Text,
+                    textAlign = TextAlign.Center)
+                Text(ledger.rank.tagline, style = BbhType.BodySmall, color = Bbh.Muted, textAlign = TextAlign.Center)
+                TextButton(onClick = { guide = true }) { Text("How does this work?", color = Bbh.Primary) }
+            }
+        }
 
         SystemPanel(Modifier.fillMaxWidth(), title = "STATUS") {
-            Text("Level ${ledger.level.level}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            MeterBar(ledger.level.fraction)
-            Text("${ledger.level.xpIntoLevel} / ${ledger.level.xpForLevel} XP to level ${ledger.level.level + 1}",
-                color = Bbh.TextDim, fontFamily = SystemFont, fontSize = 12.sp)
-            ledger.rank.next?.let {
-                Text("Next rank: ${it.title} at level ${it.minLevel}", color = Bbh.Hazmat, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("Level ${ledger.level.level}", style = BbhType.Title, modifier = Modifier.weight(1f))
+                Text("${ledger.level.xpIntoLevel} / ${ledger.level.xpForLevel} XP", style = BbhType.Caption, color = Bbh.Muted)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                StatBlock("Total XP", NumberFormat.getIntegerInstance().format(ledger.totalXp))
-                StatBlock("Cash stacked", money.format(ledger.cash))
-                StatBlock("Clean days", "${ledger.cleanStreak}")
+            MeterBar(ledger.level.fraction)
+            ledger.rank.next?.let {
+                Text("Next rank: ${it.title} at level ${it.minLevel}", color = Bbh.Hazmat, style = BbhType.BodySmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                StatTile(NumberFormat.getIntegerInstance().format(ledger.totalXp), "Total XP", Modifier.weight(1f),
+                    color = Bbh.Primary)
+                StatTile(money.format(ledger.cash), "Cash stacked", Modifier.weight(1f), color = Bbh.Cash)
+                StatTile("${ledger.cleanStreak}", "Clean days", Modifier.weight(1f), color = Bbh.Rust)
             }
         }
 
@@ -117,22 +146,21 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
         SystemPanel(Modifier.fillMaxWidth(), title = "THE LADDER") {
             Rank.entries.forEach { r ->
                 val reached = ledger.level.level >= r.minLevel
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (reached) "■" else "□", color = if (reached) Bbh.Crystal else Bbh.TextDim, fontFamily = SystemFont)
-                    Text("  Lv ${r.minLevel}", Modifier.padding(end = 8.dp), color = Bbh.TextDim, fontFamily = SystemFont, fontSize = 12.sp)
-                    Text(r.title, fontWeight = if (r == ledger.rank) FontWeight.Bold else FontWeight.Normal,
-                        color = if (reached) Bbh.Text else Bbh.TextDim)
+                val current = r == ledger.rank
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                        .background(if (current) Bbh.Primary.copy(alpha = .12f) else Color.Transparent)
+                        .padding(horizontal = Space.sm, vertical = Space.xs + Space.xxs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (reached) "■" else "□", color = if (reached) Bbh.Primary else Bbh.Muted, fontFamily = SystemFont)
+                    Text("  LV ${r.minLevel}", Modifier.width(64.dp), color = Bbh.Muted, style = BbhType.Label,
+                        letterSpacing = 1.sp)
+                    Text(r.title, style = BbhType.Body, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                        color = if (reached) Bbh.Text else Bbh.Muted)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StatBlock(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(label, color = Bbh.TextDim, fontSize = 12.sp)
     }
 }
 
@@ -141,7 +169,10 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
     val level = ledger.heatLevel
     val rules = ledger.rules
     SystemPanel(Modifier.fillMaxWidth(), title = "HEAT", accent = heatColor(level)) {
-        Text("${level.label} · ${ledger.heat}/100", fontWeight = FontWeight.Bold, color = heatColor(level))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(level.label, style = BbhType.Title, color = heatColor(level), modifier = Modifier.weight(1f))
+            Text("${ledger.heat} / 100", style = BbhType.Caption, color = Bbh.Muted)
+        }
         MeterBar(ledger.heat / 100f, color = heatColor(level))
         Text(rules.blurb(level), color = Bbh.TextDim, fontSize = 13.sp)
         Text(

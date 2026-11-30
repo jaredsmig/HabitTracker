@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.breakingbadhabits.app.ui.components.Chip
+import com.breakingbadhabits.app.ui.components.EmptyState
+import com.breakingbadhabits.app.ui.components.ScreenHeader
+import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
@@ -61,21 +64,22 @@ fun MilestonesScreen(
 ) {
     val list by vm.milestones.collectAsStateWithLifecycle()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Milestones", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            IconButton(onClick = onNew) { Icon(Icons.Filled.Add, "New milestone", tint = Bbh.Crystal) }
+        ScreenHeader("Milestones", onBack = onBack, edge = 0.dp) {
+            IconButton(onClick = onNew) { Icon(Icons.Filled.Add, "New milestone", tint = Bbh.Primary) }
         }
         val items = list ?: return@Column
         if (items.isEmpty()) {
-            SystemPanel(Modifier.fillMaxWidth(), title = "NO MILESTONES YET") {
-                Text("A milestone is a goal with a deadline, like reaching a weight by a date. Reaching one pays a " +
-                    "big XP reward and wipes your heat.")
-                Button(onClick = onNew) { Text("Set a milestone") }
-            }
+            EmptyState(
+                emoji = "🎯",
+                title = "No milestones yet",
+                body = "A milestone is a goal with a deadline, like reaching a weight by a date. Reaching one pays a " +
+                    "big XP reward and wipes your heat.",
+                action = { Button(onClick = onNew) { Text("Set a milestone") } },
+            )
         }
         items.forEach { status -> MilestoneCard(status, onClick = { onOpen(status.milestone.id) }) }
     }
@@ -95,15 +99,14 @@ fun MilestoneDetailScreen(
     var confirmDelete by remember { mutableStateOf(false) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
         val status = ui.status
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(status?.milestone?.name ?: "Milestone", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        ScreenHeader(status?.milestone?.name ?: "Milestone", onBack = onBack, edge = 0.dp) {
             if (status != null && status.state != MilestoneState.REACHED && status.state != MilestoneState.MISSED) {
-                IconButton(onClick = { onEdit(status.milestone.id) }) { Icon(Icons.Filled.Edit, "Edit", tint = Bbh.TextDim) }
+                IconButton(onClick = { onEdit(status.milestone.id) }) { Icon(Icons.Filled.Edit, "Edit", tint = Bbh.Muted) }
             }
         }
         if (!ui.loaded) return@Column

@@ -40,6 +40,8 @@ import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.MilestoneRepository
 import com.breakingbadhabits.app.ui.components.SystemPanel
+import com.breakingbadhabits.app.ui.components.ScreenHeader
+import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.Milestone
@@ -181,13 +183,11 @@ fun MilestoneEditScreen(onDone: () -> Unit, vm: MilestoneEditViewModel = hiltVie
     val isNew = f.id == 0L
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(if (isNew) "New milestone" else "Edit milestone", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
+        ScreenHeader(if (isNew) "New milestone" else "Edit milestone", onBack = onDone, edge = 0.dp)
 
         SystemPanel(title = "MILESTONE") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,6 +1,16 @@
 package com.breakingbadhabits.app.ui.vitals
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.breakingbadhabits.app.ui.components.EmptyState
+import com.breakingbadhabits.app.ui.components.ScreenHeader
+import com.breakingbadhabits.app.ui.components.StatTile
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Radius
+import com.breakingbadhabits.app.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,9 +111,11 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
     val backgroundLauncher = rememberLauncherForActivityResult(vm.permissionContract) { vm.refreshBackground() }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
+        ScreenHeader("Vitals", subtitle = "What your phone measured", edge = 0.dp)
         SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
             when (status) {
                 HealthStatus.CONNECTED -> {
@@ -150,14 +162,15 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
 
         val today = days.firstOrNull { it.date == LocalDate.now() }
         SystemPanel(Modifier.fillMaxWidth(), title = "TODAY") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Big("Steps", today?.steps?.let { "%,d".format(it) } ?: "—")
-                Big("Eaten", today?.caloriesIn?.let { "%,.0f kcal".format(it) } ?: "—")
-                Big("Weight", today?.weightLb?.let { "%.1f lb".format(it) } ?: "—")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                StatTile(today?.steps?.let { "%,d".format(it) } ?: "—", "Steps", Modifier.weight(1f), color = Bbh.Primary)
+                StatTile(today?.caloriesIn?.let { "%,.0f".format(it) } ?: "—", "kcal eaten", Modifier.weight(1f))
+                StatTile(today?.weightLb?.let { "%.1f".format(it) } ?: "—", "lb", Modifier.weight(1f))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Big("Meals", today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—")
-                Big("Workouts", today?.exercises?.takeIf { it.isNotEmpty() }?.joinToString { it.label } ?: "—")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                StatTile(today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—", "Meals", Modifier.weight(1f))
+                StatTile(today?.exercises?.takeIf { it.isNotEmpty() }?.joinToString { it.label } ?: "—", "Workouts",
+                    Modifier.weight(2f))
             }
         }
 
@@ -183,26 +196,33 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
             }
         }
 
-        SystemPanel(Modifier.fillMaxWidth(), title = "LAST 14 DAYS") {
-            if (days.isEmpty()) Text("Nothing synced yet.", color = Bbh.TextDim)
-            days.forEach { d ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(d.date.format(DateTimeFormatter.ofPattern("EEE M/d")), Modifier.weight(1.1f), fontFamily = SystemFont, fontSize = 12.sp)
-                    Text(d.steps?.let { "%,d".format(it) } ?: "—", Modifier.weight(1f), fontFamily = SystemFont, fontSize = 12.sp)
-                    Text(d.caloriesIn?.let { "%,.0f".format(it) } ?: "—", Modifier.weight(1f), fontFamily = SystemFont, fontSize = 12.sp)
-                    Text(d.weightLb?.let { "%.1f".format(it) } ?: "—", Modifier.weight(.8f), fontFamily = SystemFont, fontSize = 12.sp)
+        if (days.isEmpty()) {
+            EmptyState(
+                emoji = "📡",
+                title = "Nothing synced yet",
+                body = "Once Health Connect is connected, the last two weeks of steps, food and weight show up here.",
+            )
+        } else {
+            SystemPanel(Modifier.fillMaxWidth(), title = "LAST 14 DAYS") {
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("Day" to 1.1f, "Steps" to 1f, "kcal" to 1f, "lb" to .8f).forEach { (h, w) ->
+                        Text(h.uppercase(), Modifier.weight(w), style = BbhType.Label, letterSpacing = 1.sp, color = Bbh.Muted)
+                    }
+                }
+                days.forEachIndexed { i, d ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.xs))
+                            .background(if (i % 2 == 0) Bbh.Surface2 else Color.Transparent)
+                            .padding(vertical = Space.xs),
+                    ) {
+                        Text(d.date.format(DateTimeFormatter.ofPattern("EEE M/d")), Modifier.weight(1.1f), style = BbhType.Caption)
+                        Text(d.steps?.let { "%,d".format(it) } ?: "—", Modifier.weight(1f), style = BbhType.Caption)
+                        Text(d.caloriesIn?.let { "%,.0f".format(it) } ?: "—", Modifier.weight(1f), style = BbhType.Caption)
+                        Text(d.weightLb?.let { "%.1f".format(it) } ?: "—", Modifier.weight(.8f), style = BbhType.Caption)
+                    }
                 }
             }
-            Text("date · steps · kcal · lb", color = Bbh.TextDim, fontSize = 11.sp)
         }
-    }
-}
-
-@Composable
-private fun Big(label: String, value: String) {
-    Column {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text(label, color = Bbh.TextDim, fontSize = 12.sp)
     }
 }
 

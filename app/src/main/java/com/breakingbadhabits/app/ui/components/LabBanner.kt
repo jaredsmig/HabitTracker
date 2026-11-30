@@ -1,6 +1,13 @@
 package com.breakingbadhabits.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Radius
+import com.breakingbadhabits.app.ui.theme.Space
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,9 +80,10 @@ fun LabBanner(
     LaunchedEffect(expanded, pr) {
         if (expanded && pr != null) notesVm.load(pr, branch)
     }
-    Column(modifier.fillMaxWidth().background(Bbh.Hazmat).statusBarsPadding()) {
+    Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.height(36.dp),
+            Modifier.fillMaxWidth().background(Bbh.Hazmat).statusBarsPadding()
+                .clickable { expanded = !expanded }.height(36.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HazardBlock()
@@ -86,52 +94,63 @@ fun LabBanner(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             if (updateAvailable) {
-                TextButton(onClick = onSwitchBuild, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                TextButton(onClick = onSwitchBuild, contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text("↑ Update", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
             Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Details",
                 tint = Color.Black, modifier = Modifier.padding(end = 6.dp))
         }
+        // The details open as a dark system panel under the stripe, labelled in hazard yellow so
+        // it still reads as the test build's, and closed off by a full-width hazard stripe.
         AnimatedVisibility(expanded) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(featureName, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(
-                    when (seed) {
-                        LabSeed.REAL_PROGRESS -> "Testing environment. Started from a copy of your real progress; nothing here is saved."
-                        else -> "Testing environment with sample data. Nothing here is saved."
-                    },
-                    color = Color.Black.copy(alpha = .8f), fontSize = 12.sp, lineHeight = 15.sp,
-                )
-                // Leaving the Lab lives here, behind a tap on the stripe, so it can't be hit by
-                // accident while reaching for the top of the screen.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = onBackToMain,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Bbh.Hazmat),
-                    ) { Text("← Back to main") }
-                    OutlinedButton(
-                        onClick = onSwitchBuild,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
-                    ) { Text("Switch build") }
-                }
-                val maxNotes = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+            Column(Modifier.fillMaxWidth().background(Bbh.Surface1)) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = maxNotes).verticalScroll(rememberScrollState())
-                        .padding(top = 6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = Space.screen, vertical = Space.md),
+                    verticalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
-                    if (pr == null) {
-                        Text("A local test build has no PR, so there are no notes.",
-                            color = Color.Black.copy(alpha = .8f), fontSize = 12.sp)
-                    } else {
-                        BuildNotesView(
-                            state = allNotes[pr],
-                            color = Color.Black,
-                            codeBackground = Color.Black.copy(alpha = .12f),
-                            onRetry = { notesVm.load(pr, branch) },
-                        )
+                    Text("[ TEST BUILD ]", style = BbhType.Label, color = Bbh.Hazmat)
+                    Text(featureName, style = BbhType.Title, color = Bbh.Text)
+                    Text(
+                        when (seed) {
+                            LabSeed.REAL_PROGRESS -> "Testing environment. Started from a copy of your real progress; nothing here is saved."
+                            else -> "Testing environment with sample data. Nothing here is saved."
+                        },
+                        style = BbhType.BodySmall, color = Bbh.Muted,
+                    )
+                    // Leaving the Lab lives here, behind a tap on the stripe, so it can't be hit by
+                    // accident while reaching for the top of the screen.
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = onBackToMain,
+                            colors = ButtonDefaults.buttonColors(containerColor = Bbh.Hazmat, contentColor = Color.Black),
+                        ) { Text("← Back to main") }
+                        OutlinedButton(
+                            onClick = onSwitchBuild,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Bbh.Hazmat),
+                            border = BorderStroke(1.dp, Bbh.Hazmat.copy(alpha = .7f)),
+                        ) { Text("Switch build") }
+                    }
+                    val maxNotes = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = maxNotes)
+                            .clip(RoundedCornerShape(Radius.md)).background(Bbh.Surface2)
+                            .verticalScroll(rememberScrollState()).padding(Space.md),
+                    ) {
+                        if (pr == null) {
+                            Text("A local test build has no PR, so there are no notes.",
+                                style = BbhType.Caption, color = Bbh.Muted)
+                        } else {
+                            BuildNotesView(
+                                state = allNotes[pr],
+                                color = Bbh.Text,
+                                codeBackground = Bbh.Surface3,
+                                onRetry = { notesVm.load(pr, branch) },
+                            )
+                        }
                     }
                 }
+                HazardStripe(Modifier.fillMaxWidth().height(6.dp))
             }
         }
     }
@@ -141,6 +160,22 @@ fun LabBanner(
 @Composable
 private fun HazardBlock() {
     Canvas(Modifier.width(28.dp).height(36.dp).clipToBounds()) {
+        val w = 7f * density
+        var x = -size.height
+        while (x < size.width) {
+            drawPath(Path().apply {
+                moveTo(x, size.height); lineTo(x + w, size.height)
+                lineTo(x + w + size.height, 0f); lineTo(x + size.height, 0f); close()
+            }, Color.Black)
+            x += w * 2
+        }
+    }
+}
+
+/** Black-and-yellow stripes across the full width: the bottom edge of the open banner. */
+@Composable
+private fun HazardStripe(modifier: Modifier) {
+    Canvas(modifier.background(Bbh.Hazmat).clipToBounds()) {
         val w = 7f * density
         var x = -size.height
         while (x < size.width) {

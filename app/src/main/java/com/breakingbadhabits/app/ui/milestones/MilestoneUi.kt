@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.app.ui.components.BbhCard
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.MilestoneState
 import com.breakingbadhabits.core.MilestoneStatus
@@ -82,8 +85,8 @@ fun statusLine(s: MilestoneStatus): String {
 @Composable
 fun CheckpointBar(status: MilestoneStatus, modifier: Modifier = Modifier, height: Dp = 12.dp) {
     val fill = stateColor(status)
-    val track = Bbh.SurfaceHigh
-    val tick = Bbh.Background
+    val track = Bbh.Surface3
+    val tick = Bbh.Surface1
     val paceColor = Bbh.Text
     val showPace = status.state == MilestoneState.OPEN
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -106,28 +109,18 @@ fun CheckpointBar(status: MilestoneStatus, modifier: Modifier = Modifier, height
 /** A milestone as a card: name, bar, one status line. */
 @Composable
 fun MilestoneCard(status: MilestoneStatus, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(10.dp)
     val color = stateColor(status)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(Bbh.Surface)
-            .border(1.dp, color.copy(alpha = .5f), shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    BbhCard(modifier.fillMaxWidth(), accent = color, onClick = onClick, contentPadding = Space.md, spacing = Space.sm) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status.milestone.emoji, fontSize = 20.sp)
             Text(
-                "  " + status.milestone.name, Modifier.weight(1f), fontWeight = FontWeight.Bold,
+                "  " + status.milestone.name, Modifier.weight(1f), style = BbhType.Title,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text("${(status.best * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontFamily = SystemFont)
+            Text("${(status.best * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         }
         CheckpointBar(status)
-        Text(statusLine(status), color = Bbh.TextDim, fontSize = 12.sp)
+        Text(statusLine(status), color = Bbh.Muted, style = BbhType.Caption)
     }
 }
 

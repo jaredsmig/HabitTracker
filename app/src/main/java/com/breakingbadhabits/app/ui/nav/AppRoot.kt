@@ -58,6 +58,9 @@ import com.breakingbadhabits.app.ui.settings.SettingsPage
 import com.breakingbadhabits.app.ui.settings.SettingsScreen
 import com.breakingbadhabits.app.ui.settings.SettingsSection
 import com.breakingbadhabits.app.ui.theme.Bbh
+import androidx.compose.foundation.layout.height
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.today.TodayScreen
 import com.breakingbadhabits.app.ui.vitals.VitalsScreen
 
@@ -124,12 +127,15 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 )
             } else if (offer != null) {
                 Row(
-                    Modifier.fillMaxWidth().background(Bbh.CrystalDim).statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().background(Bbh.Surface3).statusBarsPadding()
+                        .padding(start = Space.screen, end = Space.xs, top = Space.xs, bottom = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
-                    Text("[SYSTEM] Update ${offer!!.versionName} ready", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f)) {
+                        Text("[ SYSTEM ]", style = BbhType.Label, color = Bbh.Primary)
+                        Text("Update ${offer!!.versionName} ready", style = BbhType.Body, fontWeight = FontWeight.Bold)
+                    }
                     TextButton(onClick = vm::dismissUpdate) { Text("Not now", color = Bbh.Text) }
                     TextButton(onClick = vm::installUpdate, enabled = !installing) {
                         Text(if (installing) "Downloading…" else "Update", color = Bbh.Hazmat)
@@ -140,7 +146,9 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         bottomBar = {
             // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
             if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true) {
-                NavigationBar(containerColor = Bbh.Surface) {
+                Column {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
+                NavigationBar(containerColor = Bbh.Surface1, tonalElevation = 0.dp) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
@@ -152,11 +160,13 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                             },
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Bbh.Crystal, selectedTextColor = Bbh.Crystal,
-                                indicatorColor = Bbh.SurfaceHigh,
+                                selectedIconColor = Bbh.Primary, selectedTextColor = Bbh.Primary,
+                                indicatorColor = Bbh.Primary.copy(alpha = .16f),
+                                unselectedIconColor = Bbh.Muted, unselectedTextColor = Bbh.Muted,
                             ),
                         )
                     }
+                }
                 }
             }
         },

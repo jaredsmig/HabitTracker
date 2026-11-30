@@ -54,7 +54,10 @@ import com.breakingbadhabits.app.ui.settings.sections.GameRulesSection
 import com.breakingbadhabits.app.ui.settings.sections.GoalsSection
 import com.breakingbadhabits.app.ui.settings.sections.LookSection
 import com.breakingbadhabits.app.ui.settings.sections.SyncSection
+import com.breakingbadhabits.app.ui.components.NavRow
+import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.PenaltyStyle
 import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.Target
@@ -95,52 +98,41 @@ fun SettingsScreen(
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(4.dp))
-        SettingsSection.entries.forEach { section ->
-            val summary = when (section) {
-                SettingsSection.SYNC -> syncSummary(ynab)
-                SettingsSection.GOALS -> goalsSummary(targets, targetStyle)
-                SettingsSection.REMINDERS -> remindersSummary(reminders)
-                SettingsSection.RULES -> rulesSummary(penaltyStyle, pausedUntil)
-                SettingsSection.LOOK -> lookSummary(popupStyle)
-                SettingsSection.LAB -> labSummary(unseenBuilds, labUpdate)
-                SettingsSection.BACKUP ->
-                    if (AppChannel.isLab) "An import here lasts until Lab closes" else "Export or import your progress"
-                SettingsSection.ABOUT -> aboutSummary(updateStatus)
-            }
-            val badge = when {
-                section != SettingsSection.LAB -> null
-                labUpdate -> "↑"
-                unseenBuilds > 0 -> "$unseenBuilds"
-                else -> null
-            }
-            SettingsRow(section, summary, badge, onClick = { onOpen(section) })
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(section: SettingsSection, summary: String, badge: String?, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Bbh.Surface).border(1.dp, Bbh.Outline, shape)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(section.icon, contentDescription = null, tint = Bbh.Crystal)
-        Column(Modifier.weight(1f)) {
-            Text(section.title, fontWeight = FontWeight.Bold)
-            if (summary.isNotBlank()) {
-                Text(summary, color = Bbh.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenHeader("Settings", subtitle = "[SYSTEM] configuration")
+        Column(
+            Modifier.padding(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            SettingsSection.entries.forEach { section ->
+                val summary = when (section) {
+                    SettingsSection.SYNC -> syncSummary(ynab)
+                    SettingsSection.GOALS -> goalsSummary(targets, targetStyle)
+                    SettingsSection.REMINDERS -> remindersSummary(reminders)
+                    SettingsSection.RULES -> rulesSummary(penaltyStyle, pausedUntil)
+                    SettingsSection.LOOK -> lookSummary(popupStyle)
+                    SettingsSection.LAB -> labSummary(unseenBuilds, labUpdate)
+                    SettingsSection.BACKUP ->
+                        if (AppChannel.isLab) "An import here lasts until Lab closes" else "Export or import your progress"
+                    SettingsSection.ABOUT -> aboutSummary(updateStatus)
+                }
+                val badge = when {
+                    section != SettingsSection.LAB -> null
+                    labUpdate -> "↑"
+                    unseenBuilds > 0 -> "$unseenBuilds"
+                    else -> null
+                }
+                NavRow(
+                    icon = section.icon,
+                    title = section.title,
+                    summary = summary,
+                    badge = badge,
+                    // The Lab row wears hazard yellow, like the Lab itself.
+                    tint = if (section == SettingsSection.LAB) Bbh.Hazmat else Bbh.Primary,
+                    onClick = { onOpen(section) },
+                )
             }
         }
-        if (badge != null) Badge { Text(badge) }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = Bbh.TextDim)
     }
 }
 
@@ -156,18 +148,16 @@ fun SettingsPage(
     onOpenVitals: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(section.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
+        ScreenHeader(section.title, onBack = onBack)
         if (section == SettingsSection.LAB) {
             // The Lab screen scrolls and pads itself, and keeps its own ViewModel.
             Box(Modifier.weight(1f).fillMaxWidth()) { LabScreen(onBackToMain = onBackToMain) }
         } else {
             val vm: SettingsViewModel = hiltViewModel()
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xl),
+                verticalArrangement = Arrangement.spacedBy(Space.stack),
             ) {
                 when (section) {
                     SettingsSection.SYNC -> SyncSection(vm, onOpenVitals)
@@ -211,7 +201,8 @@ private fun rulesSummary(style: PenaltyStyle, pausedUntil: LocalDate?): String =
 }
 
 private fun lookSummary(popups: PopupStyle): String =
-    "${Bbh.theme.label} theme · " + if (popups == PopupStyle.OFF) "no XP popups" else "${popups.label} popups"
+    "${Bbh.theme.label} theme · ${Bbh.density.label.lowercase()} · " +
+        if (popups == PopupStyle.OFF) "no XP popups" else "${popups.label} popups"
 
 private fun labSummary(unseen: Int, update: Boolean): String = when {
     AppChannel.isLab && update -> "A newer build of this feature is ready"

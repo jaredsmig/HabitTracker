@@ -30,6 +30,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import com.breakingbadhabits.app.ui.components.EmptyState
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.BuildNotesView
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
@@ -52,8 +57,9 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = Space.screen, end = Space.screen, top = Space.sm, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
         SystemPanel(Modifier.fillMaxWidth(), title = if (vm.isLab) "SWITCH BUILD" else "FEATURE LAB", accent = Bbh.Hazmat) {
             if (vm.isLab) {
@@ -79,8 +85,15 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
         }
 
         when {
-            ui.loading -> CircularProgressIndicator()
-            ui.builds.isEmpty() -> Text("No feature builds right now. When I open a PR, it shows up here.", color = Bbh.TextDim)
+            ui.loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Looking for builds…", style = BbhType.BodySmall, color = Bbh.Muted)
+            }
+            ui.builds.isEmpty() -> EmptyState(
+                emoji = "⚗️",
+                title = "No feature builds right now",
+                body = "When a new feature is opened as a pull request, its test build shows up here.",
+            )
         }
         ui.error?.let { Text(it, color = Bbh.Heat) }
 
@@ -119,7 +132,7 @@ private fun BuildCard(
         if (showNotes) notesVm.load(build.pr, build.branch)
     }
     SystemPanel(Modifier.fillMaxWidth(), accent = if (inLab) Bbh.Hazmat else Bbh.Crystal) {
-        Text(build.label, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(build.label, style = BbhType.Title)
         if (stale) Text("A newer build of this feature is ready.", color = Bbh.Hazmat, fontSize = 13.sp)
         Text(
             listOfNotNull(
@@ -128,7 +141,7 @@ private fun BuildCard(
                 ago(build.builtAt),
                 build.speed.takeIf { it.isNotBlank() },
             ).joinToString(" · "),
-            color = Bbh.TextDim, fontSize = 12.sp, fontFamily = SystemFont,
+            color = Bbh.Muted, style = BbhType.Caption,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = when {

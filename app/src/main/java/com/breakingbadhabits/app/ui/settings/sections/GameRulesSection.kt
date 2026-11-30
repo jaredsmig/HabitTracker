@@ -21,10 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.breakingbadhabits.app.ui.components.GameGuideDialog
+import com.breakingbadhabits.app.ui.components.OptionRow
 import com.breakingbadhabits.app.ui.components.PauseControl
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.PenaltyStyle
@@ -40,23 +42,20 @@ fun GameRulesSection(vm: SettingsViewModel) {
         Text("How hard a missed quest lands. Switching re-scores your whole history under the other rules; " +
             "nothing is lost and you can switch back.", color = Bbh.TextDim, fontSize = 12.sp)
         PenaltyStyle.entries.forEach { style ->
-            val selected = penaltyStyle == style
             val rules = PenaltyRules.of(style)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, if (selected) Bbh.Crystal else Bbh.Outline, RoundedCornerShape(8.dp))
-                    .clickable { vm.setPenaltyStyle(style) }.padding(10.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(style.label + if (selected) "  ✓" else "", fontWeight = FontWeight.Bold)
-                    Text(style.blurb, color = Bbh.TextDim, fontSize = 12.sp)
+            OptionRow(
+                title = style.label,
+                blurb = style.blurb,
+                selected = penaltyStyle == style,
+                onClick = { vm.setPenaltyStyle(style) },
+                extra = {
                     Text(
                         "XP tax: ${rules.taxPercent(HeatLevel.HOT)}% when Hot, " +
                             "${rules.taxPercent(HeatLevel.WANTED)}% when Wanted",
-                        color = Bbh.TextDim, fontSize = 12.sp,
+                        style = BbhType.Caption, color = Bbh.Muted,
                     )
-                }
-            }
+                },
+            )
         }
     }
 
