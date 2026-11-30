@@ -174,6 +174,41 @@ class TrendsTest {
         assertEquals(7, week.days)
     }
 
+    @Test fun `charts start at the first day with data, not with a blank run before it`() {
+        // Tracking began on day 27 of a 30-day month; steps came in from day 25.
+        val today = day(29)
+        val start = day(27)
+        val health = (25L..29L).associate { day(it) to HealthDay(day(it), steps = 9_000) }
+        val ledger = Ledger.compute(
+            listOf(Habit(1, "h", "•", Schedule.Daily, createdOn = start)), listOf(Checkin(1, start, 1)), health, start, today,
+            targets = listOf(Target(TargetKind.STEPS, 8_000)),
+        )
+        val steps = Trends.bars(TargetKind.STEPS, today, TrendPeriod.MONTH, ledger.days, health)
+        assertEquals(day(25), steps.first().from)
+        assertEquals(5, steps.size)
+        val xp = Trends.xpBars(ledger, TrendPeriod.MONTH)
+        assertEquals(start, xp.first().from)
+        assertEquals(3, xp.size)
+        assertTrue(xp.all { it.heat != null })
+        // Three months: one short group for the oldest days, the newest still ending today.
+        val quarter = Trends.xpBars(ledger, TrendPeriod.QUARTER)
+        assertEquals(1, quarter.size)
+        assertEquals(start, quarter.single().from)
+        assertEquals(today, quarter.single().to)
+        // Nothing at all: no bars, so the chart shows its empty state.
+        assertTrue(Trends.bars(TargetKind.ACTIVE_CALORIES, today, TrendPeriod.MONTH, ledger.days, health).isEmpty())
+    }
+
+    @Test fun `the weight chart starts where its average line does`() {
+        val dates = (0L..29L).map { day(it) }
+        val weights = mapOf(day(20) to 200.0, day(25) to 199.0)
+        assertEquals(day(20), Trends.weightDates(weights, dates).first())
+        assertEquals(10, Trends.weightDates(weights, dates).size)
+        // A weigh-in just before the period already puts a point on the line on its first day.
+        assertEquals(day(0), Trends.weightDates(mapOf(day(-2) to 201.0), dates).first())
+        assertTrue(Trends.weightDates(emptyMap(), dates).isEmpty())
+    }
+
     @Test fun `axis tops are round numbers`() {
         assertEquals(10_000.0, Trends.niceCeil(8_412.0), 1e-9)
         assertEquals(2_500.0, Trends.niceCeil(2_350.0), 1e-9)

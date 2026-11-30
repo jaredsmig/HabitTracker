@@ -143,14 +143,30 @@ object Trends {
         }
     }
 
-    /** [dailyBars], bucketed as the [period] wants. */
+    /**
+     * [dailyBars], starting at the first day with a figure or a goal (a chart doesn't open on a
+     * blank run from before your data began), then bucketed as the [period] wants. Empty when no
+     * day of the period has either.
+     */
     fun bars(
         kind: TargetKind,
         today: LocalDate,
         period: TrendPeriod,
         days: Map<LocalDate, DaySummary>,
         health: Map<LocalDate, HealthDay>,
-    ): List<TrendBar> = bucket(dailyBars(kind, dates(today, period), days, health), period.bucketDays, kind.atMost)
+    ): List<TrendBar> = bucket(
+        dailyBars(kind, dates(today, period), days, health).dropWhile { it.value == null && it.goal == null },
+        period.bucketDays, kind.atMost,
+    )
+
+    /**
+     * The weight chart's days: [dates] from the first one with a weigh-in in its moving-average
+     * window, so the chart starts where the line does. Empty when there is none.
+     */
+    fun weightDates(weights: Map<LocalDate, Double>, dates: List<LocalDate>, window: Int = AVERAGE_DAYS): List<LocalDate> {
+        val first = movingAverage(weights, dates, window).indexOfFirst { it != null }
+        return if (first < 0) emptyList() else dates.drop(first)
+    }
 
     /**
      * XP earned each day of [dates], the heat each day ended on, and the level reached when a day
@@ -196,8 +212,15 @@ object Trends {
         }
     }
 
-    fun xpBars(ledger: Ledger, period: TrendPeriod): List<XpBar> =
-        bucketXp(xpBars(ledger.days, dates(ledger.today, period), ledger.today, ledger.heat), period.bucketDays)
+    /**
+     * The XP and heat charts' bars for [period], starting on the first day the replay has (the
+     * day tracking began, when that is inside the period): days before it have no XP and no heat
+     * to draw, so they are left off rather than shown blank.
+     */
+    fun xpBars(ledger: Ledger, period: TrendPeriod): List<XpBar> = bucketXp(
+        xpBars(ledger.days, dates(ledger.today, period), ledger.today, ledger.heat).dropWhile { it.heat == null },
+        period.bucketDays,
+    )
 
     /**
      * A round number at or above [value] for the top of a chart's axis: 1, 2, 2.5 or 5 times a

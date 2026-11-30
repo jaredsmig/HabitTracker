@@ -47,6 +47,10 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.breakingbadhabits.app.ui.theme.Bbh
@@ -80,6 +84,8 @@ internal class ChartSeries(
     /** A marker at the top of a slot (a level-up). */
     val marks: List<Boolean> = emptyList(),
     val markColor: Color = Color.Unspecified,
+    /** A small figure over each bar ("+56"); null leaves that bar unlabelled. */
+    val barLabels: List<String?> = emptyList(),
 )
 
 /** Animates a chart in from empty when it first shows and whenever the period changes. */
@@ -104,6 +110,8 @@ internal fun ChartCanvas(
 ) {
     val grid = Bbh.Outline
     val highlight = Bbh.Primary.copy(alpha = .14f)
+    val measurer = rememberTextMeasurer()
+    val labelStyle = BbhType.Caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Bbh.Text)
     val current by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
     val n = series.count.coerceAtLeast(1)
@@ -131,7 +139,8 @@ internal fun ChartCanvas(
             drawRoundRect(highlight, Offset(slot * i, 0f), Size(slot, h), CornerRadius(3.dp.toPx()))
         }
 
-        val barW = (slot * .66f).coerceAtLeast(1.5.dp.toPx())
+        // A few days on a wide screen would make slabs; past MaxBar a bar just gets more room around it.
+        val barW = (slot * .66f).coerceAtMost(MaxBar.toPx()).coerceAtLeast(1.5.dp.toPx())
         val inset = (slot - barW) / 2
         series.bars.forEachIndexed { i, f ->
             if (f == null || f <= 0f) return@forEachIndexed
@@ -141,6 +150,19 @@ internal fun ChartCanvas(
             val color = if (faded) base.copy(alpha = .32f) else if (current == null || current == i) base else base.copy(alpha = .75f)
             val radius = (barW / 2).coerceAtMost(3.dp.toPx())
             drawRoundRect(color, Offset(slot * i + inset, top), Size(barW, h - top), CornerRadius(radius))
+        }
+
+        // Each bar's figure sits just above it, or just inside its top when there's no room above.
+        series.barLabels.forEachIndexed { i, text ->
+            if (text == null || p < 1f) return@forEachIndexed
+            val f = series.bars.getOrNull(i)?.coerceIn(0f, 1f) ?: 0f
+            val layout = measurer.measure(text, labelStyle)
+            val top = h * (1f - f)
+            val gap = 2.dp.toPx()
+            val above = top - gap - layout.size.height
+            val y = if (above >= 0f) above else (top + gap).coerceAtMost(h - layout.size.height)
+            val x = (slot * (i + .5f) - layout.size.width / 2f).coerceIn(0f, (w - layout.size.width).coerceAtLeast(0f))
+            drawText(layout, topLeft = Offset(x, y))
         }
 
         val tickOut = (2.dp.toPx()).coerceAtMost(inset)
@@ -184,7 +206,8 @@ internal fun ChartCanvas(
                 if (f == null) return@forEachIndexed
                 val at = Offset(slot * (i + .5f), h * (1f - f.coerceIn(0f, 1f)))
                 val big = current == i
-                drawCircle(series.pointColor.copy(alpha = if (big) 1f else .6f), (if (big) 5 else 3).dp.toPx(), at)
+                val faint = current != null && !big
+                drawCircle(series.pointColor.copy(alpha = if (faint) .6f else 1f), (if (big) 5 else 3).dp.toPx(), at)
             }
         }
 
@@ -200,7 +223,10 @@ internal fun ChartCanvas(
 /** The narrowest a day (or bar) is drawn. More days than fit scroll sideways instead of squeezing. */
 internal val ChartSlot = 28.dp
 
-/** Room for one date under the plot ("Nov 24"). */
+/** The widest a bar is drawn, however few days there are. */
+private val MaxBar = 32.dp
+
+/** Room for one date under the plot ("Nov 24"), for spacing them out. */
 private val DateLabelWidth = 56.dp
 
 /**
@@ -233,9 +259,10 @@ internal fun ChartFrame(
         BoxWithConstraints(Modifier.weight(1f)) {
             val slot = maxOf(ChartSlot, maxWidth / count)
             val plotWidth = slot * count
+            val viewport = maxWidth
             Column(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 plot(Modifier.width(plotWidth).height(height))
-                DateLabels(labels, slot, plotWidth)
+                DateLabels(labels, slot, plotWidth, visibleFrom = { scroll.value }, viewport = viewport)
             }
         }
         if (right != null) {
@@ -248,19 +275,28 @@ internal fun ChartFrame(
 /**
  * Dates under the plot, each centred on its slot, spaced so they never touch. Counted back from
  * the newest slot, so the latest day always has its date.
+ *
+ * A date is drawn whole or not at all: one that would run past either end of the plot is nudged
+ * inside it, and one that only part of shows in the scrolled view ([visibleFrom], in px, and
+ * [viewport] wide) is left out until it scrolls fully into view. Otherwise the edge of the view
+ * cuts a date down to a stray stroke.
  */
 @Composable
-private fun DateLabels(labels: List<String>, slot: Dp, total: Dp) {
+private fun DateLabels(labels: List<String>, slot: Dp, total: Dp, visibleFrom: () -> Int, viewport: Dp) {
     if (labels.isEmpty()) return
     val every = ceil((DateLabelWidth + Space.sm) / slot).toInt().coerceAtLeast(1)
-    val maxX = maxOf(0.dp, total - DateLabelWidth)
+    val measurer = rememberTextMeasurer()
+    val style = BbhType.Caption.copy(color = Bbh.Muted)
+    val density = LocalDensity.current
+    val shown = labels.indices.filter { (labels.lastIndex - it) % every == 0 }
     Box(Modifier.width(total).height(18.dp)) {
-        labels.indices.filter { (labels.lastIndex - it) % every == 0 }.forEach { i ->
-            val x = (slot * i + slot / 2 - DateLabelWidth / 2).coerceIn(0.dp, maxX)
-            Text(
-                labels[i], Modifier.offset(x = x).width(DateLabelWidth), style = BbhType.Caption, color = Bbh.Muted,
-                textAlign = TextAlign.Center, maxLines = 1,
-            )
+        val from = with(density) { visibleFrom().toDp() }
+        shown.forEach { i ->
+            val width = with(density) { measurer.measure(labels[i], style).size.width.toDp() }
+            if (width > total) return@forEach
+            val x = (slot * i + slot / 2 - width / 2).coerceIn(0.dp, total - width)
+            if (x < from || x + width > from + viewport) return@forEach
+            Text(labels[i], Modifier.offset(x = x), style = style, maxLines = 1, softWrap = false)
         }
     }
 }

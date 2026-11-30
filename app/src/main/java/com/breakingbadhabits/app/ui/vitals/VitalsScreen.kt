@@ -60,7 +60,7 @@ import com.breakingbadhabits.app.ui.components.LabelWithInfo
 data class StatsUi(
     val loaded: Boolean = false,
     val period: TrendPeriod = TrendPeriod.MONTH,
-    /** The period's days, oldest first: one slot each on the weight chart. */
+    /** The weight chart's days, oldest first, from the first one its line reaches: one slot each. */
     val dates: List<LocalDate> = emptyList(),
     val weights: List<Double?> = emptyList(),
     /** 7-day moving average of the weigh-ins; null where there were none that week. */
@@ -81,8 +81,10 @@ data class StatsUi(
 private fun statsFor(game: GameState, period: TrendPeriod, targets: List<Target>): StatsUi {
     val ledger = game.ledger
     val today = ledger.today
-    val dates = Trends.dates(today, period)
+    val periodDates = Trends.dates(today, period)
     val weights = game.health.values.mapNotNull { d -> d.weightLb?.let { d.date to it } }.toMap()
+    // Each chart starts at its own first day with data, not with a blank run before it.
+    val dates = Trends.weightDates(weights, periodDates)
     fun bars(kind: TargetKind) = Trends.bars(kind, today, period, ledger.days, game.health)
     fun ifOn(kind: TargetKind) = if (Trends.targetOn(ledger.days, today, kind)) bars(kind) else null
     return StatsUi(
@@ -139,7 +141,7 @@ class VitalsViewModel @Inject constructor(
 
 /**
  * The Stats tab (route "vitals", its old name): today's numbers, then how things went over a
- * week, a month or three months: weight, steps, calories, active time, XP and heat, all drawn
+ * week, a month or three months: weight, steps, calories, active time, XP, heat, all drawn
  * from what is already stored. How syncing went, source by source, is in Settings → Sync &
  * connections ([onOpenSync]); here it's one line.
  */
@@ -204,7 +206,8 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
                 TargetChart(TargetKind.ACTIVE_CALORIES, "ACTIVITY BURN", it, stats.period,
                     "Activity calories from Health Connect show up here.")
             }
-            XpHeatChart(stats.xp, stats.period)
+            XpChart(stats.xp, stats.period)
+            HeatChart(stats.xp, stats.period)
         }
     }
 }

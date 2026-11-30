@@ -235,14 +235,21 @@ private fun barReadout(kind: TargetKind, b: TrendBar): String {
     }
 }
 
-// ---- XP and heat
+// ---- XP and heat: two charts, each with one scale
 
-/** XP earned as bars, heat as a line on its own scale (right), level-ups marked. */
+/** "+56", "+1.2k": a bar's XP, short enough to sit over a narrow bar. */
+private fun xpLabel(xp: Long): String = when {
+    xp >= 10_000 -> "+${xp / 1000}k"
+    xp >= 1_000 -> "+%.1fk".format(xp / 1000.0)
+    else -> "+$xp"
+}
+
+/** XP earned as bars on one scale, each labelled with its figure; level-ups marked. */
 @Composable
-internal fun XpHeatChart(bars: List<XpBar>, period: TrendPeriod) {
-    SystemPanel(Modifier.fillMaxWidth(), title = "XP & HEAT") {
-        if (bars.none { it.xp > 0 || it.heat != null }) {
-            ChartEmpty("⚗️", "No XP ${periodWords(period)}", "Check off quests on Today and your XP and heat show up here.")
+internal fun XpChart(bars: List<XpBar>, period: TrendPeriod) {
+    SystemPanel(Modifier.fillMaxWidth(), title = "XP") {
+        if (bars.isEmpty()) {
+            ChartEmpty("⚗️", "No XP ${periodWords(period)}", "Check off quests on Today and your XP shows up here.")
         } else {
             val earned = bars.sumOf { it.xp }
             val ups = bars.mapNotNull { it.levelUp }
@@ -260,17 +267,13 @@ internal fun XpHeatChart(bars: List<XpBar>, period: TrendPeriod) {
                 val b = bars.getOrNull(i) ?: return@let null
                 buildString {
                     append("${span(b.from, b.to)} · +${whole(b.xp.toDouble())} XP")
-                    b.heat?.let { append(if (b.days == 1) " · heat $it" else " · heat $it at the end") }
                     b.levelUp?.let { append(" · reached level $it") }
                 }
             })
             val top = Trends.niceCeil(bars.maxOf { it.xp }.toDouble())
-            val heatMax = Ledger.HEAT_MAX.toFloat()
             val reveal = rememberChartReveal(period)
             ChartFrame(
                 left = listOf(whole(top), "0"),
-                right = listOf("${Ledger.HEAT_MAX}", "0"),
-                rightColor = Bbh.Danger,
                 labels = dateLabels(bars.map { it.from }),
             ) { m ->
                 ChartCanvas(
@@ -278,19 +281,65 @@ internal fun XpHeatChart(bars: List<XpBar>, period: TrendPeriod) {
                         count = bars.size,
                         bars = bars.map { (it.xp / top).toFloat() },
                         barColors = bars.map { Bbh.Primary },
-                        line = bars.map { b -> b.heat?.let { it / heatMax } },
-                        lineColor = Bbh.Danger,
+                        barLabels = bars.map { xpLabel(it.xp) },
                         marks = bars.map { it.levelUp != null },
                         markColor = Bbh.Warning,
                     ),
                     selected, { selected = it }, { reveal.value }, m,
                 )
             }
-            Legend("Bars are the XP earned (scale on the left). The red line is heat, 0 to ${Ledger.HEAT_MAX} " +
-                "(scale on the right). Dots mark level-ups. Tap a bar to read it.") {
-                LegendItem(Bbh.Primary, "XP (left)")
-                LegendItem(Bbh.Danger, "Heat (right)", line = true)
+            Legend(
+                "Each bar is the XP a day earned, after any heat tax and with milestone payouts in" +
+                    (if (period.bucketDays > 1) "; over three months, each bar adds up 7 days" else "") +
+                    ". XP lost to a weak day isn't taken off here: the score audit on the Player tab shows it. " +
+                    "Tap a bar to read it.",
+            ) {
+                LegendItem(Bbh.Primary, if (period.bucketDays > 1) "XP earned each week" else "XP earned each day")
                 if (ups.isNotEmpty()) LegendItem(Bbh.Warning, "Level up", dot = true)
+            }
+        }
+    }
+}
+
+/** Heat at the end of each day, 0 to [Ledger.HEAT_MAX], as a line with a dot on every day. */
+@Composable
+internal fun HeatChart(bars: List<XpBar>, period: TrendPeriod) {
+    SystemPanel(Modifier.fillMaxWidth(), title = "HEAT") {
+        val points = bars.filter { it.heat != null }
+        if (points.isEmpty()) {
+            ChartEmpty("🌡️", "No heat ${periodWords(period)}", "Heat shows up here once you've had a day on the game.")
+        } else {
+            val now = points.last().heat!!
+            val peak = points.maxOf { it.heat!! }
+            Text("Heat $now now · highest $peak ${periodWords(period)}", style = BbhType.BodySmall, color = Bbh.Muted)
+            var selected by remember(period) { mutableStateOf<Int?>(null) }
+            Readout(selected?.let { i ->
+                val b = bars.getOrNull(i) ?: return@let null
+                val heat = b.heat ?: return@let "${span(b.from, b.to)} · no heat yet"
+                "${span(b.from, b.to)} · heat $heat" + if (b.days > 1) " at the end" else ""
+            }, hint = "Tap a point to see its numbers.")
+            val heatMax = Ledger.HEAT_MAX.toFloat()
+            val reveal = rememberChartReveal(period)
+            val scaled = bars.map { b -> b.heat?.let { it / heatMax } }
+            ChartFrame(
+                left = listOf("${Ledger.HEAT_MAX}", "0"),
+                labels = dateLabels(bars.map { it.from }),
+            ) { m ->
+                ChartCanvas(
+                    ChartSeries(
+                        count = bars.size,
+                        line = scaled, lineColor = Bbh.Danger,
+                        points = scaled, pointColor = Bbh.Danger,
+                    ),
+                    selected, { selected = it }, { reveal.value }, m,
+                )
+            }
+            Legend(
+                "Heat as each day ended" + (if (period.bucketDays > 1) " (each point ends a 7-day run)" else "") +
+                    ", from 0 to ${Ledger.HEAT_MAX}. Misses and skips add heat; good days cool it. " +
+                    "Higher heat taxes the XP you earn. Tap a point to read it.",
+            ) {
+                LegendItem(Bbh.Danger, "Heat at the end of the day (0–${Ledger.HEAT_MAX})", line = true)
             }
         }
     }
