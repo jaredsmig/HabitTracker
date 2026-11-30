@@ -53,7 +53,8 @@ class TargetsTest {
         val with = Ledger.compute(listOf(habit), checkins, health, mon, mon.plusDays(2), targets = listOf(steps))
         val without = Ledger.compute(listOf(habit), checkins, health, mon, mon.plusDays(2))
         assertEquals("XP is quests done; a hit target adds nothing", without.totalXp, with.totalXp)
-        assertEquals(with.day(mon)!!.habits.sumOf { it.xp }, with.day(mon)!!.xp)
+        assertEquals(Leveling.GOOD_DAY_XP.toLong(), with.day(mon)!!.habits.sumOf { it.xp })
+        assertEquals(Leveling.dayXp(1.0), with.day(mon)!!.xp)
         // Tuesday missed the step target: still a perfect day, still no heat.
         assertTrue(with.day(mon.plusDays(1))!!.perfect)
         assertEquals(0, with.heat)

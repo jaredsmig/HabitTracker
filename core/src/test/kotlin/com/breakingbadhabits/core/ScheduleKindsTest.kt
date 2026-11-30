@@ -75,8 +75,8 @@ class ScheduleKindsTest {
         val late = l.day(wed)!!.habits.single()
         assertEquals(tue, late.lateFor)
         assertTrue(late.complete)
-        // A make-up pays the same flat amount as doing it on the day: no half XP any more.
-        assertEquals(Leveling.XP_PER_QUEST.toLong(), late.xp)
+        // A make-up is judged the day it's done, and counts in full: no half XP any more.
+        assertEquals(Leveling.GOOD_DAY_XP.toLong(), late.xp)
         assertEquals(0, l.heat)
         assertEquals(1, l.streaks[1L])
     }

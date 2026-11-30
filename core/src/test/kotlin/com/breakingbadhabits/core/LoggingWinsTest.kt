@@ -27,7 +27,7 @@ class LoggingWinsTest {
     private fun ledger(
         health: HealthDay?,
         diaryChecked: Boolean,
-        rules: PenaltyRules = PenaltyRules.FORGIVING,
+        rules: PenaltyRules = PenaltyRules.COOK,
         habits: List<Habit> = listOf(diary, calories),
         streakDays: Int = 0,
     ): Ledger {
@@ -93,7 +93,7 @@ class LoggingWinsTest {
     @Test fun `logging always wins - complete and under, then complete and over, then partial, then nothing`() {
         fun heatAdded(h: HealthDay?, checked: Boolean): Int {
             // Classic: no fade or excuses, so each day's heat is exactly what its count adds.
-            val d = ledger(h, checked, PenaltyRules.CLASSIC).day(mon)!!
+            val d = ledger(h, checked, PenaltyRules.KNOCKS).day(mon)!!
             return Ledger.heatFor(d.heatMisses, d.heatSkips, d.heatJudged)
         }
         val completeUnder = heatAdded(food(1800.0), checked = true)
@@ -106,8 +106,8 @@ class LoggingWinsTest {
         assertTrue(nothing >= partial)
 
         // Complete and under also beats complete and over on XP and the perfect day.
-        val under = ledger(food(1800.0), true, PenaltyRules.CLASSIC).day(mon)!!
-        val over = ledger(food(2600.0), true, PenaltyRules.CLASSIC).day(mon)!!
+        val under = ledger(food(1800.0), true, PenaltyRules.KNOCKS).day(mon)!!
+        val over = ledger(food(2600.0), true, PenaltyRules.KNOCKS).day(mon)!!
         assertTrue(under.perfect)
         assertFalse(over.perfect)
         assertTrue(under.xp > over.xp)

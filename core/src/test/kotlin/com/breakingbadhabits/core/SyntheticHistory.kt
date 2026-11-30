@@ -48,6 +48,6 @@ object SyntheticHistory {
         return out
     }
 
-    fun ledger(days: Int, rules: PenaltyRules = PenaltyRules.FORGIVING, rate: Double = 0.85): Ledger =
-        Ledger.compute(habits, checkins(days, rate), emptyMap(), start, start.plusDays(days - 1L), rules = rules)
+    fun ledger(days: Int, rules: PenaltyRules = PenaltyRules.COOK, rate: Double = 0.85, badRate: Double = 0.4): Ledger =
+        Ledger.compute(habits, checkins(days, rate, badRate), emptyMap(), start, start.plusDays(days - 1L), rules = rules)
 }

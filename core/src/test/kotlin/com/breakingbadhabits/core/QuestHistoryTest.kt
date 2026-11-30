@@ -53,7 +53,7 @@ class QuestHistoryTest {
     @Test fun `a paused day reads as paused, not missed`() {
         val l = Ledger.compute(
             listOf(habit(1)), emptyList(), emptyMap(), mon, day(2),
-            rules = PenaltyRules.FORGIVING, paused = setOf(day(1)),
+            rules = PenaltyRules.COOK, paused = setOf(day(1)),
         )
         assertEquals(QuestDayState.MISSED, state(l, 1, mon))
         assertEquals(QuestDayState.PAUSED, state(l, 1, day(1)))
@@ -61,7 +61,7 @@ class QuestHistoryTest {
 
     @Test fun `an auto quest whose source sent nothing is excused under forgiving rules`() {
         val h = habit(1).copy(autoRule = AutoRule.Steps(5000))
-        val l = Ledger.compute(listOf(h), emptyList(), emptyMap(), mon, day(1), rules = PenaltyRules.FORGIVING)
+        val l = Ledger.compute(listOf(h), emptyList(), emptyMap(), mon, day(1), rules = PenaltyRules.COOK)
         assertEquals(QuestDayState.EXCUSED, state(l, 1, mon))
     }
 

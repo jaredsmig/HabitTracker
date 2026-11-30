@@ -4,22 +4,56 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Which set of penalty rules is in force. A setting; both are replayable from the same history. */
-enum class PenaltyStyle(val label: String, val blurb: String) {
-    FORGIVING("Forgiving", "Lighter XP tax, heat fades on its own, shields and a redemption quest"),
-    CLASSIC("Classic", "Full XP tax, no shields, no redemption, and staying Hot or Wanted drains XP each night, so you can drop a level"),
+/**
+ * How hard the game is: one setting that decides what a bad day costs and the ways back from one.
+ * Every tier earns XP the same way and climbs the same curve ([Leveling]); only the losses (heat,
+ * its XP tax, the XP a weak day loses) and the safety nets (shields, redemption, excused data)
+ * differ. It replaces the old Forgiving / Classic penalty style: a stored FORGIVING (or nothing)
+ * reads as [COOK], CLASSIC as [KNOCKS] ([fromPenaltyStyle]).
+ *
+ * The whole history replays under the tier chosen now, so switching tier re-judges the past the
+ * same way switching penalty style did: shields start at [PenaltyRules.startShields] on the first
+ * day of tracking, whatever tier was set back then.
+ */
+enum class Difficulty(val emoji: String, val label: String, val kind: String) {
+    TEACHER("🧪", "Chemistry Teacher", "gentle"),
+    COOK("⚗️", "The Cook", "the default"),
+    KNOCKS("🎩", "The One Who Knocks", "hardened"),
+    ;
+
+    val rules: PenaltyRules
+        get() = when (this) {
+            TEACHER -> PenaltyRules.TEACHER
+            COOK -> PenaltyRules.COOK
+            KNOCKS -> PenaltyRules.KNOCKS
+        }
+
+    /** "🧪 Chemistry Teacher" */
+    val title: String get() = "$emoji $label"
+
+    /** The one-liner Settings shows, every number taken from [rules]. */
+    val blurb: String get() = rules.summary
+
+    companion object {
+        val DEFAULT = COOK
+
+        fun of(name: String?): Difficulty? = entries.firstOrNull { it.name == name }
+
+        /** The old penalty style setting: CLASSIC becomes [KNOCKS]; FORGIVING or nothing, [COOK]. */
+        fun fromPenaltyStyle(old: String?): Difficulty = if (old == "CLASSIC") KNOCKS else COOK
+    }
 }
 
 /**
- * The numbers behind heat. Misses and skips cost the same in both styles; what differs is how
- * hard heat bites and how many ways there are back from a bad day.
+ * The numbers behind a [Difficulty]. Misses and skips build the same heat in every tier; what
+ * differs is how hard heat bites, how much XP a weak day loses, and how many ways back there are.
  *
- * The Forgiving defaults follow the evidence on streaks: a broken streak is where people quit,
- * the damage shrinks when it can be repaired, and punishing a miss the user could not have
- * prevented (a sync that never delivered) is the fastest way to lose their trust.
+ * The gentler tiers follow the evidence on streaks: a broken streak is where people quit, the
+ * damage shrinks when it can be repaired, and punishing a miss the user could not have prevented
+ * (a sync that never delivered) is the fastest way to lose their trust.
  */
 data class PenaltyRules(
-    val style: PenaltyStyle,
+    val difficulty: Difficulty,
     /** XP multiplier while Hot and while Wanted. */
     val hotMultiplier: Double,
     val wantedMultiplier: Double,
@@ -27,10 +61,17 @@ data class PenaltyRules(
     val dailyDecay: Int,
     /** A missed auto quest is not a miss on a day its source reported nothing. */
     val excuseMissingData: Boolean,
-    /** Perfect days earn shields; a shield absorbs one day of misses. */
-    val shields: Boolean,
-    val perfectDaysPerShield: Int,
+    /** The most shields held at once. 0: no shields at all. */
     val maxShields: Int,
+    /** Shields held on the first day of tracking. */
+    val startShields: Int,
+    /** Strong days a shield takes ([Leveling.STRONG_SHARE] or better done). */
+    val strongDaysPerShield: Int,
+    /**
+     * How those strong days are counted: in a window of this many finished days (rolling: the
+     * last N non-paused days since the last shield), or, when null, in a row.
+     */
+    val shieldWindow: Int?,
     /** At or above [redemptionFromHeat], a day offers a redemption quest. */
     val redemption: Boolean,
     val redemptionFromHeat: Int,
@@ -38,31 +79,16 @@ data class PenaltyRules(
     val redemptionQuests: Int,
     /** Extra heat burned at day end when it is met. */
     val redemptionCool: Int,
+    /** A blank day (nothing done) loses this share of the current level's XP span. */
+    val decayShare: Double,
     /**
-     * XP taken away at the end of a finished day that ends Hot or Wanted, as a percent of the
-     * span of the level you are in. 0 means no drain.
+     * The safe line: a day with at least this share done loses nothing. Below it the loss grows
+     * in a straight line to [decayShare] of the span on a blank day. Also the line below which a
+     * shield is spent.
      */
-    val hotDrainPercent: Int = 0,
-    val wantedDrainPercent: Int = 0,
+    val safeShare: Double,
 ) {
-    /** The nightly XP drain at [level], in percent of the current level's span. */
-    fun drainPercent(level: HeatLevel): Int = when (level) {
-        HeatLevel.COLD, HeatLevel.WARM -> 0
-        HeatLevel.HOT -> hotDrainPercent
-        HeatLevel.WANTED -> wantedDrainPercent
-    }
-
-    /**
-     * XP a night at [heat] takes from [totalXp]: [drainPercent] of the span of the level
-     * [totalXp] is in, rounded, and never more than there is. Levels and ranks come from total
-     * XP, so a drain can take you down a level.
-     */
-    fun xpDrain(heat: Int, totalXp: Long): Long {
-        val percent = drainPercent(HeatLevel.of(heat))
-        if (percent <= 0 || totalXp <= 0) return 0
-        val span = Leveling.xpToNext(Leveling.progressFor(totalXp).level)
-        return (span * percent / 100.0).roundToLong().coerceIn(0, totalXp)
-    }
+    val shields: Boolean get() = maxShields > 0
 
     fun xpMultiplier(level: HeatLevel): Double = when (level) {
         HeatLevel.COLD, HeatLevel.WARM -> 1.0
@@ -70,47 +96,98 @@ data class PenaltyRules(
         HeatLevel.WANTED -> wantedMultiplier
     }
 
-    /** The XP tax at [level] as a whole percent: 15 for a 0.85 multiplier. */
+    /** The XP tax at [level] as a whole percent: 25 for a 0.75 multiplier. */
     fun taxPercent(level: HeatLevel): Int = ((1.0 - xpMultiplier(level)) * 100).roundToInt()
 
     /** The level's one-liner, with the tax that applies under these rules. */
     fun blurb(level: HeatLevel): String {
         val tax = taxPercent(level)
-        val drain = drainPercent(level)
-        val costs = listOfNotNull(
-            "XP −$tax%".takeIf { tax > 0 },
-            "$drain% of your level drained each night".takeIf { drain > 0 },
-        )
-        return if (costs.isEmpty()) level.blurb else "${level.blurb} ${costs.joinToString(", ")} until you cool off."
+        return if (tax <= 0) level.blurb else "${level.blurb} XP −$tax% until you cool off."
     }
 
-    companion object {
-        val CLASSIC = PenaltyRules(
-            style = PenaltyStyle.CLASSIC,
-            hotMultiplier = HeatLevel.HOT.xpMultiplier,
-            wantedMultiplier = HeatLevel.WANTED.xpMultiplier,
-            dailyDecay = 0,
-            excuseMissingData = false,
-            shields = false, perfectDaysPerShield = 3, maxShields = 0,
-            redemption = false, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 0,
-            hotDrainPercent = 2, wantedDrainPercent = 5,
-        )
+    /** The share of the span a day with [doneShare] done loses: 0 at or above [safeShare]. */
+    fun decayFraction(doneShare: Double): Double =
+        decayShare * ((safeShare - doneShare) / safeShare).coerceIn(0.0, 1.0)
 
-        val FORGIVING = PenaltyRules(
-            style = PenaltyStyle.FORGIVING,
-            hotMultiplier = 0.90,
-            wantedMultiplier = 0.75,
+    /**
+     * XP lost to missed days at the end of a day with [doneShare] done, with [totalXp] banked:
+     * [decayFraction] of the span of the level [totalXp] is in, rounded, never more than there is.
+     * Levels come from total XP, so a loss can take you down a level.
+     */
+    fun decayFor(doneShare: Double, totalXp: Long): Long {
+        val fraction = decayFraction(doneShare)
+        if (fraction <= 0.0 || totalXp <= 0) return 0
+        val span = Leveling.xpToNext(Leveling.progressFor(totalXp).level)
+        return (span * fraction).roundToLong().coerceIn(0, totalXp)
+    }
+
+    /** "every 5 strong days in a window of 7", "7 strong days in a row", or null. */
+    val shieldRule: String?
+        get() = when {
+            !shields -> null
+            shieldWindow != null -> "$strongDaysPerShield strong days out of the last $shieldWindow"
+            else -> "$strongDaysPerShield strong days in a row"
+        }
+
+    private fun pct(share: Double) = "${(share * 100).roundToInt()}%"
+
+    private fun fraction(share: Double): String = when ((1 / share).roundToInt()) {
+        2 -> "½"
+        3 -> "⅓"
+        4 -> "¼"
+        else -> pct(share)
+    }
+
+    /** What a blank day costs, in words: "a blank day loses ⅓ of a level, 75%+ done loses nothing". */
+    val decaySummary: String
+        get() = "a blank day loses ${fraction(decayShare)} of a level; ${pct(safeShare)} done or better loses nothing"
+
+    /** The tier's line in Settings, every number from the fields above. */
+    val summary: String
+        get() = listOf(
+            decaySummary.replaceFirstChar { it.uppercase() },
+            "heat tax −${taxPercent(HeatLevel.HOT)}% Hot, −${taxPercent(HeatLevel.WANTED)}% Wanted",
+            if (shields) "shields: one per $shieldRule, hold $maxShields" +
+                (if (startShields > 0) ", start with $startShields" else "") else "no shields",
+            if (redemption) "a redemption quest when hot" else null,
+            if (excuseMissingData) "no blame when your phone sends nothing" else "missing data counts as a miss",
+        ).filterNotNull().joinToString(" · ") + "."
+
+    companion object {
+        /** Gentle: forgiving heat, two shields, and only a quarter of a level lost on a blank day. */
+        val TEACHER = PenaltyRules(
+            difficulty = Difficulty.TEACHER,
+            hotMultiplier = 0.90, wantedMultiplier = 0.75,
             dailyDecay = 2,
             excuseMissingData = true,
-            shields = true, perfectDaysPerShield = 3, maxShields = 2,
+            maxShields = 2, startShields = 1, strongDaysPerShield = 5, shieldWindow = 7,
             redemption = true, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 20,
-            hotDrainPercent = 0, wantedDrainPercent = 0,
+            decayShare = 1.0 / 4, safeShare = 0.60,
         )
 
-        fun of(style: PenaltyStyle): PenaltyRules = when (style) {
-            PenaltyStyle.FORGIVING -> FORGIVING
-            PenaltyStyle.CLASSIC -> CLASSIC
-        }
+        /** The default: forgiving heat, one shield for a week of strong days in a row. */
+        val COOK = PenaltyRules(
+            difficulty = Difficulty.COOK,
+            hotMultiplier = 0.90, wantedMultiplier = 0.75,
+            dailyDecay = 2,
+            excuseMissingData = true,
+            maxShields = 1, startShields = 0, strongDaysPerShield = 7, shieldWindow = null,
+            redemption = true, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 20,
+            decayShare = 1.0 / 3, safeShare = 0.75,
+        )
+
+        /** Hardened: classic heat (no fade, no shields, no redemption, no excuses) and a heavier tax. */
+        val KNOCKS = PenaltyRules(
+            difficulty = Difficulty.KNOCKS,
+            hotMultiplier = 0.75, wantedMultiplier = 0.50,
+            dailyDecay = 0,
+            excuseMissingData = false,
+            maxShields = 0, startShields = 0, strongDaysPerShield = 0, shieldWindow = null,
+            redemption = false, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 0,
+            decayShare = 1.0 / 2, safeShare = 0.90,
+        )
+
+        fun of(difficulty: Difficulty): PenaltyRules = difficulty.rules
     }
 }
 

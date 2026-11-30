@@ -52,7 +52,7 @@ class WorkoutLoggedTest {
             autoRule = AutoRule.WorkoutLogged(), createdOn = day.minusDays(1))
         val health = mapOf(day to HealthDay(day, liftWorkouts = 1))
         val ledger = Ledger.compute(listOf(quest), emptyList(), health, day.minusDays(1), day,
-            rules = PenaltyRules.FORGIVING)
+            rules = PenaltyRules.COOK)
         assertTrue(ledger.day(day)!!.habits.single().complete)
         val yesterday = ledger.day(day.minusDays(1))!!.habits.single()
         assertFalse(yesterday.complete)

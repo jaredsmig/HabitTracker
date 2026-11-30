@@ -133,7 +133,7 @@ class TrendsTest {
     }
 
     @Test fun `xp bars show each day's XP, the heat it ended on, and level-ups`() {
-        // Fifteen quests all done is a good day (300 XP): a few levels in ten days.
+        // Fifteen quests all done: a good day and the perfect boost (120 XP), a few levels in ten days.
         val habits = (1L..15L).map { Habit(it, "h$it", "•", Schedule.Daily, createdOn = mon) }
         val checkins = habits.flatMap { h -> (0L..9L).map { Checkin(h.id, day(it), 1) } }
         val ledger = Ledger.compute(habits, checkins, emptyMap(), mon, day(12))
@@ -143,13 +143,14 @@ class TrendsTest {
         var total = 0L
         val expected = (0L..12L).mapNotNull { n ->
             val before = Leveling.progressFor(total).level
-            total += ledger.day(day(n))!!.xp
+            total += ledger.day(day(n))!!.xp - ledger.day(day(n))!!.xpLost
             val after = Leveling.progressFor(total).level
             if (after > before) day(n) to after else null
         }
         assertTrue(expected.size >= 2)
         assertEquals(expected, bars.filter { it.levelUp != null }.map { it.from to it.levelUp })
-        assertEquals(ledger.level.level, expected.last().second)
+        // The blank days after it lose XP; the level never ends above the highest one reached.
+        assertTrue(ledger.level.level <= expected.last().second)
         // Missed days after the streak add heat; each bar ends on the next day's starting heat.
         assertEquals(ledger.day(day(11))!!.heatAtStart, bars[10].heat)
         assertEquals(ledger.heat, bars.last().heat)

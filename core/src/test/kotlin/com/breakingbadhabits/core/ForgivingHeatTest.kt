@@ -8,8 +8,9 @@ import org.junit.Test
 import java.time.LocalDate
 
 /**
- * The Forgiving penalty style, and pause mode (which applies under both styles). Classic is the
- * default of [Ledger.compute], so every older test still pins the original behaviour.
+ * Forgiving heat (The Cook and the Chemistry Teacher) against classic heat (The One Who Knocks),
+ * and pause mode, which applies in every tier. The One Who Knocks is the default of
+ * [Ledger.compute], so older tests still pin classic heat. Shields are in ShieldsTest.
  */
 class ForgivingHeatTest {
     private val mon = LocalDate.of(2026, 11, 23) // a Monday
@@ -18,8 +19,8 @@ class ForgivingHeatTest {
     private val thu = mon.plusDays(3)
     private val fri = mon.plusDays(4)
 
-    private val forgiving = PenaltyRules.FORGIVING
-    private val classic = PenaltyRules.CLASSIC
+    private val forgiving = PenaltyRules.COOK
+    private val classic = PenaltyRules.KNOCKS
 
     private fun habit(id: Long, schedule: Schedule = Schedule.Daily, auto: AutoRule = AutoRule.None) =
         Habit(id, "h$id", "•", schedule, autoRule = auto, createdOn = mon)
@@ -45,14 +46,14 @@ class ForgivingHeatTest {
     @Test fun `forgiving taxes less than classic at the same heat levels`() {
         assertEquals(10, forgiving.taxPercent(HeatLevel.HOT))
         assertEquals(25, forgiving.taxPercent(HeatLevel.WANTED))
-        assertEquals(15, classic.taxPercent(HeatLevel.HOT))
-        assertEquals(40, classic.taxPercent(HeatLevel.WANTED))
+        assertEquals(25, classic.taxPercent(HeatLevel.HOT))
+        assertEquals(50, classic.taxPercent(HeatLevel.WANTED))
         assertEquals(0, forgiving.taxPercent(HeatLevel.WARM))
     }
 
     @Test fun `the blurb words the tax that applies`() {
         assertTrue(forgiving.blurb(HeatLevel.WANTED).contains("−25%"))
-        assertTrue(classic.blurb(HeatLevel.WANTED).contains("−40%"))
+        assertTrue(classic.blurb(HeatLevel.WANTED).contains("−50%"))
         assertEquals(HeatLevel.COLD.blurb, forgiving.blurb(HeatLevel.COLD))
     }
 
@@ -62,9 +63,9 @@ class ForgivingHeatTest {
         val l = ledger(habits, listOf(Checkin(1, wed, 1)), today = wed)
         assertEquals(2 * blankDay, l.day(wed)!!.heatAtStart)
         assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(wed)!!.heatAtStart))
-        // 20 × 0.75 = 15.
-        assertEquals(Math.round(Leveling.XP_PER_QUEST * forgiving.wantedMultiplier), l.day(wed)!!.xp)
-        assertEquals(15L, l.day(wed)!!.xp)
+        // One of ten done so far: 10 XP, × 0.75 = 7.5, rounded to 8.
+        assertEquals(Math.round(Leveling.dayXp(0.1) * forgiving.wantedMultiplier), l.day(wed)!!.xp)
+        assertEquals(8L, l.day(wed)!!.xp)
     }
 
     @Test fun `heat fades a little every finished day under forgiving only`() {
@@ -136,56 +137,11 @@ class ForgivingHeatTest {
         assertEquals(blankDay, judged.heat)
     }
 
-    // ------------------------------------------------------------------ shields
-
-    @Test fun `three perfect days earn a shield`() {
-        val l = ledger(listOf(habit(1)), all(1L..1L, mon, tue, wed), today = thu)
-        assertEquals(1, l.shields)
-        assertEquals(0, l.shieldProgress)
-        assertEquals(2, ledger(listOf(habit(1)), all(1L..1L, mon, tue), today = wed).shieldProgress)
-    }
-
-    @Test fun `a shield absorbs a day of misses and keeps the streak`() {
-        val l = ledger(listOf(habit(1)), all(1L..1L, mon, tue, wed), today = fri) // Thursday missed
-        assertTrue(l.day(thu)!!.shieldUsed)
-        assertEquals(0, l.shields)
-        assertEquals(0, l.heat)
-        assertEquals(3, l.streaks[1L])
-        assertEquals(3, l.day(thu)!!.habits.single().streak)
-    }
-
-    @Test fun `without a shield the same day costs heat and the streak`() {
-        val l = ledger(listOf(habit(1)), all(1L..1L, mon, tue), today = thu) // Wednesday missed, no shield yet
-        assertFalse(l.day(wed)!!.shieldUsed)
-        assertEquals(blankDay, l.heat)
-        assertEquals(0, l.streaks[1L])
-    }
-
-    @Test fun `shields cap at two and are never earned under classic`() {
-        val days = (0L..8L).map { mon.plusDays(it) }.toTypedArray()
-        val l = ledger(listOf(habit(1)), all(1L..1L, *days), today = mon.plusDays(9))
-        assertEquals(forgiving.maxShields, l.shields)
-        assertEquals(0, l.shieldProgress)
-        assertEquals(0, ledger(listOf(habit(1)), all(1L..1L, *days), today = mon.plusDays(9), rules = classic).shields)
-    }
-
-    @Test fun `a shield does not cover a skip, which was a choice`() {
-        val habits = listOf(habit(1), habit(2))
-        val l = ledger(
-            habits, all(1L..2L, mon, tue, wed), today = fri,
-            marks = listOf(DayMark(1, thu, MarkKind.SKIP)), // and quest 2 is simply missed on Thursday
-        )
-        assertTrue(l.day(thu)!!.shieldUsed)
-        // One skip of two judged: 40 × (1/3) / 2 = 7. The miss beside it is absorbed.
-        assertEquals(7, Ledger.heatFor(misses = 0, skips = 1, judged = 2))
-        assertEquals(7 - forgiving.dailyDecay, l.heat)
-    }
-
     // ------------------------------------------------------------------ pause
 
-    @Test fun `a paused day is not judged, under either style`() {
+    @Test fun `a paused day is not judged, in any tier`() {
         val habits = (1L..5L).map { habit(it) }
-        for (rules in listOf(classic, forgiving)) {
+        for (rules in Difficulty.entries.map { it.rules }) {
             val l = ledger(habits, today = tue, rules = rules, paused = setOf(mon))
             assertTrue(l.day(mon)!!.paused)
             assertEquals(0, l.heat)
@@ -198,7 +154,10 @@ class ForgivingHeatTest {
         val l = ledger(habits, all(1L..5L, tue), today = wed, rules = classic, paused = setOf(tue))
         assertEquals("no cooling on a pause day", Ledger.HEAT_FOR_BLANK_DAY, l.heat)
         assertFalse(l.day(tue)!!.perfect)
-        assertEquals(5L * Leveling.XP_PER_QUEST, l.day(tue)!!.xp)
+        // Hot (40 heat is Warm: no tax): a whole day done, with the boost, and nothing lost.
+        assertEquals(Leveling.dayXp(1.0), l.day(tue)!!.xp)
+        assertEquals(0L, l.day(tue)!!.xpLost)
+        assertNull(l.day(tue)!!.doneShare)
     }
 
     @Test fun `a pause keeps streaks alive`() {

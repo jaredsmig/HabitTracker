@@ -155,7 +155,7 @@ object Trends {
     /**
      * XP earned each day of [dates], the heat each day ended on, and the level reached when a day
      * took you past one. Levels are worked out from the running total of the whole replay (XP
-     * earned minus any drained), so the first day shown knows where it started from.
+     * earned minus any lost to missed days), so the first day shown knows where it started from.
      *
      * @param currentHeat heat right now, which is where today "ends" so far.
      */
@@ -166,7 +166,7 @@ object Trends {
         var total = 0L
         var level = Leveling.progressFor(0).level
         for (day in days.values.sortedBy { it.date }) {
-            total = (total + day.xp - day.xpDrained).coerceAtLeast(0)
+            total = (total + day.xp - day.xpLost).coerceAtLeast(0)
             val now = Leveling.progressFor(total).level
             if (now > level && day.date in wanted) levelUp[day.date] = now
             level = now

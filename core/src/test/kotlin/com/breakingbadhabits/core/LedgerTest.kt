@@ -29,19 +29,25 @@ class LedgerTest {
         since: LocalDate = mon,
     ) = Ledger.compute(habits, checkins, health, since, today)
 
-    @Test fun `one completed habit earns the flat quest xp and nothing for the perfect day`() {
+    @Test fun `a day with everything done earns a good day plus the perfect-day boost`() {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, mon, 1)))
-        assertEquals(Leveling.XP_PER_QUEST.toLong(), l.totalXp)
-        assertEquals(20L, l.totalXp)
-        assertTrue("the day is still perfect, it just pays nothing extra", l.day(mon)!!.perfect)
+        assertEquals((Leveling.GOOD_DAY_XP + Leveling.PERFECT_BONUS).toLong(), l.totalXp)
+        assertEquals(120L, l.totalXp)
+        assertTrue(l.day(mon)!!.perfect)
+        assertTrue(l.day(mon)!!.perfectShare)
     }
 
-    @Test fun `partial progress earns its share of the quest`() {
+    @Test fun `a quest counts toward the day's share once it is complete`() {
+        // Half of a 2-a-day quest is still a miss in the day's count (as it is for heat).
         val l = ledger(listOf(habit(1, target = 2), habit(2)), listOf(Checkin(1, mon, 1)))
         val row = l.day(mon)!!.habits.first { it.habit.id == 1L }
         assertEquals(1, row.progress)
         assertFalse(row.complete)
-        assertEquals(10L, l.totalXp) // half of 20
+        assertEquals(0L, l.totalXp)
+        // Both units done: one of the two quests, half the day.
+        val done = ledger(listOf(habit(1, target = 2), habit(2)), listOf(Checkin(1, mon, 2)))
+        assertEquals(50L, done.totalXp)
+        assertEquals(50L, done.day(mon)!!.habits.first { it.habit.id == 1L }.xp)
     }
 
     @Test fun `tapping past the target is capped`() {
@@ -89,8 +95,8 @@ class LedgerTest {
         val checkins = (0L..2L).map { Checkin(1, mon.plusDays(it), 1) }
         val l = ledger(listOf(habit(1)), checkins, today = mon.plusDays(2))
         assertEquals(3, l.streaks[1L])
-        (0L..2L).forEach { assertEquals(Leveling.XP_PER_QUEST.toLong(), l.day(mon.plusDays(it))!!.habits.single().xp) }
-        assertEquals(3L * Leveling.XP_PER_QUEST, l.totalXp)
+        (0L..2L).forEach { assertEquals(Leveling.GOOD_DAY_XP.toLong(), l.day(mon.plusDays(it))!!.habits.single().xp) }
+        assertEquals(3L * Leveling.dayXp(1.0), l.totalXp)
     }
 
     @Test fun `misses build heat, perfect days burn it off`() {
@@ -116,9 +122,9 @@ class LedgerTest {
         val l = ledger(habits, listOf(Checkin(1, wed, 1)), today = wed)
         assertEquals(80, l.day(wed)!!.heatAtStart)
         assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(wed)!!.heatAtStart))
-        // Classic Wanted: −40%, so a 20 XP quest pays 12.
-        assertEquals(Math.round(Leveling.XP_PER_QUEST * HeatLevel.WANTED.xpMultiplier), l.day(wed)!!.xp)
-        assertEquals(12L, l.day(wed)!!.xp)
+        // One of ten done so far is 10 XP; the hardest tier's Wanted tax is −50%, so 5.
+        assertEquals(Math.round(Leveling.dayXp(0.1) * PenaltyRules.KNOCKS.wantedMultiplier), l.day(wed)!!.xp)
+        assertEquals(5L, l.day(wed)!!.xp)
     }
 
     @Test fun `days before tracking started cannot build heat`() {

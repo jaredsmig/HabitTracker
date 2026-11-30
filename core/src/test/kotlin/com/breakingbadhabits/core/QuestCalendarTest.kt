@@ -51,7 +51,7 @@ class QuestCalendarTest {
             checkins = listOf(Checkin(1, day(0), 1), Checkin(1, day(2), 1), Checkin(1, day(5), 1)),
             health = emptyMap(), since = mon, today = day(5),
             marks = listOf(DayMark(1, day(1), MarkKind.SKIP), DayMark(1, day(3), MarkKind.SNOOZE)),
-            rules = PenaltyRules.FORGIVING,
+            rules = PenaltyRules.COOK,
         )
         // Day 0 done, 1 skipped, 2 done, 3 snoozed (owed on day 4 instead), 4 missed, 5 (today) done.
         val r = QuestCalendar.rate(l, h, 30)
