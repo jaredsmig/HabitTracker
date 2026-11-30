@@ -2,7 +2,7 @@ package com.breakingbadhabits.app.data.update
 
 import com.breakingbadhabits.core.BranchDiff
 import com.breakingbadhabits.core.BuildNotes
-import com.breakingbadhabits.core.NoteLine
+import com.breakingbadhabits.core.ParsedNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +24,7 @@ sealed interface Loadable<out T> {
 
 /** A feature build's notes (from its PR description) and how its branch differs from main. */
 data class BuildNotesState(
-    val notes: Loadable<List<NoteLine>> = Loadable.Loading,
+    val notes: Loadable<ParsedNotes> = Loadable.Loading,
     val diff: Loadable<BranchDiff.Summary> = Loadable.Loading,
 )
 
@@ -78,7 +78,7 @@ class BuildNotesRepository @Inject constructor(
             pull.getOrNull()?.let { headRef = it.head.ref }
             if (wantNotes) set(pr) {
                 it.copy(notes = pull.fold(
-                    onSuccess = { p -> Loadable.Ready(BuildNotes.parse(p.body)) },
+                    onSuccess = { p -> Loadable.Ready(BuildNotes.read(p.body)) },
                     onFailure = { e -> Loadable.Failed(friendly(e, "notes")) },
                 ))
             }

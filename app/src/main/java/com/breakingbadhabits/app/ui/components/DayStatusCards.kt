@@ -28,7 +28,7 @@ fun DayStatusCards(day: DaySummary, isToday: Boolean, onResume: () -> Unit, modi
             SystemPanel(Modifier.fillMaxWidth(), title = "PAUSED", accent = Bbh.Hazmat) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (isToday) "Nothing is judged today: no heat, no broken streaks. Quests still pay XP."
+                        if (isToday) "Nothing is judged today: no heat, no XP lost, no broken streaks. Quests still pay XP."
                         else "This day was paused. Nothing in it was judged.",
                         Modifier.weight(1f), fontSize = 13.sp,
                     )
@@ -38,7 +38,7 @@ fun DayStatusCards(day: DaySummary, isToday: Boolean, onResume: () -> Unit, modi
         }
         if (day.shieldUsed) {
             SystemPanel(Modifier.fillMaxWidth(), title = "SHIELD USED", accent = Bbh.Crystal) {
-                Text("🛡 A shield took this day's missed quests: no heat, no broken streaks.", fontSize = 13.sp)
+                Text("🛡 A shield took this day: no XP lost, no heat for the misses, streaks kept.", fontSize = 13.sp)
             }
         }
         day.redemption?.let { RedemptionCard(it, isToday) }

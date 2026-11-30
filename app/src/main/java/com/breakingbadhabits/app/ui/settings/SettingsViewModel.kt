@@ -30,9 +30,10 @@ import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.GoalMode
 import com.breakingbadhabits.core.Habit
+import com.breakingbadhabits.core.MilestoneState
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Pause
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Stat
 import com.breakingbadhabits.core.Target
@@ -130,11 +131,11 @@ class SettingsViewModel @Inject constructor(
     fun chooseYnabPlan(plan: PlanDto) { viewModelScope.launch { ynabRepo.choosePlan(plan) } }
     fun disconnectYnab() { viewModelScope.launch { ynabRepo.disconnect() } }
 
-    val penaltyStyle: StateFlow<PenaltyStyle> =
-        settings.penaltyStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PenaltyStyle.FORGIVING)
+    val difficulty: StateFlow<Difficulty> =
+        settings.difficulty.stateIn(viewModelScope, SharingStarted.Eagerly, Difficulty.DEFAULT)
 
-    fun setPenaltyStyle(style: PenaltyStyle) {
-        viewModelScope.launch { settings.setPenaltyStyle(style) }
+    fun setDifficulty(difficulty: Difficulty) {
+        viewModelScope.launch { settings.setDifficulty(difficulty) }
     }
 
     /** The last day of the pause running today, or null when not paused. */
@@ -172,9 +173,22 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setTargets(targets.value.map { if (it.kind == kind) change(it) else it }) }
     }
 
-    /** What Health Connect has recorded, by day: smart goals start from it and preview with it. */
-    val healthHistory: StateFlow<Map<LocalDate, HealthDay>> = habits.healthDays
-        .map { days -> days.associateBy { it.date } }
+    /** Milestones still running, for the Milestones row under Goals & targets. */
+    val openMilestones: StateFlow<Int> = habits.state
+        .map { game -> game.ledger.milestones.count { it.state == MilestoneState.OPEN } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /**
+     * What Health Connect has recorded, by day: smart goals start from it and preview with it.
+     * Each day carries the replay's food-diary verdict, so a calorie median prefers complete days
+     * the same way the replay does.
+     */
+    val healthHistory: StateFlow<Map<LocalDate, HealthDay>> = habits.state
+        .map { game ->
+            game.health.mapValues { (date, day) ->
+                game.ledger.days[date]?.diaryComplete?.let { day.copy(diaryComplete = it) } ?: day
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     /**
@@ -183,9 +197,13 @@ class SettingsViewModel @Inject constructor(
      */
     fun setGoalMode(kind: TargetKind, mode: GoalMode) {
         val current = targets.value.firstOrNull { it.kind == kind } ?: return
-        if (current.mode == mode) return
+        if (current.mode == mode) {
+            // The calorie target's chips also switch it back on from Off.
+            if (!current.enabled) updateTarget(kind) { it.copy(enabled = true) }
+            return
+        }
         val today = LocalDate.now()
-        updateTarget(kind) { Targets.choose(it, mode, today, healthHistory.value) }
+        updateTarget(kind) { Targets.choose(it, mode, today, healthHistory.value).copy(enabled = true) }
     }
 
     val calorieRing: StateFlow<CalorieRingStyle> =

@@ -65,6 +65,13 @@ data class HealthDay(
      * no such quest, and then a calorie limit goes by the logged total alone.
      */
     val diaryComplete: Boolean? = null,
+    /**
+     * Workouts finished in the Lift tab that day with at least one set checked, and the routines
+     * they were started from. Never stored here: worked out from the workouts table (see
+     * [Lifting.days]). Not Health Connect data, so [healthReported] ignores them.
+     */
+    val liftWorkouts: Int = 0,
+    val liftRoutines: Set<Long> = emptySet(),
 ) {
     /**
      * The date the least recently reconciled account was last reconciled, or null when an

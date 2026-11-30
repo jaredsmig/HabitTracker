@@ -7,16 +7,18 @@ open pull request**. Both are made by `.github/workflows/android.yml`.
 
 While the app is taking shape, CI is tuned for cheap, fast loops:
 
-- Unit tests don't run in CI (`RUN_TESTS: 'false'` in `android.yml`). Run them locally:
-  `./gradlew -p tools/core-only :core:test`.
+- The core unit tests (the game rules in `core/`) run on every build, PR and production, and
+  a failure stops the run. They are quick. Locally: `./gradlew -p tools/core-only :core:test`.
 - No R8 on any build (`bbh.minify=false` in `gradle.properties`), so every Lab build is the
-  quick unminified one and the `full-preview` label does nothing.
+  quick unminified one and the `full-preview` label does nothing. Production stays unminified
+  too until a minified Lab build has been tried: the app's Room, Hilt, serialization and Health
+  Connect code can't have its keep-rules checked without running a minified build.
 - Changes that only touch `docs/` or Markdown don't trigger a build, and PR title edits don't
   either (push a commit to rebuild with a new title).
 - A run is capped at 20 minutes.
 
-**Locking it in later:** set `RUN_TESTS: 'true'` and `bbh.minify=true`, then bring back the
-fast/full speed selection if it's worth having.
+**Locking it in later:** set `bbh.minify=true` (after trying a minified Lab build), then bring
+back the fast/full speed selection if it's worth having.
 
 ## The loop
 

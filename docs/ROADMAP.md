@@ -7,14 +7,14 @@ at a time.
 
 - The Finch goal list, editable: daily, weekly days, until-done, multi-count (0/2, 0/3)
 - Week strip with check-offs on past days, levels/ranks/heat/purity/attributes, drawn avatar
-- Health Connect: steps, Cronometer nutrition, weight, workouts → auto-complete + Vitals tab
+- Health Connect: steps, Cronometer nutrition, weight, workouts → auto-complete + Stats tab (was Vitals)
 - Optional link per quest (website or app link) — tap to jump to Duolingo, YNAB, Cronometer…
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
 - Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
 - Skip (a third of a miss's heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
-  bonus XP when hit, no penalty when missed
+  measures only (no XP since "Leveling that makes sense"), no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
 - XP popups restyled as a slide-in system card (or minimal pill, or off); thin, expandable Lab banner
 - Reminders (morning, and an evening warning before heat rises) and hourly background sync
@@ -22,8 +22,8 @@ at a time.
 ## Decisions so far
 
 - Two apps (real + BBH Lab), not one swapped in place: unfinished code never touches real data.
-- Misses tax XP (heat). Under Forgiving they never take progress away; under Classic, nights
-  that end Hot or Wanted drain 2% or 5% of the current level's span, so you can level down.
+- Misses tax XP (heat), and a weak day loses XP (below the difficulty's safe line), so you can
+  level down. Heat itself no longer drains XP.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
@@ -31,7 +31,7 @@ at a time.
   from the app: too much to maintain. Each quest still stores its old value so backups and Lab
   snapshots load; nothing reads it.
 - Sync detail (what each source sent, permissions, the raw food log) lives only in Settings →
-  Sync & connections; Today and Vitals show one "Synced 3m ago" line with a Sync button.
+  Sync & connections; Today and Stats show one "Synced 3m ago" line with a Sync button.
 - No meal guessing: Cronometer sends Health Connect no meal names and unreliable times, so food
   data gives only the day's kcal and whether any food (with calories) was logged.
 - Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
@@ -39,20 +39,61 @@ at a time.
   still breaks).
 - Smart goals (approved): an "at least" target can Ramp to a goal by a date (from the recent
   median, a step each Monday) or Beat recent (each Monday: the median of the 14 days with data
-  before it, plus a percentage, never below a floor). The calorie limit stays fixed. Choosing a
+  before it, plus a percentage, never below a floor). The calorie limit got its own modes (below). Choosing a
   mode records its start date (and a ramp its baseline), so past days keep the goal they had.
-  XP is unchanged: +30 for hitting the day's goal.
+  Targets pay no XP (see Leveling below).
 - The calorie ring shows what's left by default ("Budget"), with a red overflow arc and a red
   warning on Today past the limit; "Eaten" (fills up) stays as a Look switch.
+- Calories have explicit modes (approved): Off, Show only (no goal; the default when nothing is
+  stored, because the owner doesn't want a made-up number), Fixed, Ramp down to a goal by a date,
+  and Below your recent self (median minus a %, never below a floor of 1,200 to start). Only
+  Fixed, Ramp and Below recent are a limit: the ring, the over-limit card and the Stats limit tick
+  need one. A stored `CALORIES_MAX:x:1` stays Fixed, `:0` stays Off. The calorie median counts
+  only days with food logged and prefers days marked Food diary complete. `CaloriesAtMost` quests
+  are separate and unchanged.
+- Today's calorie ring, or the "🍽 kcal logged" tile under Show only, opens Cronometer.
+- Milestones live under Settings → Goals & targets (not the Player tab); the closest ones still
+  show on Today.
+- The old meal quest is renamed once to "Food diary complete" in the real app (a DataStore flag),
+  only when its name looks like the old one. Nothing else about it changes.
+- Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
+  sentence of each "What changed" bullet), with the full notes behind a toggle.
+- Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
+  to the day you began it); the first session of an exercise sets no PRs (there is nothing to
+  beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only
+  (it buzzes if the app is running, no notification).
+- Leveling that makes sense (approved, then replaced by the share-of-the-day XP above in the same
+  wave): no streak multiplier, no target XP, no half-XP make-ups. A fixed curve rather than one
+  sized from the quest list, because the list isn't versioned (archiving or rescheduling rewrites
+  the past).
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
   detail view. Swipes act by distance with visible stages (left: Skip, then Snooze; right:
   Done), never by speed. The detail view opens by tapping, never by swiping.
-- Penalties default to Forgiving (shields, redemption quest, pause, no penalty when a source sent no data); Classic stays available as a Settings switch.
+- Difficulty (approved) replaces the penalty style: 🧪 Chemistry Teacher (¼ level lost on a blank
+  day, safe at 60%, forgiving heat, shields: hold 2, start 1, 5 strong of the last 7), ⚗️ The Cook
+  (default; ⅓, safe at 75%, forgiving heat, 1 shield for 7 strong days in a row), 🎩 The One Who
+  Knocks (½, safe at 90%, classic heat with a 25% / 50% tax, no shields). Same XP and curve in
+  every tier. A stored Forgiving (or nothing) reads as The Cook, Classic as The One Who Knocks;
+  the old `penalty_style` key stays readable and a new `difficulty` key is written. The whole
+  history replays under the current tier, starting from its starting shields.
+- XP is the share of the day (approved): `100 × (judged − misses − skips/3) / judged`, from the
+  same count as relative heat, so more quests never pay more; a day with nothing judged earns and
+  loses nothing; +20 for a perfect day (the only bonus, taxed like the rest). A level costs good
+  days: 3, 7, 14, 30 at levels 1, 5, 10, 20 (straight lines between, to a tenth of a day), +1 a
+  level after. Ranks at 2/3/5/8/11/15/22: the hat after ~3 weeks of strong play, the top after
+  ~a year. A weak day loses `span × tierShare × (safe − done) / safe`; Classic's nightly drain is
+  gone. An honest calorie miss counts as not done for XP (it still adds no heat). Pause days still
+  pay for what was done. Shields: a strong day is 90%+; a day below the safe line spends one.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android
   Keystore). The token is never in the database, a Lab snapshot, an export file or the repo.
+- Quest links can be a YouTube video picker (`yt:@channel|length` in the quest's link). It uses a
+  YouTube Data API key the owner pastes in Settings, kept in the same vault as the YNAB token. The
+  channel's video list is public, so it's cached in a file and refreshed at most weekly; recent
+  picks (public video ids) sit in plain DataStore.
+- Pianote opens Musora's app (`com.drumeo`): Pianote's own Android app left the Play Store in 2024.
 
 ## How features arrive from here
 
@@ -79,5 +120,9 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
    (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
    notifications?
 6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).
-7. **History & charts**: weight trend, steps, calories vs target, per-quest streak calendar.
+7. **History & charts** (in the "History & charts" PR): the Vitals tab becomes **Stats**, with a
+   Week / Month / 3 months switch and hand-drawn charts (weight trend with a 7-day average, steps
+   and calories against each day's goal or limit as the replay judged it, active time and activity
+   burn when on, XP with heat and level-ups); each quest gets a full history page (month calendars,
+   streaks, 30/90-day completion, total XP). No new data: all read from the replay.
 

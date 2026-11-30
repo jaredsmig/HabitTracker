@@ -212,6 +212,34 @@ sealed interface AutoRule {
 
         override val source get() = AutoSource.BUDGET
     }
+
+    /**
+     * Done once a workout with at least one checked set is finished in the Lift tab that day
+     * (the day it started). With [routineId], only a workout started from that routine counts.
+     * The app itself is the source, so a day with no workout is simply not done.
+     */
+    data class WorkoutLogged(val routineId: Long? = null) : AutoRule {
+        private fun done(day: HealthDay?): Boolean =
+            if (routineId == null) (day?.liftWorkouts ?: 0) > 0 else routineId in day?.liftRoutines.orEmpty()
+
+        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) = if (done(day)) target else 0
+
+        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
+            val n = day?.liftWorkouts ?: 0
+            return when {
+                done(day) && routineId != null -> "Routine finished in Lift"
+                done(day) -> if (n == 1) "1 workout finished in Lift" else "$n workouts finished in Lift"
+                n > 0 -> "A workout is logged, but not from the chosen routine"
+                else -> "No workout finished in Lift yet"
+            }
+        }
+
+        override val describe get() = if (routineId == null) "Auto: workout in Lift" else "Auto: a Lift routine"
+        override val explain get() =
+            if (routineId == null) "Done when you finish a workout in the Lift tab with at least one set checked off."
+            else "Done when you finish a workout started from the chosen routine in the Lift tab, with at least one set checked off."
+        override val source get() = AutoSource.LIFTING
+    }
 }
 
 private fun shortDate(d: LocalDate): String =
@@ -227,6 +255,9 @@ enum class AutoSource {
 
     /** YNAB. */
     BUDGET,
+
+    /** The Lift tab: workouts logged in this app. Always "there", so a day without one is a miss. */
+    LIFTING,
     ;
 
     /** Whether this source said anything on [day]. A manual quest always "has its data". */
@@ -234,5 +265,6 @@ enum class AutoSource {
         NONE -> true
         HEALTH -> day?.healthReported == true
         BUDGET -> day?.budgetChecked == true
+        LIFTING -> true
     }
 }

@@ -46,6 +46,7 @@ object HabitCodec {
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
         AutoRule.BudgetClean -> "ynabclean"
         is AutoRule.BudgetReconciled -> "ynabrecon" + rule.accounts.sorted().joinToString(",").let { if (it.isEmpty()) "" else ":$it" }
+        is AutoRule.WorkoutLogged -> "lift" + (rule.routineId?.let { ":$it" } ?: "")
     }
 
     /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
@@ -72,6 +73,9 @@ object HabitCodec {
                 if (arg.isEmpty() || arg.all(Char::isDigit)) emptySet()
                 else arg.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             )
+            // "lift" is any workout finished in the Lift tab; "lift:12" only routine 12.
+            "lift" -> if (arg.isEmpty()) AutoRule.WorkoutLogged()
+                else arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.WorkoutLogged(it) } ?: AutoRule.None
             "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }

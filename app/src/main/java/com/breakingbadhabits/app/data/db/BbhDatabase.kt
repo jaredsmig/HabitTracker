@@ -9,8 +9,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class,
         BudgetDayEntity::class, MilestoneEntity::class, MilestoneEntryEntity::class,
+        // v7: the Lift tab.
+        ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
+        WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -21,6 +24,7 @@ abstract class BbhDatabase : RoomDatabase() {
     abstract fun budgetDays(): BudgetDayDao
     abstract fun milestones(): MilestoneDao
     abstract fun milestoneEntries(): MilestoneEntryDao
+    abstract fun lift(): LiftDao
 
     companion object {
         /** v2: skips and snoozes. Must match DayMarkEntity exactly — Room validates it. */
@@ -59,6 +63,43 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `budget_days` ADD COLUMN `reconciled` TEXT")
+            }
+        }
+
+        /**
+         * v7: the Lift tab's exercises, routines, workouts and sets. Must match the entities in
+         * LiftEntities.kt exactly — Room validates it. The built-in exercises are not inserted
+         * here: the app writes them from code (core ExerciseLibrary).
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exercises` (`id` INTEGER NOT NULL, `name` TEXT NOT NULL, " +
+                        "`muscleGroup` TEXT NOT NULL, `equipment` TEXT NOT NULL, `isCustom` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `routines` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `routine_exercises` (`routineId` INTEGER NOT NULL, " +
+                        "`position` INTEGER NOT NULL, `exerciseId` INTEGER NOT NULL, `targetSets` INTEGER NOT NULL, " +
+                        "`targetReps` INTEGER NOT NULL, `restSeconds` INTEGER NOT NULL, PRIMARY KEY(`routineId`, `position`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `workouts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, `routineId` INTEGER, " +
+                        "`note` TEXT NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `workout_sets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`workoutId` INTEGER NOT NULL, `exerciseId` INTEGER NOT NULL, `position` INTEGER NOT NULL, " +
+                        "`setIndex` INTEGER NOT NULL, `weight` REAL NOT NULL, `reps` INTEGER NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `done` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_workout_sets_workoutId` ON `workout_sets` (`workoutId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_workout_sets_exerciseId` ON `workout_sets` (`exerciseId`)")
             }
         }
 

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
@@ -83,6 +84,7 @@ import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.LinkSpec
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -278,7 +280,11 @@ fun QuestRow(
         }
         if (row.habit.link != null) {
             IconButton(onClick = onLink) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open link", tint = Bbh.Muted, modifier = Modifier.size(20.dp))
+                if (LinkSpec.decode(row.habit.link) is LinkSpec.VideoPicker) {
+                    Icon(Icons.Filled.PlayArrow, "Pick a video", tint = Bbh.Muted, modifier = Modifier.size(22.dp))
+                } else {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open link", tint = Bbh.Muted, modifier = Modifier.size(20.dp))
+                }
             }
         }
         QuestCheck(row, future, onClick = if (canHand) onCheck else onOpen)
@@ -293,7 +299,7 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.snoozed -> "💤 snoozed to tomorrow"
     row.carried -> "⏩ 2× today · snoozed from yesterday"
     row.lateFor != null -> "⏰ make-up for " +
-        row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " · half XP"
+        row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
     row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)
     else -> "↻ " + HabitCodec.describe(row.habit.schedule)

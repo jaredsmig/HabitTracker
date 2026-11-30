@@ -7,6 +7,11 @@ import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
 import com.breakingbadhabits.app.data.db.MilestoneEntity
 import com.breakingbadhabits.app.data.db.MilestoneEntryEntity
+import com.breakingbadhabits.app.data.db.ExerciseEntity
+import com.breakingbadhabits.app.data.db.RoutineEntity
+import com.breakingbadhabits.app.data.db.RoutineExerciseEntity
+import com.breakingbadhabits.app.data.db.WorkoutEntity
+import com.breakingbadhabits.app.data.db.WorkoutSetEntity
 import kotlinx.serialization.Serializable
 
 /**
@@ -27,6 +32,11 @@ data class Snapshot(
     /** Pause days as ISO dates, and the penalty style's name. Both live in settings, not Room. */
     val pausedDays: List<String> = emptyList(),
     val penaltyStyle: String? = null,
+    /**
+     * The difficulty tier's name (core Difficulty). Older snapshots have none; then their
+     * [penaltyStyle] is mapped (CLASSIC → The One Who Knocks, FORGIVING → The Cook).
+     */
+    val difficulty: String? = null,
     /** Added with database v5; older snapshots simply have none. */
     val milestones: List<MilestoneEntity> = emptyList(),
     val milestoneEntries: List<MilestoneEntryEntity> = emptyList(),
@@ -36,4 +46,10 @@ data class Snapshot(
      * whatever targets are set here stay.
      */
     val targets: String? = null,
+    /** The Lift tab, added with database v7; older snapshots simply have none. */
+    val exercises: List<ExerciseEntity> = emptyList(),
+    val routines: List<RoutineEntity> = emptyList(),
+    val routineExercises: List<RoutineExerciseEntity> = emptyList(),
+    val workouts: List<WorkoutEntity> = emptyList(),
+    val workoutSets: List<WorkoutSetEntity> = emptyList(),
 )

@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -59,6 +60,7 @@ import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.QuestDayState
 import com.breakingbadhabits.core.QuestHistory
@@ -89,6 +91,8 @@ fun QuestDetailSheet(
     onEdit: () -> Unit,
     onLink: () -> Unit,
     onSync: () -> Unit,
+    /** Opens the quest's full history page; the link is hidden when null. */
+    onHistory: (() -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -194,6 +198,9 @@ fun QuestDetailSheet(
             if (ledger != null) {
                 SystemPanel(Modifier.fillMaxWidth(), title = "LAST 5 WEEKS") {
                     HistoryGrid(ledger, habit.id, date)
+                    if (onHistory != null) {
+                        TextButton(onClick = { close(onHistory) }) { Text("See full history →", color = Bbh.Primary) }
+                    }
                 }
             }
             Text("XP earned is before any heat tax.", style = BbhType.Caption, color = Bbh.Muted)
@@ -208,7 +215,8 @@ fun QuestDetailSheet(
                         Text("Right now: " + (autoStatus ?: "no data yet"), style = BbhType.BodySmall,
                             color = if (row.complete) Bbh.Success else Bbh.Primary)
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Lift workouts are logged in this app: there is nothing to sync.
+                    if (rule.source != AutoSource.LIFTING) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Last ${sourceName(rule.source)} sync: " + (at?.let(::ago) ?: "never"),
                             Modifier.weight(1f), style = BbhType.Caption, color = Bbh.Muted)
                         TextButton(onClick = onSync, enabled = !sync.busy) {
@@ -245,10 +253,13 @@ fun QuestDetailSheet(
                     Text("Edit")
                 }
                 if (habit.link != null) {
-                    OutlinedButton(onClick = onLink) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, modifier = Modifier.size(18.dp))
+                    // A video picker opens its own sheet, so this one steps aside first.
+                    val picker = LinkSpec.decode(habit.link) is LinkSpec.VideoPicker
+                    OutlinedButton(onClick = { if (picker) close(onLink) else onLink() }) {
+                        Icon(if (picker) Icons.Filled.PlayArrow else Icons.AutoMirrored.Filled.OpenInNew, null,
+                            modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(Space.xs))
-                        Text("Open link")
+                        Text(if (picker) "Pick a video" else "Open link")
                     }
                 }
             }
@@ -316,8 +327,8 @@ private fun HistoryGrid(ledger: Ledger, habitId: Long, shown: LocalDate) {
     }
 }
 
-/** Background and text colour of one calendar day. */
-private fun stateColors(state: QuestDayState): Pair<Color, Color> = when (state) {
+/** Background and text colour of one calendar day. Shared with the full history page. */
+internal fun stateColors(state: QuestDayState): Pair<Color, Color> = when (state) {
     QuestDayState.DONE -> Bbh.Success to Color(0xFF0B1A0D)
     QuestDayState.PARTIAL -> Bbh.Success.copy(alpha = .35f) to Bbh.Text
     QuestDayState.MISSED -> Bbh.Danger.copy(alpha = .75f) to Color.White
@@ -350,6 +361,6 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
     !row.due -> "Not due this day."
     row.progress > 0 -> "${row.target - row.progress} more to go."
     row.carried -> "Owed twice today: snoozed from yesterday."
-    row.lateFor != null -> "A make-up day, for half XP."
+    row.lateFor != null -> "A make-up day. It pays the usual XP."
     else -> "Not done yet."
 }

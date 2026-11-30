@@ -172,11 +172,10 @@ class SmartGoalsTest {
         assertEquals(8_000, goal(beat(), mon.minusDays(1), flat(mon, 14, 6_000)))
     }
 
-    @Test fun `a calorie limit is never smart`() {
-        val t = Targets.choose(Target(TargetKind.CALORIES_MAX, 2_200), GoalMode.RAMP, wed, emptyMap())
+    @Test fun `an at-least target can't be show-only`() {
+        val t = Targets.choose(Target(TargetKind.STEPS, 8_000), GoalMode.SHOW_ONLY, wed, emptyMap())
         assertEquals(GoalMode.FIXED, t.mode)
-        val forced = Target(TargetKind.CALORIES_MAX, 2_200, mode = GoalMode.BEAT_RECENT, floor = 3_000, startDate = mon)
-        assertEquals(2_200, goal(forced, wed))
+        assertTrue(t.judged)
     }
 
     // ---- Storage
@@ -205,14 +204,14 @@ class SmartGoalsTest {
     }
 
     @Test fun `damaged smart fields read as unset`() {
-        val back = Target.decode("STEPS:8000:1:WARP:x:not-a-date:::lots:;CALORIES_MAX:2200:1:RAMP:3000:2026-12-01:2000:2026-11-01:10:")
+        val back = Target.decode("STEPS:8000:1:WARP:x:not-a-date:::lots:;ACTIVE_MINUTES:30:1:SHOW_ONLY:::::10:")
         val s = back.first { it.kind == TargetKind.STEPS }
         assertEquals(GoalMode.FIXED, s.mode)
         assertNull(s.endGoal)
         assertNull(s.endDate)
         assertEquals(Targets.DEFAULT_PCT, s.pct)
-        // A smart calorie limit can't exist: it reads as Fixed.
-        assertEquals(GoalMode.FIXED, back.first { it.kind == TargetKind.CALORIES_MAX }.mode)
+        // Show only is the calorie limit's alone: on anything else it reads as Fixed.
+        assertEquals(GoalMode.FIXED, back.first { it.kind == TargetKind.ACTIVE_MINUTES }.mode)
     }
 
     // ---- Progress and the replay
@@ -275,13 +274,15 @@ class SmartGoalsTest {
         assertEquals(10_000, later.day(mon.plusWeeks(5))!!.targets.first().goal)
     }
 
-    @Test fun `hitting the day's smart goal pays the usual xp`() {
+    @Test fun `the day's smart goal decides the hit, and a hit pays no xp`() {
         val habit = Habit(1, "h", "•", Schedule.Daily, createdOn = wed)
         val t = ramp(6_000, 10_000, wed.plusWeeks(4))
         val health = steps(wed to 6_100L)
         val with = Ledger.compute(listOf(habit), emptyList(), health, wed, wed, targets = listOf(t))
         val fixed = Ledger.compute(listOf(habit), emptyList(), health, wed, wed, targets = listOf(t.copy(mode = GoalMode.FIXED)))
-        assertEquals(Targets.XP_PER_TARGET.toLong(), with.totalXp - fixed.totalXp)
+        assertTrue(with.day(wed)!!.targets.single().hit)
         assertFalse(fixed.day(wed)!!.targets.single().hit)
+        // Targets are measures: hitting one changes nothing about XP.
+        assertEquals(fixed.totalXp, with.totalXp)
     }
 }

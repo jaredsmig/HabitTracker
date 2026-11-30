@@ -29,7 +29,10 @@ class SkipSnoozeTest {
         // The day's one quest skipped: a third of the 40 a missed day costs.
         assertEquals(13, l.heat)
         assertTrue(l.day(mon)!!.habits.single().skipped)
-        assertEquals(0L, l.totalXp)
+        // In the day's share a skip counts two thirds done (a third of a miss, as for heat).
+        assertEquals(2.0 / 3, l.day(mon)!!.doneShare!!, 1e-9)
+        assertEquals(Leveling.dayXp(2.0 / 3), l.day(mon)!!.xp)
+        assertEquals(0L, l.day(mon)!!.habits.single().xp)
     }
 
     @Test fun `a skip pauses the streak rather than breaking it`() {
@@ -83,8 +86,8 @@ class SkipSnoozeTest {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 2)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
         assertTrue(l.day(tue)!!.habits.single().complete)
         assertEquals(0, l.heat)
-        val expected = 2 * (Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE) + Leveling.XP_PERFECT_DAY
-        assertEquals(expected.toLong(), l.day(tue)!!.xp)
+        // Two occurrences owed and done: the whole day done, with the perfect-day boost.
+        assertEquals(Leveling.dayXp(1.0), l.day(tue)!!.xp)
     }
 
     @Test fun `doing only one of two owed is one miss`() {

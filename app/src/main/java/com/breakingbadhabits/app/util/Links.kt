@@ -3,6 +3,9 @@ package com.breakingbadhabits.app.util
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.breakingbadhabits.core.KnownLinks
+import com.breakingbadhabits.core.LinkSpec
+import com.breakingbadhabits.core.YouTubeChannel
 
 /**
  * Opening a quest's link. Two forms are stored:
@@ -14,9 +17,18 @@ import android.net.Uri
  * An app link launches the app itself (a web link to Duolingo opens the website, which is not
  * what you want). If the app isn't installed, the fallback opens; with no fallback, its Play
  * Store page does.
+ *
+ * A third form, `yt:@channel[|length]`, is a video picker (see core LinkSpec): Today opens its
+ * picker sheet instead of calling [open]. Called anyway, it opens the channel's page.
  */
 object Links {
     data class Parsed(val packageName: String?, val url: String?)
+
+    /**
+     * Cronometer, for the calorie ring and food tile on Today. [open] also tries the vendor's
+     * other app ids, so the free app opens too; without either, the website.
+     */
+    const val CRONOMETER = "app:com.cronometer.android.gold|https://cronometer.com"
 
     fun parse(link: String): Parsed {
         val l = link.trim()
@@ -29,6 +41,7 @@ object Links {
 
     /** @return null on success, or a short reason it couldn't open. */
     fun open(context: Context, link: String): String? {
+        (LinkSpec.decode(link) as? LinkSpec.VideoPicker)?.let { return view(context, YouTubeChannel.url(it.channel)) }
         val p = parse(link)
         p.packageName?.let { pkg ->
             context.packageManager.getLaunchIntentForPackage(pkg)?.let { launch ->
@@ -39,6 +52,10 @@ object Links {
             // same vendor before giving up on the app and falling back to the web.
             siblingOf(context, pkg)?.let { sibling ->
                 context.packageManager.getLaunchIntentForPackage(sibling)?.let { return start(context, it) }
+            }
+            // Or the same app under an id it went by before (Pianote's old app, for Musora's).
+            KnownLinks.alsoTry(pkg).forEach { other ->
+                context.packageManager.getLaunchIntentForPackage(other)?.let { return start(context, it) }
             }
             p.url?.let { return view(context, it) }
             return view(context, "market://details?id=$pkg")
@@ -57,12 +74,28 @@ object Links {
 
     /** A friendly name for the edit screen: the app's label, or the URL. */
     fun describe(context: Context, link: String): String {
+        (LinkSpec.decode(link) as? LinkSpec.VideoPicker)?.let { return "Videos from ${it.channel}" }
         val p = parse(link)
         val pkg = p.packageName ?: return link
         return runCatching {
             val info = context.packageManager.getApplicationInfo(pkg, 0)
             context.packageManager.getApplicationLabel(info).toString()
         }.getOrDefault(pkg)
+    }
+
+    /** Whether [packageName] (or a sibling or former id of it) is installed and can be opened. */
+    fun installed(context: Context, packageName: String): Boolean {
+        val pm = context.packageManager
+        return pm.getLaunchIntentForPackage(packageName) != null ||
+            siblingOf(context, packageName) != null ||
+            KnownLinks.alsoTry(packageName).any { pm.getLaunchIntentForPackage(it) != null }
+    }
+
+    /** Play one YouTube video: in the YouTube app when it's there, otherwise the browser. */
+    fun openVideo(context: Context, videoId: String): String? {
+        val url = YouTubeChannel.watchUrl(videoId)
+        val inApp = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.google.android.youtube")
+        return start(context, inApp)?.let { view(context, url) }
     }
 
     private fun view(context: Context, url: String): String? =

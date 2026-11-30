@@ -17,6 +17,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,12 +48,13 @@ import com.breakingbadhabits.app.ui.components.Avatar
 import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.PauseControl
 import com.breakingbadhabits.app.ui.components.SystemPanel
-import com.breakingbadhabits.app.ui.milestones.MilestonesPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
+import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.Leveling
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Rank
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -82,7 +84,7 @@ class CharacterViewModel @Inject constructor(
 }
 
 @Composable
-fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewModel()) {
+fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
     val game by vm.state.collectAsStateWithLifecycle()
     val ledger = game?.ledger ?: return
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
@@ -130,7 +132,7 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
             }
         }
 
-        MilestonesPanel(ledger.milestones, onOpenAll = onMilestones)
+        XpPanel(ledger, game?.habits.orEmpty())
 
         HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume)
 
@@ -155,6 +157,70 @@ fun CharacterScreen(onMilestones: () -> Unit, vm: CharacterViewModel = hiltViewM
     }
 }
 
+/**
+ * How XP works, with your own numbers: what a day pays (its share done), the perfect-day boost,
+ * how far the next level is, today's XP so far, the heat tax, and what tonight would cost.
+ */
+@Composable
+private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<Habit>) {
+    val rules = ledger.rules
+    // Today's tax comes from the heat the day started at, the same as the replay uses.
+    val todayHeat = HeatLevel.of(ledger.day(ledger.today)?.heatAtStart ?: ledger.heat)
+    val tax = rules.taxPercent(todayHeat)
+    val multiplier = rules.xpMultiplier(todayHeat)
+    val todayXp = ledger.day(ledger.today)?.xp ?: 0L
+    val share = ledger.day(ledger.today)?.doneShare
+    val next = ledger.level.level + 1
+    val daysLeft = Leveling.goodDaysToNext(ledger.totalXp, multiplier)
+    val count = NumberFormat.getIntegerInstance()
+
+    SystemPanel(Modifier.fillMaxWidth(), title = "HOW XP WORKS") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("+${Leveling.GOOD_DAY_XP} XP", style = BbhType.Title, color = Bbh.Primary, fontFamily = SystemFont)
+            Spacer(Modifier.width(Space.sm))
+            Text("for a good day: everything due, done", style = BbhType.Body, color = Bbh.Text)
+        }
+        Text("Perfect day: +${Leveling.PERFECT_BONUS}", style = BbhType.Body, color = Bbh.Cash,
+            fontWeight = FontWeight.SemiBold)
+        Text(
+            "A day pays its share done: 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good day is " +
+                "${Leveling.GOOD_DAY_XP}, so adding quests never earns more. A skip counts two thirds. The " +
+                "perfect-day +${Leveling.PERFECT_BONUS} is the only bonus; targets are measures, and milestones pay " +
+                "their own one-off reward.",
+            style = BbhType.Caption, color = Bbh.Muted,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            StatTile("+" + count.format(todayXp), "XP today", Modifier.weight(1f), color = Bbh.Primary)
+            StatTile(share?.let { "${Math.round(it * 100)}%" } ?: "—", "Done today", Modifier.weight(1f), color = Bbh.Crystal)
+            StatTile(count.format(ledger.level.xpToGo), "XP to level $next", Modifier.weight(1f), color = Bbh.Hazmat)
+        }
+        if (daysLeft != null) {
+            Text("${Leveling.goodDaysText(daysLeft)} to Level $next", style = BbhType.Body, color = Bbh.Hazmat,
+                fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            "A level costs good days: ${Leveling.daysNumber(Leveling.goodDays(1))} for level 1, " +
+                "${Leveling.daysNumber(Leveling.goodDays(5))} at level 5, ${Leveling.daysNumber(Leveling.goodDays(10))} " +
+                "at level 10, ${Leveling.daysNumber(Leveling.goodDays(20))} at level 20, then one more each level.",
+            style = BbhType.Caption, color = Bbh.Muted,
+        )
+        if (tax > 0) {
+            Text(
+                "Heat tax: −$tax% while ${todayHeat.label}. A good day pays " +
+                    "${Math.round(Leveling.GOOD_DAY_XP * multiplier)} XP until you cool off.",
+                style = BbhType.BodySmall, color = heatColor(todayHeat), fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Text(
+            "${rules.difficulty.title}: ${rules.decaySummary}. At your level a blank day costs " +
+                "${Math.round(Leveling.xpToNext(ledger.level.level) * rules.decayShare)} XP." +
+                if (ledger.tonightLoss > 0) " Tonight: −${ledger.tonightLoss} XP if the day ended now." else "",
+            style = BbhType.Caption, color = if (ledger.tonightLoss > 0) Bbh.Danger else Bbh.Muted,
+            fontWeight = if (ledger.tonightLoss > 0) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
 @Composable
 private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDate) -> Unit, onResume: () -> Unit) {
     val level = ledger.heatLevel
@@ -173,23 +239,20 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
                 if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
             color = Bbh.Muted, style = BbhType.Caption,
         )
-        if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
-            // Classic's level-down rule, set apart: it is the one way to lose progress.
+        // The one way to lose progress, set apart: weak days.
+        Text(
+            "A day below ${Math.round(rules.safeShare * 100)}% done loses XP: ${rules.decaySummary}. Lose enough " +
+                "and you can drop a level.",
+            color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                .background(Bbh.Danger.copy(alpha = .12f)).padding(Space.sm),
+        )
+        rules.shieldChip(ledger.shields, ledger.shieldProgress)?.let { chip ->
+            Text("$chip · hold ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
             Text(
-                "A night that ends Hot drains ${rules.drainPercent(HeatLevel.HOT)}% of your level's XP span; Wanted " +
-                    "drains ${rules.drainPercent(HeatLevel.WANTED)}%. Stay hot and you can drop a level.",
-                color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-                    .background(Bbh.Danger.copy(alpha = .12f)).padding(Space.sm),
-            )
-        }
-        if (rules.shields) {
-            Text("🛡 Shields: ${ledger.shields} of ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
-            Text(
-                "A shield takes a day of missed quests for you: no heat, no broken streaks. " +
-                    if (ledger.shields >= rules.maxShields) "You are holding the most you can."
-                    else "Next one in ${rules.perfectDaysPerShield - ledger.shieldProgress} perfect " +
-                        "day${if (rules.perfectDaysPerShield - ledger.shieldProgress == 1) "" else "s"}.",
+                "A strong day is ${Math.round(Leveling.STRONG_SHARE * 100)}% done or more; one shield per " +
+                    "${rules.shieldRule}. A shield is spent on its own on a day below " +
+                    "${Math.round(rules.safeShare * 100)}%: no XP lost, no heat for the misses, no broken streaks.",
                 color = Bbh.Muted, style = BbhType.Caption,
             )
         }
@@ -201,7 +264,7 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
             )
         }
         ledger.purity?.let { Text("Purity (last 7 days): %.1f%%".format(it), color = Bbh.Crystal) }
-        Text("Penalty style: ${rules.style.label}. Change it in Settings.", color = Bbh.TextDim, fontSize = 12.sp)
+        Text("Difficulty: ${rules.difficulty.title}. Change it in Settings → Game rules.", color = Bbh.TextDim, fontSize = 12.sp)
         PauseControl(pausedUntil, onPause, onResume)
     }
 }

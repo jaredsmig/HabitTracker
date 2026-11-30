@@ -54,11 +54,12 @@ import com.breakingbadhabits.app.ui.settings.sections.GameRulesSection
 import com.breakingbadhabits.app.ui.settings.sections.GoalsSection
 import com.breakingbadhabits.app.ui.settings.sections.LookSection
 import com.breakingbadhabits.app.ui.settings.sections.SyncSection
+import com.breakingbadhabits.app.ui.settings.sections.YoutubeSettingsViewModel
 import com.breakingbadhabits.app.ui.components.NavRow
 import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.Space
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.Target
 import java.time.LocalDate
@@ -90,10 +91,12 @@ fun SettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val ynab by vm.ynab.collectAsStateWithLifecycle()
+    val youtube by hiltViewModel<YoutubeSettingsViewModel>().state.collectAsStateWithLifecycle()
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
+    val openMilestones by vm.openMilestones.collectAsStateWithLifecycle()
     val reminders by vm.reminders.collectAsStateWithLifecycle()
-    val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
+    val difficulty by vm.difficulty.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
@@ -106,10 +109,10 @@ fun SettingsScreen(
         ) {
             SettingsSection.entries.forEach { section ->
                 val summary = when (section) {
-                    SettingsSection.SYNC -> syncSummary(ynab)
-                    SettingsSection.GOALS -> goalsSummary(targets, targetStyle)
+                    SettingsSection.SYNC -> syncSummary(ynab) + if (youtube.connected) " · YouTube on" else ""
+                    SettingsSection.GOALS -> goalsSummary(targets, targetStyle, openMilestones)
                     SettingsSection.REMINDERS -> remindersSummary(reminders)
-                    SettingsSection.RULES -> rulesSummary(penaltyStyle, pausedUntil)
+                    SettingsSection.RULES -> rulesSummary(difficulty, pausedUntil)
                     SettingsSection.LOOK -> lookSummary(popupStyle)
                     SettingsSection.LAB -> labSummary(unseenBuilds, labUpdate)
                     SettingsSection.BACKUP ->
@@ -145,6 +148,7 @@ fun SettingsPage(
     section: SettingsSection,
     onBack: () -> Unit,
     onBackToMain: () -> Unit,
+    onMilestones: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(section.title, onBack = onBack)
@@ -160,7 +164,7 @@ fun SettingsPage(
             ) {
                 when (section) {
                     SettingsSection.SYNC -> SyncSection(vm)
-                    SettingsSection.GOALS -> GoalsSection(vm)
+                    SettingsSection.GOALS -> GoalsSection(vm, onMilestones)
                     SettingsSection.REMINDERS -> RemindersPanel()
                     SettingsSection.RULES -> GameRulesSection(vm)
                     SettingsSection.LOOK -> LookSection(vm)
@@ -179,11 +183,16 @@ private fun syncSummary(ynab: YnabState): String = when {
     else -> "YNAB connected · checked " + (ynab.checkedAt?.let { agoText(it) } ?: "not yet")
 }
 
-private fun goalsSummary(targets: List<Target>, style: TargetStyle): String {
-    val on = targets.count { it.enabled }
-    val smart = targets.count { it.enabled && it.smart }
-    return if (on == 0) "No targets on" else "$on of ${targets.size} targets on · " +
-        (if (smart > 0) "$smart smart · " else "") + "shown as ${style.label.lowercase()}"
+private fun goalsSummary(targets: List<Target>, style: TargetStyle, openMilestones: Int): String {
+    val on = targets.count { it.judged }
+    val smart = targets.count { it.judged && it.smart }
+    val milestones = when (openMilestones) {
+        0 -> "milestones"
+        1 -> "1 open milestone"
+        else -> "$openMilestones open milestones"
+    }
+    return if (on == 0) "No targets on · $milestones" else "$on of ${targets.size} targets on · " +
+        (if (smart > 0) "$smart smart · " else "") + "shown as ${style.label.lowercase()} · $milestones"
 }
 
 private fun remindersSummary(r: ReminderSettings?): String = when {
@@ -195,7 +204,7 @@ private fun remindersSummary(r: ReminderSettings?): String = when {
     ).joinToString(" · ")
 }
 
-private fun rulesSummary(style: PenaltyStyle, pausedUntil: LocalDate?): String = style.label + " · " + when {
+private fun rulesSummary(difficulty: Difficulty, pausedUntil: LocalDate?): String = difficulty.title + " · " + when {
     pausedUntil == null -> "not paused"
     pausedUntil == LocalDate.now() -> "paused today"
     else -> "paused until " + pausedUntil.format(DateTimeFormatter.ofPattern("MMM d"))

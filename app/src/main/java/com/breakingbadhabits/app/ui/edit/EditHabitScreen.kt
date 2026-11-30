@@ -82,18 +82,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     OutlinedTextField(f.name, { v -> vm.edit { it.copy(name = v) } }, label = { Text("Name") },
                         modifier = Modifier.weight(1f), singleLine = true)
                 }
-                val isApp = f.link.startsWith("app:")
-                if (isApp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Opens app: ${Links.describe(context, f.link)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = { vm.edit { it.copy(link = "") } }) { Text("Remove") }
-                    }
-                } else {
-                    OutlinedTextField(f.link, { v -> vm.edit { it.copy(link = v) } },
-                        label = { Text("Website (optional)") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                }
-                OutlinedButton(onClick = { pickApp = true }) { Text(if (isApp) "Pick a different app…" else "Open an app instead…") }
+                LinkPicker(f, vm, onPickInstalledApp = { pickApp = true })
             }
 
             SystemPanel(title = "SCHEDULE") {
@@ -111,7 +100,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                                 label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
                         }
                     }
-                    Text("Missed a day? Allow making it up later (half XP):", color = Bbh.TextDim, fontSize = 13.sp)
+                    Text("Missed a day? Allow making it up later:", color = Bbh.TextDim, fontSize = 13.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days").forEach { (g, label) ->
                             FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },
@@ -211,6 +200,28 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         Text("None of the chosen accounts are open any more; pick again.", color = Bbh.Hazmat, fontSize = 13.sp)
                     }
                 }
+                if (f.autoKind == AutoKind.LIFT) {
+                    Text("Completes when you finish a workout in the Lift tab with at least one set checked off. " +
+                        "Pick a routine to count only workouts started from it.", color = Bbh.TextDim, fontSize = 13.sp)
+                    val routines by vm.liftRoutines.collectAsStateWithLifecycle()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = f.liftRoutine == null,
+                            onClick = { vm.edit { it.copy(liftRoutine = null) } },
+                            label = { Text("Any workout") },
+                        )
+                        routines.forEach { (id, name) ->
+                            FilterChip(
+                                selected = f.liftRoutine == id,
+                                onClick = { vm.edit { it.copy(liftRoutine = id) } },
+                                label = { Text(name) },
+                            )
+                        }
+                    }
+                    if (f.liftRoutine != null && routines.isNotEmpty() && routines.none { it.first == f.liftRoutine }) {
+                        Text("That routine was deleted; pick again.", color = Bbh.Hazmat, fontSize = 13.sp)
+                    }
+                }
                 if (f.autoKind != AutoKind.NONE && f.autoKind != AutoKind.DIARY) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -225,9 +236,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                 }
                 if (f.autoKind == AutoKind.DIARY) {
-                    Text("Check it off yourself once the whole day is in Cronometer. It can be checked once " +
-                        "Cronometer has sent some food with calories. A calorie limit only counts on a day it's checked. " +
-                        "(Cronometer doesn't send meal names to Health Connect, so the app doesn't guess meals.)",
+                    Text("Check it once your whole day is in Cronometer. It isn't per meal.",
                         color = Bbh.TextDim, fontSize = 13.sp)
                 }
             }
@@ -255,7 +264,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         Text(
                             label,
                             Modifier.fillMaxWidth().clickable {
-                                vm.edit { it.copy(link = Links.appLink(pkg)) }
+                                vm.edit { it.copy(linkKind = LinkKind.APP, appLink = Links.appLink(pkg)) }
                                 pickApp = false
                             }.padding(vertical = 12.dp),
                         )

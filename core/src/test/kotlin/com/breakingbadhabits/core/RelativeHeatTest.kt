@@ -27,7 +27,7 @@ class RelativeHeatTest {
         checkins: List<Checkin> = emptyList(),
         today: LocalDate,
         marks: List<DayMark> = emptyList(),
-        rules: PenaltyRules = PenaltyRules.CLASSIC,
+        rules: PenaltyRules = PenaltyRules.KNOCKS,
     ) = Ledger.compute(habits, checkins, emptyMap(), mon, today, marks, rules = rules)
 
     private fun done(ids: LongRange, day: LocalDate) = ids.map { Checkin(it, day, 1) }
@@ -85,9 +85,9 @@ class RelativeHeatTest {
 
     @Test fun `a shield still absorbs a whole day`() {
         val habits = twelve
-        // Three perfect days earn a shield; Thursday is blank.
+        // The Chemistry Teacher starts with a shield; Thursday is blank.
         val checkins = listOf(mon, tue, wed).flatMap { done(1L..12L, it) }
-        val l = ledger(habits, checkins, today = thu.plusDays(1), rules = PenaltyRules.FORGIVING)
+        val l = ledger(habits, checkins, today = thu.plusDays(1), rules = PenaltyRules.TEACHER)
         assertTrue(l.day(thu)!!.shieldUsed)
         assertEquals(0, l.heat)
     }
@@ -144,10 +144,10 @@ class RelativeHeatTest {
 
     @Test fun `a banked shield shows nothing pending, and takes it at midnight`() {
         val checkins = listOf(mon, tue, wed).flatMap { done(1L..12L, it) }
-        val l = ledger(twelve, checkins, today = thu, rules = PenaltyRules.FORGIVING)
+        val l = ledger(twelve, checkins, today = thu, rules = PenaltyRules.TEACHER)
         assertEquals(1, l.shields)
         assertEquals(0, l.pendingHeat)
-        assertEquals(0, ledger(twelve, checkins, today = thu.plusDays(1), rules = PenaltyRules.FORGIVING).heat)
+        assertEquals(0, ledger(twelve, checkins, today = thu.plusDays(1), rules = PenaltyRules.TEACHER).heat)
     }
 
     @Test fun `the skip menu's figure is what the skip then adds`() {

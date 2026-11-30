@@ -16,6 +16,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +39,11 @@ import com.breakingbadhabits.core.NoteLine
 import com.breakingbadhabits.core.NoteSpan
 
 /**
- * A Lab build's notes: its PR's "What changed / Where to look / How it works", then the changes
- * its branch has that the real app doesn't. [color] is the text colour (black on the hazard
- * banner, the theme's text in the Lab list); [codeBackground] sits behind `code`.
+ * A Lab build's notes. First a short summary (at most five one-line bullets, see core
+ * [com.breakingbadhabits.core.BuildNotes.summary]); then a small "Full notes" toggle that opens
+ * its PR's "What changed / Where to look / How it works" and the changes its branch has that the
+ * real app doesn't. [color] is the text colour (black on the hazard banner, the theme's text in
+ * the Lab list); [codeBackground] sits behind `code`.
  */
 @Composable
 fun BuildNotesView(
@@ -48,27 +54,39 @@ fun BuildNotesView(
     modifier: Modifier = Modifier,
 ) {
     val dim = color.copy(alpha = .75f)
+    var full by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        when (val notes = state?.notes ?: Loadable.Loading) {
+        val notes = state?.notes ?: Loadable.Loading
+        when (notes) {
             Loadable.Loading -> Waiting("Loading this build's notes from GitHub…", color)
             is Loadable.Failed -> Problem("Couldn't load the notes. ${notes.message}", color, onRetry)
             is Loadable.Ready ->
-                if (notes.value.isEmpty()) Text("This PR has no notes yet.", color = dim, fontSize = 12.sp)
-                else notes.value.forEach { NoteRow(it, color, codeBackground) }
+                if (notes.value.full.isEmpty()) Text("This PR has no notes yet.", color = dim, fontSize = 12.sp)
+                else notes.value.summary.forEach { NoteRow(it, color, codeBackground) }
         }
 
-        Spacer(Modifier.height(6.dp))
-        Text("How this build differs", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        when (val diff = state?.diff ?: Loadable.Loading) {
-            Loadable.Loading -> Waiting("Comparing this build with the real app…", color)
-            is Loadable.Failed -> Problem("Couldn't load the changes. ${diff.message}", color, onRetry)
-            is Loadable.Ready -> {
-                val s = diff.value
-                Text(s.headline, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                s.titles.forEach { title ->
-                    NoteRow(NoteLine.Bullet(0, listOf(NoteSpan(title))), color, codeBackground)
+        TextButton(onClick = { full = !full }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text(if (full) "Hide full notes ▴" else "Full notes ▾", color = color, fontWeight = FontWeight.Bold,
+                fontSize = 12.sp)
+        }
+        if (full) {
+            if (notes is Loadable.Ready && notes.value.full.isNotEmpty()) {
+                notes.value.full.forEach { NoteRow(it, color, codeBackground) }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text("How this build differs", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            when (val diff = state?.diff ?: Loadable.Loading) {
+                Loadable.Loading -> Waiting("Comparing this build with the real app…", color)
+                is Loadable.Failed -> Problem("Couldn't load the changes. ${diff.message}", color, onRetry)
+                is Loadable.Ready -> {
+                    val s = diff.value
+                    Text(s.headline, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    s.titles.forEach { title ->
+                        NoteRow(NoteLine.Bullet(0, listOf(NoteSpan(title))), color, codeBackground)
+                    }
+                    if (s.more > 0) Text("…and ${s.more} more.", color = dim, fontSize = 12.sp)
                 }
-                if (s.more > 0) Text("…and ${s.more} more.", color = dim, fontSize = 12.sp)
             }
         }
     }

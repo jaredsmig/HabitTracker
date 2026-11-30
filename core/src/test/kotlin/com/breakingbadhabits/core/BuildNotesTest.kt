@@ -168,4 +168,66 @@ class BuildNotesTest {
         assertEquals(0, none.count)
         assertFalse(none.headline.contains("0"))
     }
+
+    // ---- The short summary Lab shows first
+
+    @Test fun `a Summary section is used as written, nested bullets left out`() {
+        val body = """
+            ## Summary
+            - Smart goals for steps
+              - a nested detail that stays in the full notes
+            - **Leveling** that makes sense
+            1. Quest links
+
+            ## What changed
+            - Something long that is not used here.
+
+            🤖 Generated with [Claude Code](https://claude.com/claude-code)
+        """.trimIndent()
+        assertEquals(listOf("- Smart goals for steps", "- Leveling that makes sense", "- Quest links"),
+            text(BuildNotes.summary(body)))
+        // The full notes are unchanged by it.
+        assertEquals(BuildNotes.parse(body), BuildNotes.read(body).full)
+        assertTrue(BuildNotes.read(body).summary.all { it is NoteLine.Bullet && it.depth == 0 })
+    }
+
+    @Test fun `without a Summary, What changed bullets are cut to their lead or first sentence`() {
+        val body = """
+            ## What changed
+            - **Calorie ring that empties:** the ring shows what's left and drains as food is logged.
+            - The calorie ring now shows what's left. It starts full and drains as you eat.
+            - A very long first sentence that goes on and on about every last detail of the change without ever stopping for breath at all
+              - nested, skipped
+            **A bold paragraph, not a bullet**
+
+            ## How it works
+            - Not used.
+        """.trimIndent()
+        val lines = text(BuildNotes.summary(body))
+        assertEquals("- Calorie ring that empties", lines[0])
+        assertEquals("- The calorie ring now shows what's left.", lines[1])
+        assertTrue(lines[2], lines[2].endsWith("…"))
+        assertTrue(lines[2], lines[2].length <= BuildNotes.SUMMARY_CHARS + 2)
+        assertFalse(lines[2].contains("  …"))
+        assertEquals(3, lines.size)
+    }
+
+    @Test fun `the summary holds at most five bullets`() {
+        val many = (1..9).joinToString("\n") { "- Change $it" }
+        assertEquals(5, BuildNotes.summary("## Summary\n$many").size)
+        assertEquals(5, BuildNotes.summary("## What changed\n$many").size)
+        assertEquals("- Change 5", text(BuildNotes.summary("## Summary\n$many")).last())
+    }
+
+    @Test fun `a body with neither section falls back to its first lines`() {
+        val body = "# Title\n\nFirst line.\n- second\n\nthird\nfourth\nfifth\nsixth"
+        assertEquals(listOf("- Title", "- First line.", "- second", "- third", "- fourth"), text(BuildNotes.summary(body)))
+        assertTrue(BuildNotes.summary("").isEmpty())
+        assertTrue(BuildNotes.summary(null).isEmpty())
+    }
+
+    @Test fun `an empty Summary section falls through to What changed`() {
+        val body = "## Summary\n\n## What changed\n- **Stats tab** with charts"
+        assertEquals(listOf("- Stats tab"), text(BuildNotes.summary(body)))
+    }
 }

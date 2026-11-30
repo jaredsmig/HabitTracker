@@ -16,7 +16,7 @@ sealed interface Schedule {
 
     /**
      * Pinned to certain weekdays. With [graceDays] > 0, a missed day can still be made up for
-     * that many days afterwards, for half XP, before it counts as a miss.
+     * that many days afterwards (for the usual XP) before it counts as a miss.
      */
     data class Weekly(val days: Set<DayOfWeek>, val graceDays: Int = 0) : Schedule {
         init {
@@ -79,8 +79,9 @@ data class Habit(
     val archived: Boolean = false,
     val sortOrder: Int = 0,
     /**
-     * Optional place to go to do the habit: a web URL, or `app:<package>[|fallback URL]` to
-     * launch an installed app (see the app's util/Links.kt). Tapping the open button follows it.
+     * Optional place to go to do the habit: a web URL, `app:<package>[|fallback URL]` to launch an
+     * installed app, or `yt:<channel>[|length]` to pick a random video (see [LinkSpec]). Tapping the
+     * open button follows it.
      */
     val link: String? = null,
     /**

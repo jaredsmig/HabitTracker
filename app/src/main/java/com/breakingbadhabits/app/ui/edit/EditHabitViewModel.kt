@@ -6,6 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.budget.YnabAccount
 import com.breakingbadhabits.app.data.budget.YnabRepository
+import com.breakingbadhabits.app.data.video.YoutubeRepository
+import com.breakingbadhabits.core.LinkSpec
+import com.breakingbadhabits.core.VideoLength
+import com.breakingbadhabits.core.YouTubeChannel
+import com.breakingbadhabits.app.data.lift.LiftRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -36,6 +41,12 @@ enum class AutoKind(val label: String) {
     EXERCISE("Workout of type…"),
     YNAB_CLEAN("YNAB: categorized & covered"),
     YNAB_RECONCILED("YNAB: accounts reconciled"),
+    LIFT("Workout logged in Lift"),
+}
+
+/** What a quest's open button does, as the editor's Link picker offers it. */
+enum class LinkKind(val label: String) {
+    NONE("None"), WEB("Website"), APP("App"), VIDEO("YouTube video picker")
 }
 
 data class EditForm(
@@ -45,7 +56,7 @@ data class EditForm(
     val emoji: String = "⭐",
     val scheduleKind: ScheduleKind = ScheduleKind.DAILY,
     val days: Set<DayOfWeek> = emptySet(),
-    /** Fixed days only: how many days late a missed day can still be made up (half XP). */
+    /** Fixed days only: how many days late a missed day can still be made up (for the usual XP). */
     val graceDays: Int = 0,
     /** N-a-week only. */
     val timesPerWeek: Int = 3,
@@ -61,7 +72,16 @@ data class EditForm(
     val handToo: Boolean = false,
     /** Reconcile quests only: YNAB account ids it watches; empty means all accounts. */
     val reconAccounts: Set<String> = emptySet(),
-    val link: String = "",
+    val linkKind: LinkKind = LinkKind.NONE,
+    /** Kept per kind, so flicking between kinds doesn't lose what was typed. */
+    val webUrl: String = "",
+    /** `app:<package>[|fallback]`. */
+    val appLink: String = "",
+    val channel: String = "",
+    /** The picker's default length; null asks each time. */
+    val videoLength: VideoLength? = null,
+    /** Lift quests only: the routine a workout must come from; null means any workout. */
+    val liftRoutine: Long? = null,
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
 ) {
@@ -70,15 +90,39 @@ data class EditForm(
             (scheduleKind != ScheduleKind.WEEKLY || days.isNotEmpty()) &&
             (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES ||
                 (autoNumber.toIntOrNull() ?: 0) > 0) &&
-            (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty())
+            (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty()) &&
+            (linkKind != LinkKind.VIDEO || YouTubeChannel.normalize(channel) != null)
+
+    /** The link as it will be stored (see core LinkSpec), or null for none. */
+    val link: String?
+        get() = when (linkKind) {
+            LinkKind.NONE -> null
+            LinkKind.WEB -> webUrl.trim().ifBlank { null }
+            LinkKind.APP -> appLink.trim().takeIf { it.startsWith("app:") && it.length > 4 }
+            LinkKind.VIDEO -> YouTubeChannel.normalize(channel)?.let { LinkSpec.VideoPicker(it, videoLength).encode() }
+        }
+
+    /** This form with [link] (any stored form) loaded into the Link picker. */
+    fun withLink(link: String?): EditForm = when (val spec = LinkSpec.decode(link)) {
+        LinkSpec.None -> copy(linkKind = LinkKind.NONE)
+        is LinkSpec.Web -> copy(linkKind = LinkKind.WEB, webUrl = spec.url)
+        is LinkSpec.App -> copy(linkKind = LinkKind.APP, appLink = spec.encode().orEmpty())
+        is LinkSpec.VideoPicker -> copy(linkKind = LinkKind.VIDEO, channel = spec.channel, videoLength = spec.length)
+    }
 }
 
 @HiltViewModel
 class EditHabitViewModel @Inject constructor(
     private val repo: HabitRepository,
     private val ynab: YnabRepository,
+    private val youtube: YoutubeRepository,
+    lift: LiftRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** Lift routines to pick from for a "Workout logged" quest, as (id, name). */
+    val liftRoutines: StateFlow<List<Pair<Long, String>>> =
+        lift.routines.map { rs -> rs.map { it.id to it.name } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** YNAB budget accounts to pick from for a reconcile quest (names stay on the phone). */
     val ynabAccounts: StateFlow<List<YnabAccount>> =
         ynab.state.map { it.accounts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -90,6 +134,10 @@ class EditHabitViewModel @Inject constructor(
     fun loadYnabAccounts() {
         if (ynab.state.value.accounts.isEmpty()) viewModelScope.launch { ynab.sync() }
     }
+
+    /** Whether a YouTube key is saved, for the video picker's preview line. */
+    val youtubeConnected: StateFlow<Boolean> =
+        youtube.state.map { it.connected }.stateIn(viewModelScope, SharingStarted.Eagerly, youtube.hasKey)
 
     private val id: Long = handle.get<Long>("id") ?: 0L
     private val _form = MutableStateFlow(EditForm(loaded = id == 0L))
@@ -128,6 +176,7 @@ class EditHabitViewModel @Inject constructor(
                     is AutoRule.Exercise -> AutoKind.EXERCISE
                     AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
                     is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
+                    is AutoRule.WorkoutLogged -> AutoKind.LIFT
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
@@ -137,10 +186,10 @@ class EditHabitViewModel @Inject constructor(
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
                 handToo = h.handToo,
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
-                link = h.link.orEmpty(),
+                liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
-            )
+            ).withLink(h.link)
         }
     }
 
@@ -165,6 +214,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
             AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
+            AutoKind.LIFT -> AutoRule.WorkoutLogged(f.liftRoutine)
         }
         val habit = Habit(
             id = f.id,
@@ -177,7 +227,7 @@ class EditHabitViewModel @Inject constructor(
             autoRule = auto,
             createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
             sortOrder = f.sortOrder,
-            link = f.link.trim().ifBlank { null },
+            link = f.link,
             handToo = f.handToo && auto != AutoRule.None && !auto.manual,
         )
         viewModelScope.launch {
