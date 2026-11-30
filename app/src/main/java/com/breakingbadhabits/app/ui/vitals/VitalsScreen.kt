@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.health.HealthConnectManager
+import com.breakingbadhabits.app.data.health.FoodEntry
 import com.breakingbadhabits.app.data.health.HealthStatus
 import com.breakingbadhabits.app.data.health.SyncReport
 import com.breakingbadhabits.app.ui.components.SystemPanel
@@ -47,6 +48,7 @@ class VitalsViewModel @Inject constructor(
     val status: StateFlow<HealthStatus> = health.status
     val error: StateFlow<String?> = health.lastError
     val report: StateFlow<SyncReport?> = health.report
+    val todayFood: StateFlow<List<FoodEntry>> = health.todayFood
 
     fun openHealthConnect(context: android.content.Context) {
         runCatching { context.startActivity(health.settingsIntent()) }
@@ -83,6 +85,7 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
     val days by vm.healthDays.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
     val report by vm.report.collectAsStateWithLifecycle()
+    val food by vm.todayFood.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(vm.permissionContract) { vm.sync() }
 
@@ -126,6 +129,28 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Big("Meals", today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—")
                 Big("Workouts", today?.exercises?.takeIf { it.isNotEmpty() }?.joinToString { it.label } ?: "—")
+            }
+        }
+
+        SystemPanel(Modifier.fillMaxWidth(), title = "FOOD LOG RECEIVED TODAY") {
+            if (food.isEmpty()) {
+                Text("Nothing from Health Connect yet today. Log something in Cronometer, open Cronometer once so it " +
+                    "exports, then tap Sync now. In Cronometer, Health Connect needs Nutrition allowed for export.",
+                    color = Bbh.TextDim, fontSize = 13.sp)
+            } else {
+                val fmt = DateTimeFormatter.ofPattern("h:mm a")
+                Text("${food.size} entr${if (food.size == 1) "y" else "ies"} → counted as ${today?.mealsLogged ?: 0} " +
+                    "meal${if (today?.mealsLogged == 1) "" else "s"}", fontWeight = FontWeight.Bold)
+                food.take(40).forEach { e ->
+                    Text(
+                        listOfNotNull(
+                            e.time.format(fmt), e.mealType, e.name?.takeIf { it.isNotBlank() },
+                            e.kcal?.let { "%,.0f kcal".format(it) }, "via ${e.source}",
+                        ).joinToString(" · "),
+                        fontSize = 12.sp, fontFamily = SystemFont,
+                    )
+                }
+                Text("This is exactly what the source app sent, one line per record.", color = Bbh.TextDim, fontSize = 11.sp)
             }
         }
 

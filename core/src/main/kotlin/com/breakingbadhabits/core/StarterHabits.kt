@@ -29,7 +29,7 @@ object StarterHabits {
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.WeightLogged),
         Triple("Track meal", "😋", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, target = 3, auto = AutoRule.MealsLogged,
-                link = "app:com.cronometer.android|https://cronometer.com"),
+                link = "app:com.cronometer.android.gold|https://cronometer.com"),
         Triple("YNAB categorization", "💰", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Triple("Darebee", "🏋️", Schedule.TimesPerWeek(3)) to Extra(stat = Stat.MUSCLE,

@@ -32,6 +32,16 @@ import kotlin.reflect.KClass
 
 enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, CONNECTED }
 
+/** One nutrition record exactly as Health Connect handed it over, for the Vitals food log. */
+data class FoodEntry(
+    val time: java.time.LocalTime,
+    val mealType: String,
+    val name: String?,
+    val kcal: Double?,
+    /** Package of the app that wrote it. */
+    val source: String,
+)
+
 /** What the last sync saw, so the Vitals screen can say exactly what happened. */
 data class SyncReport(
     val at: Long,
@@ -68,6 +78,10 @@ class HealthConnectManager @Inject constructor(
 
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    private val _todayFood = MutableStateFlow<List<FoodEntry>>(emptyList())
+    /** Today's raw nutrition records from the last sync: shows how the source app reports meals. */
+    val todayFood: StateFlow<List<FoodEntry>> = _todayFood.asStateFlow()
 
     private val _report = MutableStateFlow<SyncReport?>(null)
     val report: StateFlow<SyncReport?> = _report.asStateFlow()
@@ -160,6 +174,18 @@ class HealthConnectManager @Inject constructor(
 
             if (has(NutritionRecord::class)) {
                 val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, instantRange)).records
+                _todayFood.value = meals
+                    .filter { it.startTime.atZone(zone).toLocalDate() == today }
+                    .sortedBy { it.startTime }
+                    .map { r ->
+                        FoodEntry(
+                            time = r.startTime.atZone(zone).toLocalTime(),
+                            mealType = mealLabel(r.mealType),
+                            name = r.name,
+                            kcal = r.energy?.inKilocalories,
+                            source = r.metadata.dataOrigin.packageName,
+                        )
+                    }
                 meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
                     byDay[date] = current.copy(mealsLogged = countMeals(records, zone))
@@ -219,6 +245,14 @@ class HealthConnectManager @Inject constructor(
         val untypedHours = records.filter { it.mealType == MealType.MEAL_TYPE_UNKNOWN }
             .map { it.startTime.atZone(zone).hour }.toSet()
         return typed.size + untypedHours.size
+    }
+
+    private fun mealLabel(type: Int): String = when (type) {
+        MealType.MEAL_TYPE_BREAKFAST -> "Breakfast"
+        MealType.MEAL_TYPE_LUNCH -> "Lunch"
+        MealType.MEAL_TYPE_DINNER -> "Dinner"
+        MealType.MEAL_TYPE_SNACK -> "Snack"
+        else -> "No meal label"
     }
 
     private fun kindOf(type: Int): ExerciseKind = when (type) {

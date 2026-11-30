@@ -34,11 +34,25 @@ object Links {
             context.packageManager.getLaunchIntentForPackage(pkg)?.let { launch ->
                 return start(context, launch)
             }
+            // Not installed under that exact id. Apps get re-published under sibling ids
+            // (Cronometer's is com.cronometer.android.gold), so try any installed app from the
+            // same vendor before giving up on the app and falling back to the web.
+            siblingOf(context, pkg)?.let { sibling ->
+                context.packageManager.getLaunchIntentForPackage(sibling)?.let { return start(context, it) }
+            }
             p.url?.let { return view(context, it) }
             return view(context, "market://details?id=$pkg")
                 ?.let { view(context, "https://play.google.com/store/apps/details?id=$pkg") }
         }
         return p.url?.let { view(context, it) } ?: "No link set"
+    }
+
+    /** An installed, launchable app sharing [pkg]'s first two id segments ("com.cronometer."). */
+    private fun siblingOf(context: Context, pkg: String): String? {
+        val parts = pkg.split('.')
+        if (parts.size < 2) return null
+        val vendor = parts[0] + "." + parts[1] + "."
+        return launchableApps(context).map { it.first }.firstOrNull { it.startsWith(vendor) }
     }
 
     /** A friendly name for the edit screen: the app's label, or the URL. */
