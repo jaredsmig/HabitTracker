@@ -302,7 +302,7 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.snoozed -> "💤 snoozed to tomorrow"
     row.carried && row.owed > row.habit.target -> "⏩ 2× today · snoozed from yesterday"
     row.carried -> "➡ moved from yesterday · due today"
-    row.lateFor != null -> "⏰ make-up for " +
+    row.lateFor != null -> "⏰ sliding since " +
         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
     row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)

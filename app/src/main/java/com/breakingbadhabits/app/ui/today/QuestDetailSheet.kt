@@ -381,6 +381,6 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
     row.progress > 0 -> "${row.target - row.progress} more to go."
     row.carried && row.owed > row.habit.target -> "Owed twice today: snoozed from yesterday."
     row.carried -> "Moved from yesterday: due today."
-    row.lateFor != null -> "A make-up day. It pays the usual XP."
+    row.lateFor != null -> "Still open from its day. It pays the usual XP; not done by its next day, it's one miss."
     else -> "Not done yet."
 }

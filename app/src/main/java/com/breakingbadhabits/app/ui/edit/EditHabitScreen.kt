@@ -109,10 +109,10 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         "list until done, costs nothing until its next day, and Snooze hides it till tomorrow. " +
                         "Still not done by then: one miss.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Must be done that day", Schedule.UNTIL_NEXT_TIME to "Can slide until next time")
-                            .forEach { (g, label) ->
-                                FilterChip(selected = (f.graceDays > 0) == (g > 0),
-                                    onClick = { vm.edit { it.copy(graceDays = g) } }, label = { Text(label) })
+                        listOf(false to "Must be done that day", true to "Can slide until next time")
+                            .forEach { (slides, label) ->
+                                FilterChip(selected = f.slides == slides,
+                                    onClick = { vm.edit { it.copy(slides = slides) } }, label = { Text(label) })
                             }
                     }
                 }

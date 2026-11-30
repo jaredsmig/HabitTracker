@@ -122,13 +122,12 @@ class RelativeHeatTest {
         assertEquals(33, ledger(twelve, today = tue, marks = marks).heat)
     }
 
-    @Test fun `pending heat counts a make-up whose window closes tonight`() {
-        val h = habit(1, Schedule.Weekly(setOf(DayOfWeek.TUESDAY), graceDays = 1))
-        val inWindow = ledger(listOf(h), today = wed)
-        assertEquals(40, inWindow.pendingHeat)
-        assertEquals(40, ledger(listOf(h), today = thu).heat)
-        // On Tuesday itself nothing is owed tonight: the make-up window opens instead.
+    @Test fun `a sliding quest adds no pending heat until its next day`() {
+        val h = habit(1, Schedule.Weekly(setOf(DayOfWeek.TUESDAY), slides = true))
         assertEquals(0, ledger(listOf(h), today = tue).pendingHeat)
+        assertEquals(0, ledger(listOf(h), today = wed).pendingHeat)
+        // The next Tuesday closes it: that day owes the one miss.
+        assertEquals(40, ledger(listOf(h), today = tue.plusDays(7)).pendingHeat)
     }
 
     @Test fun `pending heat counts a week judged tonight`() {

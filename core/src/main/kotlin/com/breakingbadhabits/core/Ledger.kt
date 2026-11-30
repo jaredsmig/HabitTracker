@@ -39,7 +39,7 @@ data class HabitDay(
      * week), one-offs, and make-ups of a missed day.
      */
     val strict: Boolean = true,
-    /** Set when this row is a make-up for a missed due day (grace period): which day. */
+    /** Set when this row is a sliding quest still open from an earlier due day: which day. */
     val lateFor: LocalDate? = null,
     /** For N-a-week (or N-a-month) quests: sessions done this period, including today's. */
     val weekDone: Int? = null,
@@ -73,8 +73,8 @@ data class HabitDay(
     val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
     private val setDays: Schedule.Weekly? get() = (habit.schedule as? Schedule.Weekly)?.takeIf { it.days.size < 7 }
 
-    /** A set-day quest that can slide until its next day ([Schedule.Weekly.graceDays] > 0). */
-    val flexible: Boolean get() = (setDays?.graceDays ?: 0) > 0
+    /** A set-day quest that can slide until its next day ([Schedule.Weekly.slides]). */
+    val flexible: Boolean get() = setDays?.slides == true
 
     /**
      * Snooze, for a flexible quest: hide it from today's list, at no cost. It comes back tomorrow
@@ -158,7 +158,7 @@ data class DaySummary(
  *
  * When a miss is judged depends on the schedule:
  *  - daily / fixed weekdays: at the end of the day
- *  - fixed weekdays with grace: when the grace period runs out (a make-up pays like any quest)
+ *  - fixed weekdays that slide: when done, skipped, or when the next due day comes round
  *  - N a week: at the end of Sunday, by however many sessions the week fell short
  *  - until done: never
  *
@@ -294,7 +294,7 @@ class Ledger private constructor(
             return heatFor(0, day.heatSkips, day.heatJudged) -
                 heatFor(0, (day.heatSkips - occurrences).coerceAtLeast(0), day.heatJudged)
         }
-        // A quest not yet in the day's count (one waiting in a grace window) joins it when skipped.
+        // A quest not yet in the day's count (one still sliding) joins it when skipped.
         val already = day.heatJudgedBy[row.habit.id] ?: 0
         val judged = day.heatJudged + (occurrences - already).coerceAtLeast(0)
         return heatFor(0, day.heatSkips + occurrences, judged) - heatFor(0, day.heatSkips, day.heatJudged)
@@ -323,8 +323,8 @@ class Ledger private constructor(
          * (snoozed from yesterday) is two. An occurrence is [judged] once, on the day its outcome
          * is final, whether it was done or not:
          *  - daily and fixed-weekday quests: on their day. A skip is judged too.
-         *  - with grace days: on the day if done then; otherwise on the day the make-up is done,
-         *    skipped or runs out (or a new due day closes it), so it is never judged twice.
+         *  - quests that slide: on the day if done then; otherwise on the day it is done or
+         *    skipped, or when its next due day comes round, so it is never judged twice.
          *  - a snoozed quest: not today. It is owed, and judged, tomorrow.
          *  - N-a-week and N-a-month quests: every session of the period's quota, on its last night.
          *  - one-offs: never.
@@ -433,8 +433,8 @@ class Ledger private constructor(
             var shieldProgress = 0
             /** A windowed tier: whether each finished day since the last shield was strong. */
             val shieldDays = ArrayDeque<Boolean>()
-            /** Fixed-day quests with grace: the missed due day still open for a make-up. */
-            val pendingLate = HashMap<Long, LocalDate>()
+            /** Set-day quests that slide: the missed due day still open. */
+            val sliding = HashMap<Long, LocalDate>()
             val days = LinkedHashMap<LocalDate, DaySummary>()
             val audits = ArrayList<DayAudit>()
             var heat = 0
@@ -498,7 +498,7 @@ class Ledger private constructor(
                 /** Streaks broken today (habit to its value before), in case the day is forgiven. */
                 val breaks = ArrayList<Pair<Long, Int>>()
                 /** Make-up windows opened today, likewise. */
-                val lateOpened = ArrayList<Long>()
+                val slideOpened = ArrayList<Long>()
 
                 if (date.dayOfWeek == DayOfWeek.MONDAY) {
                     weekCount.clear()
@@ -599,10 +599,10 @@ class Ledger private constructor(
                         }
 
                         is Schedule.Weekly, Schedule.Daily -> {
-                            val grace = (schedule as? Schedule.Weekly)?.graceDays ?: 0
+                            val slides = (schedule as? Schedule.Weekly)?.slides == true
                             val carry = carryIn[habit.id] ?: 0
                             val occurrences = if (habit.archived) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
-                            val pending = pendingLate[habit.id]
+                            val pending = sliding[habit.id]
                             when {
                                 occurrences > 0 -> {
                                     // A new due day closes any older make-up window.
@@ -611,12 +611,12 @@ class Ledger private constructor(
                                         judge(habit.id, 1)
                                         breaks += habit.id to streakBefore
                                         streaks[habit.id] = 0
-                                        pendingLate.remove(habit.id)
+                                        sliding.remove(habit.id)
                                     }
                                     val rawMark = markOf[habit.id to date]?.kind
                                     // On a flexible quest a snooze only hides it: the day plays out
                                     // as if untouched (it slides, at no cost).
-                                    val hideOnly = rawMark == MarkKind.SNOOZE && grace > 0
+                                    val hideOnly = rawMark == MarkKind.SNOOZE && slides
                                     when (if (hideOnly) null else rawMark) {
                                         MarkKind.SKIP -> {
                                             skip(habit.id, occurrences)
@@ -647,7 +647,7 @@ class Ledger private constructor(
                                             val xp = 0L
                                             val excused = excusable && dayOver && !done
                                             // Logging always wins: a calorie limit missed on a fully
-                                            // logged day is honest. Judged, no heat, no grace window.
+                                            // logged day is honest. Judged, no heat, no sliding.
                                             val calories = habit.autoRule as? AutoRule.CaloriesAtMost
                                             val honest = !done && calories != null && ruleDay?.diaryComplete == true &&
                                                 ruleDay.foodLogged
@@ -656,16 +656,16 @@ class Ledger private constructor(
                                                 !dayOver -> streakBefore
                                                 excused -> streakBefore // paused, not broken
                                                 honest -> 0
-                                                grace > 0 -> streakBefore // judged when grace runs out
+                                                slides -> streakBefore // judged when it stops sliding
                                                 else -> 0
                                             }
                                             if (streakAfter == 0 && streakBefore > 0) breaks += habit.id to streakBefore
                                             streaks[habit.id] = streakAfter
                                             // A flexible quest not done on its day isn't judged today, so
                                             // it doesn't hold the day back from perfect.
-                                            val sliding = grace > 0 && !done && !honest && !excused
+                                            val stillSliding = slides && !done && !honest && !excused
                                             record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
-                                                strict = !sliding, snoozed = hideOnly && !done,
+                                                strict = !stillSliding, snoozed = hideOnly && !done,
                                                 owed = owed, carried = carry > 0, excused = excused,
                                                 honestMiss = honest, overByKcal = if (honest) calories?.overBy(ruleDay) else null))
                                             // Today is counted as if it ended now: an undone quest is
@@ -681,13 +681,13 @@ class Ledger private constructor(
                                                 }
                                             } else if (!excusable) {
                                                 val missed = occurrences - got / habit.target
-                                                if (grace > 0) {
-                                                    // One occurrence waits for its make-up, and is judged then.
+                                                if (slides) {
+                                                    // One occurrence slides on, and is judged when it stops.
                                                     judge(habit.id, occurrences - 1)
                                                     miss(habit.id, missed - 1)
                                                     if (dayOver) {
-                                                        pendingLate[habit.id] = date
-                                                        lateOpened += habit.id
+                                                        sliding[habit.id] = date
+                                                        slideOpened += habit.id
                                                     }
                                                 } else {
                                                     judge(habit.id, occurrences)
@@ -699,31 +699,21 @@ class Ledger private constructor(
                                 }
                                 pending != null && !habit.archived -> {
                                     if (markOf[habit.id to date]?.kind == MarkKind.SKIP) {
-                                        // Skipping a make-up settles it at skip price instead of a miss.
+                                        // Skipping a sliding quest settles it at skip price instead of a miss.
                                         skip(habit.id, 1)
                                         judge(habit.id, 1)
-                                        pendingLate.remove(habit.id)
+                                        sliding.remove(habit.id)
                                         record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0,
                                             strict = false, lateFor = pending, skipped = true))
                                     } else {
                                         if (complete) {
                                             streaks[habit.id] = streakBefore + 1
-                                            pendingLate.remove(habit.id)
+                                            sliding.remove(habit.id)
                                             judge(habit.id, 1)
                                         }
                                         val hidden = !complete && markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                         record(HabitDay(habit, true, tapped, auto, progress, streaks[habit.id] ?: 0,
                                             xpFor(), strict = false, lateFor = pending, snoozed = hidden))
-                                        val windowOver = !date.isBefore(pending.plusDays(grace.toLong()))
-                                        if (!complete && windowOver) {
-                                            miss(habit.id, 1)
-                                            judge(habit.id, 1)
-                                            if (dayOver) {
-                                                breaks += habit.id to streakBefore
-                                                streaks[habit.id] = 0
-                                                pendingLate.remove(habit.id)
-                                            }
-                                        }
                                     }
                                 }
                                 progress > 0 -> {
@@ -775,7 +765,7 @@ class Ledger private constructor(
                     judgedBy.clear()
                     missedBy.clear()
                     skippedBy.clear()
-                    lateOpened.forEach { pendingLate.remove(it) }
+                    slideOpened.forEach { sliding.remove(it) }
                 }
 
                 val judged = rows.filter { it.due && it.strict }

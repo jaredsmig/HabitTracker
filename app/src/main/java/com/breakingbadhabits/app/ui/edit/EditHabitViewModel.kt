@@ -57,7 +57,8 @@ data class EditForm(
     val scheduleKind: ScheduleKind = ScheduleKind.DAILY,
     val days: Set<DayOfWeek> = emptySet(),
     /** Fixed days only: how many days late a missed day can still be made up (for the usual XP). */
-    val graceDays: Int = 0,
+    /** Set days only: can slide until next time (laundry) rather than a deadline (garbage). */
+    val slides: Boolean = false,
     /** N-a-week only. */
     val timesPerWeek: Int = 3,
     /** N-a-month only. */
@@ -162,7 +163,7 @@ class EditHabitViewModel @Inject constructor(
                     is Schedule.TimesPerMonth -> ScheduleKind.PER_MONTH
                 },
                 days = (h.schedule as? Schedule.Weekly)?.days.orEmpty(),
-                graceDays = (h.schedule as? Schedule.Weekly)?.graceDays ?: 0,
+                slides = (h.schedule as? Schedule.Weekly)?.slides == true,
                 timesPerWeek = (h.schedule as? Schedule.TimesPerWeek)?.times ?: 3,
                 timesPerMonth = (h.schedule as? Schedule.TimesPerMonth)?.times ?: 1,
                 target = h.target,
@@ -201,7 +202,7 @@ class EditHabitViewModel @Inject constructor(
         val schedule = when (f.scheduleKind) {
             ScheduleKind.DAILY -> Schedule.Daily
             ScheduleKind.ONCE -> Schedule.UntilDone
-            ScheduleKind.WEEKLY -> Schedule.Weekly(f.days, f.graceDays)
+            ScheduleKind.WEEKLY -> Schedule.Weekly(f.days, f.slides)
             ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
             ScheduleKind.PER_MONTH -> Schedule.TimesPerMonth(f.timesPerMonth.coerceIn(1, 31))
         }

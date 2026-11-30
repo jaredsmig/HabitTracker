@@ -14,7 +14,7 @@ object HabitCodec {
         is Schedule.TimesPerWeek -> "perweek:${schedule.times}"
         is Schedule.TimesPerMonth -> "permonth:${schedule.times}"
         is Schedule.Weekly -> "weekly:" + schedule.days.sorted().joinToString(",") { it.name.take(3) } +
-            if (schedule.graceDays > 0) "+${schedule.graceDays}" else ""
+            if (schedule.slides) "+slide" else ""
     }
 
     fun decodeSchedule(code: String): Schedule {
@@ -29,11 +29,11 @@ object HabitCodec {
                     ?: Schedule.Daily
             c.startsWith("weekly:") -> {
                 val body = c.removePrefix("weekly:")
-                // Any grace at all means "can slide until next time": the old +1 / +2 day windows
-                // are read as the full slide, so a quest behaves the way its editor shows it.
-                val grace = if ((body.substringAfter('+', "0").toIntOrNull() ?: 0) > 0) Schedule.UNTIL_NEXT_TIME else 0
+                // "+slide" (or an old "+N" grace window, N > 0) means it can slide until next time.
+                val suffix = body.substringAfter('+', "")
+                val slides = suffix == "slide" || (suffix.toIntOrNull() ?: 0) > 0
                 val days = body.substringBefore('+').split(',').mapNotNull { day(it) }.toSet()
-                if (days.isEmpty()) Schedule.Daily else Schedule.Weekly(days, grace)
+                if (days.isEmpty()) Schedule.Daily else Schedule.Weekly(days, slides)
             }
             else -> Schedule.Daily
         }
@@ -103,6 +103,6 @@ object HabitCodec {
         is Schedule.Weekly -> (if (schedule.days.size == 7) "daily" else
             "weekly on " + schedule.days.sorted().joinToString(", ") {
                 it.name.take(1) + it.name.substring(1, 3).lowercase()
-            }) + if (schedule.graceDays > 0) " · can slide" else ""
+            }) + if (schedule.slides) " · can slide" else ""
     }
 }

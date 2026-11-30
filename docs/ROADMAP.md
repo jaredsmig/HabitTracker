@@ -10,7 +10,7 @@ at a time.
 - Health Connect: steps, Cronometer nutrition, weight, workouts → auto-complete + Stats tab (was Vitals)
 - Optional link per quest (website or app link) — tap to jump to Duolingo, YNAB, Cronometer…
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
-- Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
+- Every weekly style: fixed days (deadline, or can slide until next time), N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
 - Skip (a third of a miss's heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:

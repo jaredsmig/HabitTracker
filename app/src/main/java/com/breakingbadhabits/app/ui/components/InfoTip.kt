@@ -132,7 +132,7 @@ private class InfoTipPosition(private val margin: Int, private val gap: Int) : P
 }
 
 /**
- * A short label with an ⓘ right after it: "Grace days ⓘ". The label stays one line of plain
+ * A short label with an ⓘ right after it: "Can slide ⓘ". The label stays one line of plain
  * words; [info] is everything that used to be the paragraph under it. With [info] null or blank
  * it is just the label. [trailing] (a switch, say) goes at the end of the row.
  */
