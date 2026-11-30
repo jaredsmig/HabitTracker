@@ -251,7 +251,7 @@ class TodayViewModel @Inject constructor(
                     questXp = (now?.xp ?: 0L) - tapped.xp, taxPercent = tax,
                     progress = now?.progress ?: 0, target = now?.target ?: tapped.target,
                     makeUp = (now?.lateFor ?: tapped.lateFor) != null,
-                    dayShare = day?.doneShare, dayXp = day?.xp ?: 0L,
+                    dayShare = day?.paidShare, dayXp = day?.xp ?: 0L,
                 ))
             }
             pending = null
@@ -296,7 +296,7 @@ class TodayViewModel @Inject constructor(
                     questXp = (now?.xp ?: 0L) - tapped.xp, taxPercent = tax,
                     progress = now?.progress ?: 0, target = now?.target ?: tapped.target,
                     makeUp = (now?.lateFor ?: tapped.lateFor) != null,
-                    dayShare = day?.doneShare, dayXp = day?.xp ?: 0L,
+                    dayShare = day?.paidShare, dayXp = day?.xp ?: 0L,
                 ))
             }
             pending = null

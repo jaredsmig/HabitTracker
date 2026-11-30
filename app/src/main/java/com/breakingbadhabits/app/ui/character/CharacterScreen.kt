@@ -184,7 +184,7 @@ private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<H
     val tax = rules.taxPercent(todayHeat)
     val multiplier = rules.xpMultiplier(todayHeat)
     val todayXp = ledger.day(ledger.today)?.xp ?: 0L
-    val share = ledger.day(ledger.today)?.doneShare
+    val share = ledger.day(ledger.today)?.paidShare
     val next = ledger.level.level + 1
     val daysLeft = Leveling.goodDaysToNext(ledger.totalXp, multiplier)
     val count = NumberFormat.getIntegerInstance()
