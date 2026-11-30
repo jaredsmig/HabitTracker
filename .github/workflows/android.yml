@@ -65,6 +65,10 @@ jobs:
           git checkout -q --detach FETCH_HEAD
           echo "Checked out $(git rev-parse --short HEAD)"
 
+      # The repo is public. Cheap, and first, so a leaked credential fails the run in seconds.
+      - name: Check for committed secrets
+        run: sh scripts/check-no-secrets.sh
+
       - name: Use JDK 17
         run: |
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
