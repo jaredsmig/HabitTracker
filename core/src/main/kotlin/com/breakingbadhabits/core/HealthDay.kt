@@ -32,4 +32,14 @@ data class HealthDay(
     val exerciseMinutes: Long = 0,
     /** Energy burned by activity (not resting), in kcal — Samsung Health's "activity calories". */
     val activeCalories: Double? = null,
+    /**
+     * Budget facts for the day, from YNAB rather than Health Connect. They ride on the same
+     * per-day record because an [AutoRule] sees exactly one of these per day.
+     *
+     * True once YNAB was seen that day with nothing left to categorize or approve. It stays
+     * true for the day even if a new transaction imports later.
+     */
+    val budgetClean: Boolean = false,
+    /** Days since the least recently reconciled account was reconciled; null if unknown. */
+    val reconcileAgeDays: Int? = null,
 )

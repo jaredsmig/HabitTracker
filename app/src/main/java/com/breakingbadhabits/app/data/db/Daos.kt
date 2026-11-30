@@ -103,3 +103,24 @@ interface DayMarkDao {
     @Query("DELETE FROM day_marks")
     suspend fun deleteAll()
 }
+
+@Dao
+interface BudgetDayDao {
+    @Query("SELECT * FROM budget_days")
+    fun observeAll(): Flow<List<BudgetDayEntity>>
+
+    @Query("SELECT * FROM budget_days")
+    suspend fun all(): List<BudgetDayEntity>
+
+    @Query("SELECT * FROM budget_days WHERE date = :date")
+    suspend fun get(date: String): BudgetDayEntity?
+
+    @Upsert
+    suspend fun upsert(day: BudgetDayEntity)
+
+    @Upsert
+    suspend fun upsertAll(days: List<BudgetDayEntity>)
+
+    @Query("DELETE FROM budget_days")
+    suspend fun deleteAll()
+}

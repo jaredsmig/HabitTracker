@@ -41,6 +41,23 @@ class SettingsRepository @Inject constructor(
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val ynabPlanId = stringPreferencesKey("ynab_plan_id")
+        val ynabPlanName = stringPreferencesKey("ynab_plan_name")
+    }
+
+    /** Which YNAB budget to watch (id to name); null until one is chosen. Not a secret. */
+    val ynabPlan: Flow<Pair<String, String>?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ynabPlanId]?.let { it to prefs[Keys.ynabPlanName].orEmpty() }
+    }
+
+    suspend fun setYnabPlan(id: String?, name: String = "") {
+        context.dataStore.edit { prefs ->
+            if (id == null) {
+                prefs.remove(Keys.ynabPlanId); prefs.remove(Keys.ynabPlanName)
+            } else {
+                prefs[Keys.ynabPlanId] = id; prefs[Keys.ynabPlanName] = name
+            }
+        }
     }
 
     /** Whether finished quests are tucked away on Today. */

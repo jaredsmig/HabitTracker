@@ -1,6 +1,7 @@
 package com.breakingbadhabits.app.data
 
 import com.breakingbadhabits.app.data.db.BbhDatabase
+import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
@@ -47,6 +48,7 @@ class HabitRepository @Inject constructor(
         val checkins: List<CheckinEntity>,
         val health: List<HealthDayEntity>,
         val marks: List<DayMarkEntity>,
+        val budget: List<BudgetDayEntity>,
     )
 
     private val inputs: Flow<Inputs> = combine(
@@ -54,11 +56,18 @@ class HabitRepository @Inject constructor(
         db.checkins().observeAll(),
         db.healthDays().observeAll(),
         db.dayMarks().observeAll(),
-    ) { h, c, hd, m -> Inputs(h, c, hd, m) }
+        db.budgetDays().observeAll(),
+    ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) }
 
     val state: Flow<GameState> = combine(inputs, settings.trackingSince, today, settings.targets) { input, since, day, targets ->
         val habits = input.habits.map { it.toHabit() }
-        val health = input.health.map { it.toHealthDay() }.associateBy { it.date }
+        val health = input.health.map { it.toHealthDay() }.associateBy { it.date }.toMutableMap()
+        // YNAB's per-day facts ride on the same per-day record the auto rules read.
+        input.budget.forEach { b ->
+            val date = runCatching { LocalDate.parse(b.date) }.getOrNull() ?: return@forEach
+            health[date] = (health[date] ?: HealthDay(date))
+                .copy(budgetClean = b.clean, reconcileAgeDays = b.reconcileAgeDays)
+        }
         val ledger = Ledger.compute(
             habits, input.checkins.map { it.toCheckin() }, health, since, day,
             input.marks.mapNotNull { it.toMark() },

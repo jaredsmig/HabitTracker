@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.snapshot
 
+import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
@@ -19,4 +20,6 @@ data class Snapshot(
     val healthDays: List<HealthDayEntity> = emptyList(),
     /** Added in v2; older snapshots simply have none. */
     val marks: List<DayMarkEntity> = emptyList(),
+    /** Added in v4. Per-day results only: the YNAB token itself is never in a snapshot. */
+    val budgetDays: List<BudgetDayEntity> = emptyList(),
 )

@@ -6,8 +6,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class],
-    version = 3,
+    entities = [
+        HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class,
+        BudgetDayEntity::class,
+    ],
+    version = 4,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -15,6 +18,7 @@ abstract class BbhDatabase : RoomDatabase() {
     abstract fun checkins(): CheckinDao
     abstract fun healthDays(): HealthDayDao
     abstract fun dayMarks(): DayMarkDao
+    abstract fun budgetDays(): BudgetDayDao
 
     companion object {
         /** v2: skips and snoozes. Must match DayMarkEntity exactly — Room validates it. */
@@ -31,6 +35,17 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `health_days` ADD COLUMN `activeCalories` REAL")
+            }
+        }
+
+        /** v4: per-day YNAB facts. Must match BudgetDayEntity exactly — Room validates it. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `budget_days` (`date` TEXT NOT NULL, `clean` INTEGER NOT NULL, " +
+                        "`reconcileAgeDays` INTEGER, `uncategorized` INTEGER NOT NULL, " +
+                        "`unapproved` INTEGER NOT NULL, `checkedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))"
+                )
             }
         }
     }

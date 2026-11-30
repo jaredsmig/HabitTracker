@@ -14,6 +14,7 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 | **Quests** | Daily; fixed weekdays (optionally with a grace day or two to make up a miss for half XP); N days a week, any days (Darebee and Yoga are 3× a week); or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
 | **Order and tidying** | Drag a quest by its handle (⋮⋮) to reorder; the order holds on every day. The eye icon hides finished quests. |
 | **Skip / snooze** | From a quest's ⋮ menu. **Skip** today: +3 heat (a miss is +8), streak paused, no XP, and the day can't be perfect. **Snooze** to tomorrow: nothing lost today, but tomorrow you owe it twice. |
+| **YNAB** | A quest can complete itself from YNAB: when nothing is left to categorize or approve, or when every budget account was reconciled within N days. Read-only. Connect in Settings with a personal access token, which is stored encrypted on the phone and nowhere else. |
 | **Targets** | Measured, not checked off: steps, staying under a calorie limit, active minutes, activity calories (the Samsung Health rings). Shown as rings or bars at the top of Today, filled from Health Connect. Hitting one earns +30 XP; missing one costs nothing. Goals and on/off are in Settings. |
 | **XP** | 10 per unit, +15 for finishing a quest, +50 for a perfect day. Streaks add up to +50%. |
 | **Levels & ranks** | Mr. White → Desert Cook → Heisenberg Rising → Heisenberg (the hat, ~2 weeks in) → The Superlab → Empire Business → The One Who Knocks → Say My Name (~5 months). |

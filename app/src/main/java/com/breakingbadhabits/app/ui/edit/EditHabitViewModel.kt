@@ -29,6 +29,8 @@ enum class AutoKind(val label: String) {
     MEALS("Meals logged (Cronometer)"),
     CALORIES("Calories at most…"),
     EXERCISE("Workout of type…"),
+    YNAB_CLEAN("YNAB: nothing to categorize"),
+    YNAB_RECONCILED("YNAB: reconciled within…"),
 }
 
 data class EditForm(
@@ -54,7 +56,8 @@ data class EditForm(
     val valid: Boolean
         get() = name.isNotBlank() &&
             (scheduleKind != ScheduleKind.WEEKLY || days.isNotEmpty()) &&
-            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES || (autoNumber.toIntOrNull() ?: 0) > 0) &&
+            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES && autoKind != AutoKind.YNAB_RECONCILED ||
+                (autoNumber.toIntOrNull() ?: 0) > 0) &&
             (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty())
 }
 
@@ -96,10 +99,13 @@ class EditHabitViewModel @Inject constructor(
                     is AutoRule.Steps -> AutoKind.STEPS
                     is AutoRule.CaloriesAtMost -> AutoKind.CALORIES
                     is AutoRule.Exercise -> AutoKind.EXERCISE
+                    AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
+                    is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
                     is AutoRule.CaloriesAtMost -> r.maxKcal.toString()
+                    is AutoRule.BudgetReconciled -> r.withinDays.toString()
                     else -> ""
                 },
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
@@ -128,6 +134,8 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.STEPS -> AutoRule.Steps(f.autoNumber.toLong())
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
+            AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
+            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.autoNumber.toInt())
         }
         val habit = Habit(
             id = f.id,

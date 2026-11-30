@@ -30,7 +30,7 @@ object AppModule {
             Room.inMemoryDatabaseBuilder(context, BbhDatabase::class.java).build()
         } else {
             Room.databaseBuilder(context, BbhDatabase::class.java, "bbh.db")
-                .addMigrations(BbhDatabase.MIGRATION_1_2, BbhDatabase.MIGRATION_2_3)
+                .addMigrations(BbhDatabase.MIGRATION_1_2, BbhDatabase.MIGRATION_2_3, BbhDatabase.MIGRATION_3_4)
                 .build()
         }
 

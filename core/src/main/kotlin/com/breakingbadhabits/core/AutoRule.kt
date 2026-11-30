@@ -62,4 +62,19 @@ sealed interface AutoRule {
         }
         override val describe get() = "Auto: " + kinds.joinToString(" / ") { it.label.lowercase() }
     }
+
+    /** Done once YNAB shows nothing left to categorize or approve that day. */
+    data object BudgetClean : AutoRule {
+        override fun progress(day: HealthDay?, target: Int) = if (day?.budgetClean == true) target else 0
+        override val describe = "Auto: YNAB has nothing to categorize"
+    }
+
+    /** Done while every budget account has been reconciled within the last [withinDays] days. */
+    data class BudgetReconciled(val withinDays: Int) : AutoRule {
+        override fun progress(day: HealthDay?, target: Int): Int {
+            val age = day?.reconcileAgeDays ?: return 0
+            return if (age <= withinDays) target else 0
+        }
+        override val describe get() = "Auto: YNAB reconciled within $withinDays day${if (withinDays == 1) "" else "s"}"
+    }
 }

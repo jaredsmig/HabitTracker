@@ -3,6 +3,7 @@ package com.breakingbadhabits.app
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.snapshot.Bootstrapper
@@ -38,6 +39,7 @@ class MainViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val installer: ApkInstaller,
     private val switcher: AppSwitcher,
+    private val ynab: YnabRepository,
 ) : ViewModel() {
 
     private val ready = CompletableDeferred<Unit>()
@@ -93,6 +95,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             ready.await()
             syncHealth(force = false)
+            ynab.sync() // spaces itself out; does nothing without a token
         }
     }
 
