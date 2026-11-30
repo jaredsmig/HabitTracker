@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <!-- Lets the hourly background sync read the types above while the app is closed. Optional:
+         without it, syncing happens only when the app is opened. -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
+    <!-- Daily quest reminders (Android 13+ asks the owner before any notification shows). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- BBH Lab reads the real app's progress through this, so a test build starts from where
          you actually are. Signature-level: only apps signed with this repo's key can hold it. -->

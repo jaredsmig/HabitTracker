@@ -17,6 +17,7 @@ at a time.
   bonus XP when hit, no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
 - XP popups restyled as a slide-in system card (or minimal pill, or off); thin, expandable Lab banner
+- Reminders (morning, and an evening warning before heat rises) and hourly background sync
 
 ## Decisions so far
 

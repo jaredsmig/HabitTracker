@@ -305,6 +305,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             }
         }
 
+        RemindersPanel()
+
         SystemPanel(Modifier.fillMaxWidth(), title = "BACKUP") {
             Text("Android backs this app up to your Google account automatically when Backup is on in the " +
                 "phone's settings, and restores it when you reinstall on a new phone. For a copy you control, " +

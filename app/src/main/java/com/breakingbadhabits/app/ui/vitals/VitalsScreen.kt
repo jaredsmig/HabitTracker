@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.health.HealthConnectManager
+import com.breakingbadhabits.app.data.health.BackgroundAccess
 import com.breakingbadhabits.app.data.health.FoodEntry
 import com.breakingbadhabits.app.data.health.HealthStatus
 import com.breakingbadhabits.app.data.health.SyncReport
@@ -62,7 +63,15 @@ class VitalsViewModel @Inject constructor(
     val permissionContract = health.permissionContract()
     val permissions = health.permissions
 
+    val background: StateFlow<BackgroundAccess> = health.background
+    val backgroundPermission = setOf(health.backgroundPermission)
+
+    fun refreshBackground() {
+        viewModelScope.launch { health.refreshBackgroundAccess() }
+    }
+
     init {
+        refreshBackground()
         viewModelScope.launch { health.refreshStatus() }
         viewModelScope.launch {
             repo.healthDays.collect { list -> _healthDays.value = list.sortedByDescending { it.date }.take(14) }
@@ -88,6 +97,8 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
     val food by vm.todayFood.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(vm.permissionContract) { vm.sync() }
+    val background by vm.background.collectAsStateWithLifecycle()
+    val backgroundLauncher = rememberLauncherForActivityResult(vm.permissionContract) { vm.refreshBackground() }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
@@ -114,6 +125,23 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
                 }
                 HealthStatus.NEEDS_UPDATE -> Text("Health Connect needs an update from the Play Store first.")
                 HealthStatus.UNAVAILABLE -> Text("Health Connect isn't available on this phone.")
+            }
+            if (status == HealthStatus.CONNECTED) {
+                when (background) {
+                    BackgroundAccess.GRANTED ->
+                        Text("✓ Background sync is on: quests and targets update about hourly with the app closed.",
+                            fontSize = 12.sp)
+                    BackgroundAccess.NOT_GRANTED -> {
+                        Text("Background sync is off. Allow it and quests can complete themselves without " +
+                            "opening the app.", color = Bbh.Hazmat, fontSize = 12.sp)
+                        OutlinedButton(onClick = { backgroundLauncher.launch(vm.backgroundPermission) }) {
+                            Text("Allow background sync")
+                        }
+                    }
+                    BackgroundAccess.UNSUPPORTED ->
+                        Text("This phone's Health Connect can't be read in the background, so syncing happens " +
+                            "when you open the app.", color = Bbh.TextDim, fontSize = 12.sp)
+                }
             }
             report?.let { r -> SyncSummary(r) }
             if (report == null) error?.let { Text("Last sync failed: $it", color = Bbh.Heat, fontSize = 12.sp) }

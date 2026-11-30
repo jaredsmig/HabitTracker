@@ -1,0 +1,177 @@
+package com.breakingbadhabits.app.ui.settings
+
+import android.Manifest
+import android.app.TimePickerDialog
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.text.format.DateFormat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.AppChannel
+import com.breakingbadhabits.app.data.settings.ReminderSettings
+import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.ui.components.SystemPanel
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.work.Notifier
+import com.breakingbadhabits.app.work.WorkScheduler
+import com.breakingbadhabits.core.Reminders
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class RemindersViewModel @Inject constructor(
+    private val settings: SettingsRepository,
+    private val scheduler: WorkScheduler,
+) : ViewModel() {
+    /** Null until the saved settings have loaded. */
+    val reminders: StateFlow<ReminderSettings?> =
+        settings.reminders.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Save a change and re-queue the reminders so a new time or switch takes effect at once. */
+    fun update(change: (ReminderSettings) -> ReminderSettings) {
+        val next = change(reminders.value ?: return)
+        viewModelScope.launch {
+            settings.setReminders(next)
+            // The owner has now made a choice here, so the app never needs to ask unprompted.
+            settings.markNotificationsAsked()
+            runCatching { scheduler.applyReminders(next, replace = true) }
+        }
+    }
+}
+
+/**
+ * The two daily reminders: a switch and a time for each. Switching one on asks Android for
+ * permission to notify if it hasn't been given yet.
+ */
+@Composable
+fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
+    val saved by vm.reminders.collectAsStateWithLifecycle()
+    val r = saved ?: return
+    val context = LocalContext.current
+
+    // Re-read on every return to the screen: the owner may have just changed it in Android's settings.
+    var allowed by remember { mutableStateOf(Notifier.allowed(context)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { allowed = Notifier.allowed(context) }
+    }
+
+    // A switch-on that is waiting for the permission dialog to be answered.
+    var pending by remember { mutableStateOf<((ReminderSettings) -> ReminderSettings)?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        allowed = Notifier.allowed(context)
+        // Switch it on either way. If permission was refused, the note below says what's missing.
+        pending?.let(vm::update)
+        pending = null
+    }
+
+    fun switchOn(change: (ReminderSettings) -> ReminderSettings) {
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(context)) {
+            pending = change
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            vm.update(change)
+        }
+    }
+
+    fun pickTime(current: Int, onPicked: (Int) -> Unit) {
+        TimePickerDialog(
+            context,
+            { _, hour, minute -> onPicked(hour * 60 + minute) },
+            current / 60,
+            current % 60,
+            DateFormat.is24HourFormat(context),
+        ).show()
+    }
+
+    SystemPanel(Modifier.fillMaxWidth(), title = "REMINDERS") {
+        ReminderRow(
+            label = "Morning",
+            detail = "Today's quests are available",
+            on = r.morningOn,
+            minutes = r.morningMinutes,
+            onToggle = { on ->
+                if (on) switchOn { it.copy(morningOn = true) } else vm.update { it.copy(morningOn = false) }
+            },
+            onTime = { pickTime(r.morningMinutes) { m -> vm.update { it.copy(morningMinutes = m) } } },
+        )
+        ReminderRow(
+            label = "Evening",
+            detail = "Only if quests are still open, before heat rises",
+            on = r.eveningOn,
+            minutes = r.eveningMinutes,
+            onToggle = { on ->
+                if (on) switchOn { it.copy(eveningOn = true) } else vm.update { it.copy(eveningOn = false) }
+            },
+            onTime = { pickTime(r.eveningMinutes) { m -> vm.update { it.copy(eveningMinutes = m) } } },
+        )
+        if (r.anyOn && !allowed) {
+            Text("Notifications are blocked for this app, so reminders can't show.", color = Bbh.Hazmat, fontSize = 12.sp)
+            OutlinedButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }) { Text("Open notification settings") }
+        }
+        Text(
+            "Times are approximate: Android may deliver a reminder a little late to save battery. " +
+                "A reminder shows quest counts only." +
+                if (AppChannel.isLab) " In BBH Lab they are marked TEST." else "",
+            color = Bbh.TextDim, fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun ReminderRow(
+    label: String,
+    detail: String,
+    on: Boolean,
+    minutes: Int,
+    onToggle: (Boolean) -> Unit,
+    onTime: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Switch(checked = on, onCheckedChange = onToggle)
+        Column(Modifier.weight(1f)) {
+            Text(label, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = Bbh.TextDim, fontSize = 11.sp)
+        }
+        OutlinedButton(onClick = onTime, enabled = on) { Text(Reminders.timeLabel(minutes)) }
+    }
+}
