@@ -1,11 +1,17 @@
 package com.breakingbadhabits.app.ui.today
 
 import android.widget.Toast
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -135,7 +141,8 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     canCheck = !future && !parked && !row.complete,
                     canPark = !future && !parked && !row.complete && row.progress == 0 && row.canSkip,
                     onCheck = { vm.tap(row) },
-                    onPark = { actionsFor = true },
+                    onSkip = { vm.mark(row, MarkKind.SKIP) },
+                    onOptions = { actionsFor = true },
                 ) {
                 HabitRow(
                     row = row,
@@ -346,59 +353,70 @@ private fun HabitRow(
 }
 
 /**
- * Swipe right to check a quest off (+1), swipe left for skip / snooze. The row always springs
- * back: the swipe is a gesture, not a dismissal.
+ * Swipe gestures on a quest row. The row always springs back: a swipe is a command, not a dismissal.
+ *  - right (any speed): check it off (+1)
+ *  - left, quick flick: skip today
+ *  - left, slow drag: open the options (skip / snooze)
+ *
+ * Velocity is measured on the outer box, which doesn't move. The row slides inside it, so its own
+ * coordinates would read a moving finger as standing still.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeRow(
     canCheck: Boolean,
     canPark: Boolean,
     onCheck: () -> Unit,
-    onPark: () -> Unit,
+    onSkip: () -> Unit,
+    onOptions: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    // One swipe, one action: confirmValueChange can fire more than once for a single gesture.
-    val last = remember { longArrayOf(0L) }
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            val now = System.currentTimeMillis()
-            if (value != SwipeToDismissBoxValue.Settled && now - last[0] < 600) return@rememberSwipeToDismissBoxState false
-            if (value != SwipeToDismissBoxValue.Settled) last[0] = now
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> onCheck()
-                SwipeToDismissBoxValue.EndToStart -> onPark()
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-            false // spring back
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val threshold = with(density) { 90.dp.toPx() }
+    val maxDrag = with(density) { 160.dp.toPx() }
+    val fling = with(density) { 1100.dp.toPx() } // px per second that counts as a quick swipe
+
+    Box(
+        Modifier.fillMaxWidth().pointerInput(canCheck, canPark) {
+            val tracker = VelocityTracker()
+            detectHorizontalDragGestures(
+                onDragStart = { tracker.resetTracking() },
+                onDragEnd = {
+                    val v = tracker.calculateVelocity().x
+                    val x = offset.value
+                    when {
+                        canCheck && x > threshold -> onCheck()
+                        canPark && x < 0 && v < -fling && x < -threshold * 0.4f -> onSkip()
+                        canPark && x < -threshold -> onOptions()
+                    }
+                    scope.launch { offset.animateTo(0f) }
+                },
+                onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                onHorizontalDrag = { change, dx ->
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    val next = (offset.value + dx).coerceIn(if (canPark) -maxDrag else 0f, if (canCheck) maxDrag else 0f)
+                    scope.launch { offset.snapTo(next) }
+                    change.consume()
+                },
+            )
         },
-        positionalThreshold = { distance -> distance * 0.35f },
-    )
-    SwipeToDismissBox(
-        state = state,
-        enableDismissFromStartToEnd = canCheck,
-        enableDismissFromEndToStart = canPark,
-        backgroundContent = {
-            val toRight = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            val toLeft = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+    ) {
+        val x = offset.value
+        if (x != 0f) {
             Row(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
-                    .background(
-                        when {
-                            toRight -> Bbh.ElementGreen
-                            toLeft -> Bbh.Hazmat.copy(alpha = .85f)
-                            else -> Color.Transparent
-                        }
-                    )
+                Modifier.matchParentSize().clip(RoundedCornerShape(12.dp))
+                    .background(if (x > 0) Bbh.ElementGreen else Bbh.Hazmat.copy(alpha = .85f))
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (toLeft) Arrangement.End else Arrangement.Start,
+                horizontalArrangement = if (x < 0) Arrangement.End else Arrangement.Start,
             ) {
-                if (toRight) Text("✓  Done", color = Color.White, fontWeight = FontWeight.Bold)
-                if (toLeft) Text("Skip / Snooze  ⏭", color = Color.Black, fontWeight = FontWeight.Bold)
+                if (x > 0) Text("✓  Done", color = Color.White, fontWeight = FontWeight.Bold)
+                else Text("flick: Skip · drag: options", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
-        },
-    ) { content() }
+        }
+        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
+    }
 }
 
 @Composable
