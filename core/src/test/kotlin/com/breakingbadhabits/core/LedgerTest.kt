@@ -65,9 +65,10 @@ class LedgerTest {
     }
 
     @Test fun `manual and auto take the larger, not the sum`() {
-        val h = habit(1, target = 3, auto = AutoRule.MealsLogged)
-        val l = ledger(listOf(h), listOf(Checkin(1, mon, 1)), mapOf(mon to HealthDay(mon, mealsLogged = 2)))
-        assertEquals(2, l.day(mon)!!.habits.single().progress)
+        val h = habit(1, target = 10_000, auto = AutoRule.Steps(1))
+        // Steps(1) gives the full target once any steps arrive; the hand count (3) doesn't add to it.
+        val l = ledger(listOf(h), listOf(Checkin(1, mon, 3)), mapOf(mon to HealthDay(mon, steps = 5)))
+        assertEquals(10_000, l.day(mon)!!.habits.single().progress)
     }
 
     @Test fun `streak grows on done days and resets on a missed past day`() {
@@ -94,13 +95,13 @@ class LedgerTest {
 
     @Test fun `misses build heat, perfect days burn it off`() {
         val habits = (1L..5L).map { habit(it) }
-        // Monday: miss all five. Tuesday: today, untouched.
+        // Monday: miss all five, a blank day. Tuesday: today, untouched.
         val l = ledger(habits, today = mon.plusDays(1))
-        assertEquals(5 * Ledger.HEAT_PER_MISS, l.heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
 
         val all = habits.map { Checkin(it.id, mon.plusDays(1), 1) }
         val cooled = ledger(habits, all, today = mon.plusDays(2))
-        assertEquals(5 * Ledger.HEAT_PER_MISS - Ledger.HEAT_COOL_PERFECT, cooled.heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY - Ledger.HEAT_COOL_PERFECT, cooled.heat)
     }
 
     @Test fun `today never changes heat`() {
@@ -110,12 +111,13 @@ class LedgerTest {
 
     @Test fun `heat taxes xp once it is hot`() {
         val habits = (1L..10L).map { habit(it) }
-        // Ten misses on Monday → heat 80, Wanted.
-        val tue = mon.plusDays(1)
-        val l = ledger(habits, listOf(Checkin(1, tue, 1)), today = tue)
-        assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(tue)!!.heatAtStart))
+        // Monday and Tuesday blank → 40 + 40 = 80, Wanted.
+        val wed = mon.plusDays(2)
+        val l = ledger(habits, listOf(Checkin(1, wed, 1)), today = wed)
+        assertEquals(80, l.day(wed)!!.heatAtStart)
+        assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(wed)!!.heatAtStart))
         val raw = Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE
-        assertEquals(Math.round(raw * HeatLevel.WANTED.xpMultiplier), l.day(tue)!!.xp)
+        assertEquals(Math.round(raw * HeatLevel.WANTED.xpMultiplier), l.day(wed)!!.xp)
     }
 
     @Test fun `days before tracking started cannot build heat`() {
@@ -159,14 +161,6 @@ class LedgerTest {
         assertEquals(2, ledger(listOf(habit(1)), checkins.take(2), today = mon.plusDays(2)).cleanStreak)
     }
 
-    @Test fun `stats accumulate units by stat`() {
-        val h = habit(1, target = 2, stat = Stat.MUSCLE)
-        val l = ledger(listOf(h), listOf(Checkin(1, mon, 2)))
-        assertEquals(2, l.statPoints[Stat.MUSCLE])
-        assertEquals(2, l.statLevel(Stat.MUSCLE))
-        assertEquals(1, l.statLevel(Stat.CHEMISTRY))
-    }
-
     @Test fun `future days list what will be due`() {
         val h = habit(1, schedule = Schedule.Weekly(setOf(DayOfWeek.FRIDAY)))
         val l = ledger(listOf(h))
@@ -180,7 +174,7 @@ class LedgerTest {
         assertEquals(Schedule.TimesPerWeek(3), list.first { it.name == "Darebee" }.schedule)
         assertEquals(Schedule.TimesPerWeek(3), list.first { it.name == "Yoga" }.schedule)
         assertEquals(2, list.first { it.name == "Brush teeth" }.target)
-        assertEquals(AutoRule.MealsLogged, list.first { it.name == "Track meal" }.autoRule)
+        assertEquals(AutoRule.FoodDiaryComplete, list.first { it.name == "Food diary complete" }.autoRule)
         assertEquals(list.indices.toList(), list.map { it.sortOrder })
     }
 }

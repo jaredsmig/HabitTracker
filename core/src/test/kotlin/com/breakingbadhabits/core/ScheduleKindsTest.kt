@@ -43,8 +43,9 @@ class ScheduleKindsTest {
     @Test fun `a week that ends short is judged on sunday night`() {
         val flex = habit(1, Schedule.TimesPerWeek(3))
         val l = ledger(listOf(flex), listOf(Checkin(1, mon, 1)), today = sun.plusDays(1))
-        // One session of three: two misses, and the active day cooled 5 off nothing.
-        assertEquals(2 * Ledger.HEAT_PER_MISS, l.heat)
+        // One session of three: two of the three judged on Sunday night are misses, 40 × 2/3.
+        // (The active Monday cooled 5 off nothing.)
+        assertEquals(27, l.heat)
         assertEquals(0, l.streaks[1L])
     }
 
@@ -83,7 +84,10 @@ class ScheduleKindsTest {
     @Test fun `grace that runs out counts as one miss`() {
         val h = habit(1, tueGrace)
         val l = ledger(listOf(h), emptyList(), today = wed.plusDays(1))
-        assertEquals(Ledger.HEAT_PER_MISS, l.heat)
+        // Judged once, on Wednesday when the window closed: the only thing judged, so 40.
+        assertEquals(0, l.day(tue)!!.heatJudged)
+        assertEquals(1, l.day(wed)!!.heatJudged)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
         assertNull(l.day(wed.plusDays(1))!!.habits.singleOrNull())
     }
 
@@ -99,7 +103,7 @@ class ScheduleKindsTest {
     @Test fun `without grace a fixed day is judged that night`() {
         val h = habit(1, Schedule.Weekly(setOf(DayOfWeek.TUESDAY)))
         val l = ledger(listOf(h), emptyList(), today = wed)
-        assertEquals(Ledger.HEAT_PER_MISS, l.heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
         assertTrue(l.day(wed)!!.habits.isEmpty())
     }
 

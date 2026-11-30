@@ -9,19 +9,26 @@ import com.breakingbadhabits.core.MilestoneMeasure
 import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HabitCodec
+import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.HealthDay
 import java.time.LocalDate
 
 private fun date(iso: String): LocalDate = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
 
-fun HabitEntity.toHabit() = Habit(
+fun HabitEntity.toHabit(): Habit {
+    val rule = HabitCodec.decodeAutoRule(autoRule)
+    return toHabit(rule)
+}
+
+private fun HabitEntity.toHabit(rule: AutoRule) = Habit(
     id = id,
     name = name,
     emoji = emoji,
     schedule = HabitCodec.decodeSchedule(schedule),
-    target = target.coerceAtLeast(1),
+    // The food diary is one check a day; old "3 meals" quests became it, so their 3 becomes 1.
+    target = if (rule is AutoRule.FoodDiaryComplete) 1 else target.coerceAtLeast(1),
     stat = HabitCodec.decodeStat(stat),
-    autoRule = HabitCodec.decodeAutoRule(autoRule),
+    autoRule = rule,
     createdOn = date(createdOn),
     archived = archived,
     sortOrder = sortOrder,

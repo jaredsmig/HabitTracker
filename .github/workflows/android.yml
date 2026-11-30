@@ -3,8 +3,8 @@ name: Android CI
 # Two kinds of release, and that's the whole list (same loop as InfinityBottle):
 #
 #   pull_request           -> a BBH Lab build (package …app.lab) as the prerelease preview-pr-<N>.
-#                             Every PR shares the one Lab app; you pick which PR it runs from the
-#                             Lab tab in the real app. Deleted by pr-preview-cleanup.yml on close.
+#                             Every PR shares the one Lab app; you pick which PR it runs from
+#                             Settings → Lab builds in the real app. Deleted by pr-preview-cleanup.yml on close.
 #   push to default branch -> the production APK as v1.0.<build>. The newest three are kept.
 #
 # Push a tag (git tag v1.1.0 && git push origin v1.1.0) to pin a build the automation never
@@ -194,7 +194,7 @@ jobs:
           BBH Lab build of PR #$PR ($HEAD_SHA), version $VERSION_NAME$SUFFIX ($SPEED build).
 
           Installs as **BBH Lab** (\`com.breakingbadhabits.app.lab\`), beside the real app. Already have
-          Breaking Bad Habits? Don't download this: open it → **Lab** tab → pick this feature.
+          Breaking Bad Habits? Don't download this: open it → **Settings** → **Lab builds** (the Lab tab in older versions) → pick this feature.
 
           Deleted automatically when the PR closes.
 
@@ -224,7 +224,7 @@ jobs:
             BODY="$MARKER
           ### 🧪 Lab build ready — $PR_TITLE
 
-          **On your phone:** open **Breaking Bad Habits** → **Lab** tab → **$PR_TITLE** → **Try it**.
+          **On your phone:** open **Breaking Bad Habits** → **Settings** → **Lab builds** (the Lab tab in older versions) → **$PR_TITLE** → **Try it**.
           It installs into *BBH Lab* (hazard banner, starts from a copy of your progress, saves nothing).
           **← Back to main** in the banner returns you to the real app.
 

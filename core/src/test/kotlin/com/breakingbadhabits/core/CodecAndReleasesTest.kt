@@ -9,6 +9,10 @@ import java.time.DayOfWeek.SUNDAY
 import java.time.DayOfWeek.THURSDAY
 
 class CodecAndReleasesTest {
+    @Test fun `the old meal-count rule decodes as the food diary`() {
+        assertEquals(AutoRule.FoodDiaryComplete, HabitCodec.decodeAutoRule("meals"))
+    }
+
     @Test fun `schedules round trip`() {
         listOf(Schedule.Daily, Schedule.UntilDone, Schedule.Weekly(setOf(THURSDAY, SUNDAY))).forEach {
             assertEquals(it, HabitCodec.decodeSchedule(HabitCodec.encode(it)))
@@ -18,7 +22,7 @@ class CodecAndReleasesTest {
 
     @Test fun `auto rules round trip`() {
         listOf(
-            AutoRule.None, AutoRule.WeightLogged, AutoRule.MealsLogged, AutoRule.Steps(8000),
+            AutoRule.None, AutoRule.WeightLogged, AutoRule.FoodDiaryComplete, AutoRule.Steps(8000),
             AutoRule.CaloriesAtMost(2100), AutoRule.Exercise(setOf(ExerciseKind.YOGA, ExerciseKind.PILATES)),
         ).forEach { assertEquals(it, HabitCodec.decodeAutoRule(HabitCodec.encode(it))) }
     }

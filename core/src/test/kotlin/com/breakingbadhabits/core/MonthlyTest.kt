@@ -26,7 +26,8 @@ class MonthlyTest {
         assertEquals(0, midMonth.heat)
         val dec1 = LocalDate.of(2026, 12, 1)
         val after = Ledger.compute(listOf(h), listOf(Checkin(1, nov1.plusDays(3), 1)), emptyMap(), nov1, dec1)
-        assertEquals(Ledger.HEAT_PER_MISS, after.heat)
+        // One of two sessions done: half the month-end judgement, 20.
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY / 2, after.heat)
         assertEquals(0, after.day(dec1)!!.habits.single().weekDone)
     }
 

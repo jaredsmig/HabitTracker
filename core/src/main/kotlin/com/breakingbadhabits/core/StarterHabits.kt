@@ -27,8 +27,8 @@ object StarterHabits {
             Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.WALKING))),
         Triple("Weigh myself", "⚖️", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.WeightLogged),
-        Triple("Track meal", "😋", Schedule.Daily) to
-            Extra(stat = Stat.DISCIPLINE, target = 3, auto = AutoRule.MealsLogged,
+        Triple("Food diary complete", "📔", Schedule.Daily) to
+            Extra(stat = Stat.DISCIPLINE, auto = AutoRule.FoodDiaryComplete,
                 link = "app:com.cronometer.android.gold|https://cronometer.com"),
         Triple("Categorize & cover overspending", "💰", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetClean,

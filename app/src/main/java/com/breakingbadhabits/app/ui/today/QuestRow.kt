@@ -1,0 +1,476 @@
+package com.breakingbadhabits.app.ui.today
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.app.ui.components.Chip
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Motion
+import com.breakingbadhabits.app.ui.theme.Radius
+import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.core.AutoRule
+import com.breakingbadhabits.core.HabitCodec
+import com.breakingbadhabits.core.HabitDay
+import com.breakingbadhabits.core.Ledger
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * What skipping [row] on [date] costs in heat (or, once skipped, cost), from the same count
+ * midnight uses. The one place the screens ask.
+ */
+fun skipHeatFor(ledger: Ledger?, row: HabitDay, date: LocalDate): Int = ledger?.heatForSkip(row, date) ?: 0
+
+/** Whether [row] can be skipped (or snoozed) on the day shown: due, untouched, fixed-schedule. */
+fun canPark(row: HabitDay, future: Boolean): Boolean =
+    !future && !row.skipped && !row.snoozed && !row.complete && row.progress == 0 && row.canSkip
+
+/**
+ * The check-off target: a ring that fills as the quest progresses, ticked when done. At least
+ * 48dp to hit, it squeezes while pressed and pops when the quest completes.
+ *
+ * Quests that can't be checked by hand show ⚡ instead; skipped and snoozed ones show their mark.
+ * What a tap does is the caller's [onClick]: check off, or open the detail view.
+ */
+@Composable
+fun QuestCheck(
+    row: HabitDay,
+    future: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    target: Dp = Space.touch,
+    ring: Dp = 32.dp,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val auto = !row.habit.checkableByHand
+    val fraction = if (row.target > 0) row.progress.toFloat() / row.target else 0f
+    val swept by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(Motion.standard), label = "checkSweep")
+    val fill by animateColorAsState(
+        if (row.complete) Bbh.Success else Color.Transparent, tween(Motion.standard), label = "checkFill",
+    )
+    val press by animateFloatAsState(if (pressed) 0.84f else 1f, tween(Motion.quick), label = "checkPress")
+
+    // A small pop the moment it becomes complete (not when it's drawn already complete).
+    val pop = remember { Animatable(1f) }
+    var wasComplete by remember(row.habit.id) { mutableStateOf(row.complete) }
+    LaunchedEffect(row.complete) {
+        if (row.complete && !wasComplete) {
+            pop.snapTo(0.6f)
+            pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMediumLow))
+        }
+        wasComplete = row.complete
+    }
+
+    val track = when {
+        pressed -> Bbh.Primary
+        auto -> Bbh.PrimaryDim
+        else -> Bbh.Outline
+    }
+    val arc = if (auto) Bbh.Primary else Bbh.Success
+    val description = when {
+        row.complete -> "Done"
+        row.skipped -> "Skipped"
+        row.snoozed -> "Snoozed"
+        auto -> "Automatic quest, ${row.progress} of ${row.target}. Opens details"
+        else -> "Check off, ${row.progress} of ${row.target}"
+    }
+
+    Box(
+        modifier
+            .size(target)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Checkbox,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description }
+            .alpha(if (future) .45f else 1f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(ring)
+                .graphicsLayer {
+                    scaleX = pop.value * press
+                    scaleY = pop.value * press
+                }
+                .drawBehind {
+                    val stroke = 2.5.dp.toPx()
+                    val inset = stroke / 2
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    drawCircle(fill)
+                    if (!row.complete) {
+                        drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                        if (swept > 0f) {
+                            drawArc(arc, -90f, 360f * swept, false, Offset(inset, inset), arcSize,
+                                style = Stroke(stroke, cap = StrokeCap.Round))
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                row.complete -> Icon(Icons.Filled.Check, null, tint = Bbh.Background, modifier = Modifier.size(ring * 0.6f))
+                row.skipped -> Text("⏭", fontSize = (ring.value * 0.42f).sp)
+                row.snoozed -> Text("💤", fontSize = (ring.value * 0.42f).sp)
+                auto -> Text("⚡", fontSize = (ring.value * 0.42f).sp)
+                row.target > 1 && row.progress > 0 ->
+                    Text("${row.progress}/${row.target}", color = Bbh.Text, fontWeight = FontWeight.Bold,
+                        fontSize = (ring.value * 0.3f).sp, maxLines = 1)
+                else -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * One quest on Today. Tapping the row opens its detail view; only [QuestCheck] checks it off.
+ * The drag [handle] sits at the start and reorders.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun QuestRow(
+    row: HabitDay,
+    future: Boolean,
+    autoStatus: String?,
+    skipHeat: Int,
+    lifted: Boolean,
+    onOpen: () -> Unit,
+    onCheck: () -> Unit,
+    onLink: () -> Unit,
+    handle: @Composable () -> Unit,
+) {
+    val parked = row.skipped || row.snoozed
+    val shape = RoundedCornerShape(Radius.lg)
+    val strip = when {
+        row.complete -> Bbh.Success
+        row.lateFor != null || row.carried -> Bbh.Warning
+        row.progress > 0 -> Bbh.Primary
+        else -> Color.Transparent
+    }
+    val stripColor by animateColorAsState(strip, tween(Motion.standard), label = "rowStrip")
+    val canHand = row.habit.checkableByHand && !future && !parked
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .shadow(if (lifted) 12.dp else 0.dp, shape)
+            .clip(shape)
+            .background(if (lifted) Bbh.Surface3 else Bbh.Surface1)
+            .border(if (lifted) 2.dp else 1.dp, if (lifted) Bbh.Primary else Bbh.Outline, shape)
+            .drawBehind { drawRect(stripColor, size = Size(3.dp.toPx(), size.height)) }
+            .clickable(onClickLabel = "Open details", onClick = onOpen)
+            .padding(top = Space.rowV, bottom = Space.rowV, end = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        handle()
+        Box(
+            Modifier.size(Space.emojiTile).clip(RoundedCornerShape(Radius.md)).background(Bbh.Surface2)
+                .alpha(if (future || parked) .6f else 1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(row.habit.emoji, fontSize = if (Bbh.compact) 18.sp else 22.sp)
+        }
+        Spacer(Modifier.width(Space.md))
+        Column(
+            Modifier.weight(1f).alpha(if (future || parked) .6f else 1f),
+            verticalArrangement = Arrangement.spacedBy(Space.xxs),
+        ) {
+            Text(
+                row.habit.name,
+                style = BbhType.Title,
+                fontSize = if (Bbh.compact) 15.sp else 16.sp,
+                color = if (row.complete) Bbh.Muted else Bbh.Text,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Space.xxs),
+            ) {
+                val warn = row.lateFor != null || row.carried
+                Text(subline(row, skipHeat), style = BbhType.Caption, color = if (warn) Bbh.Warning else Bbh.Muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (row.streak > 1) Text("🔥 ${row.streak}", style = BbhType.Caption, color = Bbh.Rust,
+                    fontWeight = FontWeight.SemiBold)
+                if (row.habit.autoRule != AutoRule.None && !row.habit.autoRule.manual) Chip("⚡ auto", Bbh.Primary)
+            }
+            if (autoStatus != null && !future && !Bbh.compact) {
+                Text(autoStatus, style = BbhType.Caption, color = if (row.complete) Bbh.Success else Bbh.Primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (row.habit.link != null) {
+            IconButton(onClick = onLink) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open link", tint = Bbh.Muted, modifier = Modifier.size(20.dp))
+            }
+        }
+        QuestCheck(row, future, onClick = if (canHand) onCheck else onOpen)
+    }
+}
+
+/** The short line under a quest's name: what's special about today, or how often it's due. */
+fun subline(row: HabitDay, skipHeat: Int): String = when {
+    row.excused -> "○ no data that day · not counted"
+    row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
+    row.skipped -> "⏭ skipped · +$skipHeat heat"
+    row.snoozed -> "💤 snoozed to tomorrow"
+    row.carried -> "⏩ 2× today · snoozed from yesterday"
+    row.lateFor != null -> "⏰ make-up for " +
+        row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " · half XP"
+    row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
+    row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)
+    else -> "↻ " + HabitCodec.describe(row.habit.schedule)
+}
+
+/** How far a quest row has to travel for each swipe stage. */
+object SwipeStages {
+    /** Left: past this, letting go skips. */
+    val skip = 96.dp
+    /** Left: past this, letting go snoozes to tomorrow (only where snoozing is allowed). */
+    val snooze = 196.dp
+    /** Right: past this, letting go checks it off. */
+    val done = 96.dp
+    /** How far the row can be pulled at all, with and without a second stage. */
+    val maxLeftSnooze = 240.dp
+    val maxLeftSkip = 136.dp
+    val maxRight = 136.dp
+}
+
+private enum class Stage { NONE, DONE, SKIP, SNOOZE }
+
+/**
+ * Swipe a quest row by distance, never speed. The revealed strip always says, on one line, what
+ * letting go will do, with a haptic tick each time that changes:
+ *  - right past [SwipeStages.done]: ✓ Done (green), only for quests checkable by hand
+ *  - left past [SwipeStages.skip]: ⏭ Skip +N (yellow), N being the heat it adds
+ *  - left past [SwipeStages.snooze]: 💤 Snooze (blue), only where snoozing is allowed
+ * Quests that can't be skipped have no left swipe at all. Letting go short of the first stage
+ * does nothing, and the row always springs back. The detail view is a tap away, not a swipe.
+ */
+@Composable
+fun SwipeRow(
+    canCheck: Boolean,
+    canSkip: Boolean,
+    canSnooze: Boolean,
+    skipHeat: Int,
+    onCheck: () -> Unit,
+    onSkip: () -> Unit,
+    onSnooze: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val offset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val skipAt = with(density) { SwipeStages.skip.toPx() }
+    val snoozeAt = with(density) { SwipeStages.snooze.toPx() }
+    val doneAt = with(density) { SwipeStages.done.toPx() }
+    val maxLeftSnooze = with(density) { SwipeStages.maxLeftSnooze.toPx() }
+    val maxLeftSkip = with(density) { SwipeStages.maxLeftSkip.toPx() }
+    val maxRight = with(density) { SwipeStages.maxRight.toPx() }
+
+    // The gesture outlives recompositions; always act on the latest row and callbacks.
+    val check by rememberUpdatedState(canCheck)
+    val skip by rememberUpdatedState(canSkip)
+    val snooze by rememberUpdatedState(canSkip && canSnooze)
+    val doCheck by rememberUpdatedState(onCheck)
+    val doSkip by rememberUpdatedState(onSkip)
+    val doSnooze by rememberUpdatedState(onSnooze)
+
+    fun stageAt(x: Float): Stage = when {
+        x >= doneAt && check -> Stage.DONE
+        x <= -snoozeAt && snooze -> Stage.SNOOZE
+        x <= -skipAt && skip -> Stage.SKIP
+        else -> Stage.NONE
+    }
+
+    var stage by remember { mutableStateOf(Stage.NONE) }
+
+    Box(
+        modifier.fillMaxWidth().pointerInput(Unit) {
+            detectHorizontalDragGestures(
+                onDragStart = { stage = Stage.NONE },
+                onDragEnd = {
+                    when (stageAt(offset.value)) {
+                        Stage.DONE -> doCheck()
+                        Stage.SKIP -> doSkip()
+                        Stage.SNOOZE -> doSnooze()
+                        Stage.NONE -> Unit
+                    }
+                    stage = Stage.NONE
+                    scope.launch { offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
+                },
+                onDragCancel = {
+                    stage = Stage.NONE
+                    scope.launch { offset.animateTo(0f) }
+                },
+                onHorizontalDrag = { change, dx ->
+                    val x = offset.value
+                    val lastAt = if (snooze) snoozeAt else skipAt
+                    // Past the last stage the row drags heavy, so it's clear there's nothing further.
+                    val resist = if ((x <= -lastAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
+                    val minX = when {
+                        !skip -> 0f
+                        snooze -> -maxLeftSnooze
+                        else -> -maxLeftSkip
+                    }
+                    val next = (x + dx * resist).coerceIn(minX, if (check) maxRight else 0f)
+                    val s = stageAt(next)
+                    if (s != stage) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        stage = s
+                    }
+                    scope.launch { offset.snapTo(next) }
+                    change.consume()
+                },
+            )
+        },
+    ) {
+        val x = offset.value
+        val current = stageAt(x)
+        // Short of the first stage, the strip previews it in muted colours.
+        val shown = when {
+            current != Stage.NONE -> current
+            x > 0f -> Stage.DONE
+            else -> Stage.SKIP
+        }
+        val bg by animateColorAsState(
+            when (current) {
+                Stage.NONE -> Bbh.Surface2
+                Stage.DONE -> Bbh.Success
+                Stage.SKIP -> Bbh.Warning
+                Stage.SNOOZE -> Bbh.Primary
+            },
+            tween(Motion.quick), label = "swipeBg",
+        )
+        val ink = when (current) {
+            Stage.NONE -> Bbh.Muted
+            Stage.DONE -> Color(0xFF0B1A0D)
+            Stage.SKIP -> Color.Black
+            Stage.SNOOZE -> Color(0xFF00222F)
+        }
+        if (x != 0f) {
+            val revealed = with(density) { abs(x).toDp() }
+            Box(Modifier.matchParentSize().clip(RoundedCornerShape(Radius.lg)).background(bg)) {
+                Box(
+                    Modifier.align(if (x < 0) Alignment.CenterEnd else Alignment.CenterStart)
+                        .fillMaxHeight().width(revealed).clipToBounds(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StageLabel(shown, ink, skipHeat, revealed)
+                }
+            }
+        }
+        Box(Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }) { content() }
+    }
+}
+
+/**
+ * One line, icon and words side by side, never wrapped. It is measured at its full width and
+ * stays invisible until the revealed strip can hold all of it (plus a margin), so it is never
+ * drawn cut off.
+ */
+@Composable
+private fun StageLabel(stage: Stage, color: Color, skipHeat: Int, room: Dp) {
+    val (icon: ImageVector?, title: String) = when (stage) {
+        Stage.DONE -> Icons.Filled.Check to "Done"
+        Stage.SKIP -> Icons.Filled.SkipNext to "Skip  +$skipHeat"
+        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze · owe 2×"
+        Stage.NONE -> null to ""
+    }
+    if (icon == null) return
+    val density = LocalDensity.current
+    var width by remember(title) { mutableStateOf<Dp?>(null) }
+    val w = width
+    val fits = w != null && room >= w + Space.lg
+    val alpha by animateFloatAsState(if (fits) 1f else 0f, tween(Motion.quick), label = "stageLabel")
+    Row(
+        Modifier
+            .wrapContentWidth(unbounded = true)
+            .onSizeChanged { width = with(density) { it.width.toDp() } }
+            .graphicsLayer { this.alpha = if (fits) alpha else 0f },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs),
+    ) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(title, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+    }
+}

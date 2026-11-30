@@ -22,8 +22,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A tiny local read, done before the first frame so the saved theme doesn't flash in late.
-        Bbh.theme = runBlocking { settings.theme.first() }
+        // Tiny local reads, done before the first frame so the saved look doesn't flash in late.
+        runBlocking {
+            Bbh.theme = settings.theme.first()
+            Bbh.density = settings.rowDensity.first()
+            Bbh.frame = settings.panelFrame.first()
+        }
         enableEdgeToEdge()
         setContent {
             BbhTheme {

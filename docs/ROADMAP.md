@@ -12,7 +12,7 @@ at a time.
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
 - Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
-- Skip (+3 heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
+- Skip (a third of a miss's heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
   bonus XP when hit, no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
@@ -22,10 +22,26 @@ at a time.
 ## Decisions so far
 
 - Two apps (real + BBH Lab), not one swapped in place: unfinished code never touches real data.
-- Misses tax XP (heat) but never take progress away.
+- Misses tax XP (heat). Under Forgiving they never take progress away; under Classic, nights
+  that end Hot or Wanted drain 2% or 5% of the current level's span, so you can level down.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
+- Attributes (Chemistry, Muscle, Stamina, Discipline: the periodic-table stat tiles) are gone
+  from the app: too much to maintain. Each quest still stores its old value so backups and Lab
+  snapshots load; nothing reads it.
+- Sync detail (what each source sent, permissions, the raw food log) lives only in Settings →
+  Sync & connections; Today and Vitals show one "Synced 3m ago" line with a Sync button.
+- No meal guessing: Cronometer sends Health Connect no meal names and unreliable times, so food
+  data gives only the day's kcal and whether any food (with calories) was logged.
+- Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
+  on a day it's checked, and going over on such a day is an honest miss (judged, no heat, streak
+  still breaks).
+- Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
+  of a miss.
+- On Today only the check circle checks a quest off; tapping the rest of the row opens its
+  detail view. Swipes act by distance with visible stages (left: Skip, then Snooze; right:
+  Done), never by speed. The detail view opens by tapping, never by swiping.
 - Penalties default to Forgiving (shields, redemption quest, pause, no penalty when a source sent no data); Classic stays available as a Settings switch.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android
@@ -34,7 +50,7 @@ at a time.
 ## How features arrive from here
 
 PR #1 is the foundation and now takes fixes only. Once it's merged, every feature below is its
-own pull request, listed by name in the Lab tab, tried in BBH Lab, and merged when approved.
+own pull request, listed by name under Settings → Lab builds, tried in BBH Lab, and merged when approved.
 
 ## Next (rough order, open to change)
 
@@ -52,7 +68,7 @@ own pull request, listed by name in the Lab tab, tried in BBH Lab, and merged wh
    timer) with routines and history, plus **progression suggestions**: what weight and reps to do
    next based on what you did last time (e.g. double progression, RPE-based bumps, deloads after
    stalls). Finished workouts complete strength quests on their own, write a workout to Health
-   Connect, and train Muscle. Questions to settle before building it: import history from Hevy
+   Connect. Questions to settle before building it: import history from Hevy
    (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
    notifications?
 6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).

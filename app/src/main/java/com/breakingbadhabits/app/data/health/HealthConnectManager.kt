@@ -37,7 +37,7 @@ enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, CONNECTED
 /** Whether Health Connect can be read while the app is closed (needed for background sync). */
 enum class BackgroundAccess { UNSUPPORTED, NOT_GRANTED, GRANTED }
 
-/** One nutrition record exactly as Health Connect handed it over, for the Vitals food log. */
+/** One nutrition record exactly as Health Connect handed it over, for the food log in Settings. */
 data class FoodEntry(
     val time: java.time.LocalTime,
     val mealType: String,
@@ -225,7 +225,7 @@ class HealthConnectManager @Inject constructor(
                     }
                 meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
-                    byDay[date] = current.copy(mealsLogged = countMeals(records, zone))
+                    byDay[date] = current.copy(mealsLogged = foodEntries(records))
                 }
             }
 
@@ -274,17 +274,14 @@ class HealthConnectManager @Inject constructor(
     }
 
     /**
-     * Meals in a day. Cronometer files food under its diary groups, which arrive as meal types —
-     * so distinct meal types are the meals. Records with no meal type are counted by the hour
-     * they were eaten, so a burst of entries for one sitting counts once.
+     * Food records with calories: zero-kcal records (a vitamin, a supplement) aren't food. Not a
+     * meal count: Cronometer sends no meal names to Health Connect and its times aren't reliable
+     * (a whole day can be logged at once), so the app doesn't guess meals.
      */
-    private fun countMeals(records: List<NutritionRecord>, zone: ZoneId): Int {
-        val typed = records.filter { it.mealType != MealType.MEAL_TYPE_UNKNOWN }.map { it.mealType }.toSet()
-        val untypedHours = records.filter { it.mealType == MealType.MEAL_TYPE_UNKNOWN }
-            .map { it.startTime.atZone(zone).hour }.toSet()
-        return typed.size + untypedHours.size
-    }
+    private fun foodEntries(records: List<NutritionRecord>): Int =
+        records.count { (it.energy?.inKilocalories ?: 0.0) > 0.0 }
 
+    /** The record's meal type as Health Connect gave it, for the raw food list. */
     private fun mealLabel(type: Int): String = when (type) {
         MealType.MEAL_TYPE_BREAKFAST -> "Breakfast"
         MealType.MEAL_TYPE_LUNCH -> "Lunch"

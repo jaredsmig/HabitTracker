@@ -62,7 +62,7 @@ class MainViewModel @Inject constructor(
 
     private val builds = MutableStateFlow<List<PreviewBuild>>(emptyList())
 
-    /** Lab builds you haven't looked at yet — the badge on the Lab tab. */
+    /** Lab builds you haven't looked at yet — the badge on the Settings tab and its Lab builds row. */
     val unseenBuilds: StateFlow<Int> = combine(builds, settings.lastSeenBuild) { list, seen ->
         if (AppChannel.isLab) 0 else PreviewBuilds.unseen(list, seen).size
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)

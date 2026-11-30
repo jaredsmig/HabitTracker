@@ -38,6 +38,38 @@ data class ReleaseManifest(
     val releaseUrl: String = "",
 )
 
+/** The bits of a pull request the Lab notes read. */
+@Serializable
+data class GithubPull(
+    val body: String? = null,
+    val head: GithubRef = GithubRef(),
+)
+
+@Serializable
+data class GithubRef(val ref: String = "")
+
+/** `compare/main...<branch>`: the commits on the branch that main doesn't have, oldest first. */
+@Serializable
+data class GithubCompare(
+    @SerialName("total_commits") val totalCommits: Int = 0,
+    val commits: List<GithubCompareCommit> = emptyList(),
+)
+
+@Serializable
+data class GithubCompareCommit(
+    val commit: GithubCommitDetail = GithubCommitDetail(),
+    val parents: List<GithubParent> = emptyList(),
+)
+
+@Serializable
+data class GithubCommitDetail(val message: String = "")
+
+@Serializable
+data class GithubParent(val sha: String = "")
+
+/** A GitHub reply that wasn't a success. [message] is plain words for the screen. */
+class GithubHttpException(val code: Int, message: String) : Exception(message)
+
 @Serializable
 data class PreviewMetaDto(
     val pr: Int = 0,
@@ -73,11 +105,14 @@ class GithubReleases @Inject constructor(
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    // Without a token GitHub allows 60 calls an hour per network; say so plainly.
+                    // Unauthenticated GitHub calls are limited to 60 an hour per IP address.
                     val limited = response.code == 429 ||
                         (response.code == 403 && response.header("X-RateLimit-Remaining") == "0")
-                    error(if (limited) "GitHub's hourly limit is used up on this network; it will retry later"
-                        else "GitHub said ${response.code}")
+                    throw GithubHttpException(
+                        response.code,
+                        if (limited) "GitHub's limit of 60 checks an hour is used up. Try again in a while."
+                        else "GitHub said ${response.code}",
+                    )
                 }
                 response.body?.string() ?: error("Empty response")
             }
@@ -94,6 +129,21 @@ class GithubReleases @Inject constructor(
 
     suspend fun manifest(assetApiUrl: String): ReleaseManifest =
         json.decodeFromString(ReleaseManifest.serializer(), get(assetApiUrl, "application/octet-stream"))
+
+    /** A pull request: its description and branch. */
+    suspend fun pull(number: Int): GithubPull =
+        json.decodeFromString(GithubPull.serializer(), get("$api/pulls/$number"))
+
+    /**
+     * What [head] has that [base] doesn't. A branch's slashes stay as they are (GitHub reads them
+     * as part of the name); anything else unusual in it is escaped.
+     */
+    suspend fun compare(base: String, head: String): GithubCompare =
+        json.decodeFromString(GithubCompare.serializer(), get("$api/compare/${pathOf(base)}...${pathOf(head)}"))
+
+    private fun pathOf(branch: String): String = branch.split('/').joinToString("/") {
+        java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+    }
 
     fun parseMeta(raw: String): PreviewBuilds.Meta? = runCatching {
         val dto = json.decodeFromString(PreviewMetaDto.serializer(), raw)

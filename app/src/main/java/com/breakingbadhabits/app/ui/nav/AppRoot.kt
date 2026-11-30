@@ -13,7 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,12 +51,16 @@ import com.breakingbadhabits.app.MainViewModel
 import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
 import com.breakingbadhabits.app.ui.edit.EditHabitScreen
-import com.breakingbadhabits.app.ui.lab.LabScreen
 import com.breakingbadhabits.app.ui.milestones.MilestoneDetailScreen
 import com.breakingbadhabits.app.ui.milestones.MilestoneEditScreen
 import com.breakingbadhabits.app.ui.milestones.MilestonesScreen
+import com.breakingbadhabits.app.ui.settings.SettingsPage
 import com.breakingbadhabits.app.ui.settings.SettingsScreen
+import com.breakingbadhabits.app.ui.settings.SettingsSection
 import com.breakingbadhabits.app.ui.theme.Bbh
+import androidx.compose.foundation.layout.height
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.today.TodayScreen
 import com.breakingbadhabits.app.ui.vitals.VitalsScreen
 
@@ -66,7 +70,7 @@ private val tabs = listOf(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
     Tab("vitals", "Vitals", Icons.Filled.FavoriteBorder),
-    Tab("lab", "Lab", Icons.Filled.Science),
+    Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
 @Composable
@@ -101,6 +105,19 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         restoreState = true
     }
 
+    // Lab builds live under the Settings tab: switch to it, then open the Lab page on top, so
+    // Back from there lands on the Settings menu.
+    fun openLabBuilds() {
+        go("settings")
+        nav.navigate(SettingsSection.LAB.route) { launchSingleTop = true }
+    }
+
+    // Everything about syncing lives in Settings → Sync & connections; Today and Vitals link there.
+    fun openSyncSettings() {
+        go("settings")
+        nav.navigate(SettingsSection.SYNC.route) { launchSingleTop = true }
+    }
+
     Scaffold(
         containerColor = Bbh.Background,
         topBar = {
@@ -110,17 +127,21 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     pr = AppChannel.labPr,
                     seed = seed ?: com.breakingbadhabits.app.data.snapshot.LabSeed.REAL_PROGRESS,
                     onBackToMain = onBackToMain,
-                    onSwitchBuild = { go("lab") },
+                    onSwitchBuild = { openLabBuilds() },
                     updateAvailable = labUpdate,
+                    branch = AppChannel.labBranch,
                 )
             } else if (offer != null) {
                 Row(
-                    Modifier.fillMaxWidth().background(Bbh.CrystalDim).statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().background(Bbh.Surface3).statusBarsPadding()
+                        .padding(start = Space.screen, end = Space.xs, top = Space.xs, bottom = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
-                    Text("[SYSTEM] Update ${offer!!.versionName} ready", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f)) {
+                        Text("[ SYSTEM ]", style = BbhType.Label, color = Bbh.Primary)
+                        Text("Update ${offer!!.versionName} ready", style = BbhType.Body, fontWeight = FontWeight.Bold)
+                    }
                     TextButton(onClick = vm::dismissUpdate) { Text("Not now", color = Bbh.Text) }
                     TextButton(onClick = vm::installUpdate, enabled = !installing) {
                         Text(if (installing) "Downloading…" else "Update", color = Bbh.Hazmat)
@@ -129,24 +150,29 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             }
         },
         bottomBar = {
-            if (route?.startsWith("edit") != true && route != "settings" && route?.startsWith("milestone") != true) {
-                NavigationBar(containerColor = Bbh.Surface) {
+            // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
+            if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true) {
+                Column {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
+                NavigationBar(containerColor = Bbh.Surface1, tonalElevation = 0.dp) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { go(tab.route) },
                             icon = {
-                                if (tab.route == "lab" && (unseen > 0 || labUpdate)) {
+                                if (tab.route == "settings" && (unseen > 0 || labUpdate)) {
                                     BadgedBox(badge = { Badge { Text(if (labUpdate) "↑" else "$unseen") } }) { Icon(tab.icon, tab.label) }
                                 } else Icon(tab.icon, tab.label)
                             },
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Bbh.Crystal, selectedTextColor = Bbh.Crystal,
-                                indicatorColor = Bbh.SurfaceHigh,
+                                selectedIconColor = Bbh.Primary, selectedTextColor = Bbh.Primary,
+                                indicatorColor = Bbh.Primary.copy(alpha = .16f),
+                                unselectedIconColor = Bbh.Muted, unselectedTextColor = Bbh.Muted,
                             ),
                         )
                     }
+                }
                 }
             }
         },
@@ -164,11 +190,22 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("today") {
                 TodayScreen(
                     onEdit = { id -> nav.navigate("edit/$id") },
-                    onSettings = { nav.navigate("settings") },
                     onMilestones = { nav.navigate("milestones") },
+                    onOpenSync = { openSyncSettings() },
                 )
             }
-            composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
+            composable("settings") {
+                SettingsScreen(unseenBuilds = unseen, labUpdate = labUpdate, onOpen = { nav.navigate(it.route) })
+            }
+            SettingsSection.entries.forEach { section ->
+                composable(section.route) {
+                    SettingsPage(
+                        section = section,
+                        onBack = { nav.popBackStack() },
+                        onBackToMain = onBackToMain,
+                    )
+                }
+            }
             composable("character") { CharacterScreen(onMilestones = { nav.navigate("milestones") }) }
             composable("milestones") {
                 MilestonesScreen(
@@ -188,8 +225,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("milestoneEdit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 MilestoneEditScreen(onDone = { nav.popBackStack() })
             }
-            composable("vitals") { VitalsScreen() }
-            composable("lab") { LabScreen(onBackToMain = onBackToMain) }
+            composable("vitals") { VitalsScreen(onOpenSync = { openSyncSettings() }) }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 EditHabitScreen(onDone = { nav.popBackStack() })
             }
