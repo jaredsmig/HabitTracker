@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.app.ui.theme.PanelFrame
+import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.PenaltyStyle
 import com.breakingbadhabits.core.Reminders
@@ -52,6 +54,8 @@ class SettingsRepository @Inject constructor(
         val dismissedUpdate = intPreferencesKey("dismissed_update")
         val lastSeenBuild = stringPreferencesKey("last_seen_build")
         val theme = stringPreferencesKey("theme")
+        val rowDensity = stringPreferencesKey("row_density")
+        val panelFrame = stringPreferencesKey("panel_frame")
         val popupStyle = stringPreferencesKey("popup_style")
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
@@ -189,6 +193,24 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setTheme(theme: AppTheme) {
         context.dataStore.edit { it[Keys.theme] = theme.name }
+    }
+
+    /** How tightly rows are packed. Look-only. */
+    val rowDensity: Flow<RowDensity> = context.dataStore.data.map { prefs ->
+        RowDensity.entries.firstOrNull { it.name == prefs[Keys.rowDensity] } ?: RowDensity.COMFORTABLE
+    }
+
+    suspend fun setRowDensity(density: RowDensity) {
+        context.dataStore.edit { it[Keys.rowDensity] = density.name }
+    }
+
+    /** Whether cards wear the system-window corner brackets. Look-only. */
+    val panelFrame: Flow<PanelFrame> = context.dataStore.data.map { prefs ->
+        PanelFrame.entries.firstOrNull { it.name == prefs[Keys.panelFrame] } ?: PanelFrame.BRACKETS
+    }
+
+    suspend fun setPanelFrame(frame: PanelFrame) {
+        context.dataStore.edit { it[Keys.panelFrame] = frame.name }
     }
 
     /** First day the game counts — set once, on first launch. Days before it can't build heat. */

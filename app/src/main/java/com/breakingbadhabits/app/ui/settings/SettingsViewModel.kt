@@ -17,6 +17,8 @@ import com.breakingbadhabits.app.data.update.UpdateRepository
 import com.breakingbadhabits.app.data.update.UpdateStatus
 import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.PanelFrame
+import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.Habit
@@ -139,6 +141,17 @@ class SettingsViewModel @Inject constructor(
     fun setTheme(theme: AppTheme) {
         Bbh.theme = theme
         viewModelScope.launch { settings.setTheme(theme) }
+    }
+
+    /** Look-only switches. Applied at once through [Bbh], then saved. */
+    fun setRowDensity(density: RowDensity) {
+        Bbh.density = density
+        viewModelScope.launch { settings.setRowDensity(density) }
+    }
+
+    fun setPanelFrame(frame: PanelFrame) {
+        Bbh.frame = frame
+        viewModelScope.launch { settings.setPanelFrame(frame) }
     }
 
     fun backupFileName() = "breaking-bad-habits-${LocalDate.now()}.json"
