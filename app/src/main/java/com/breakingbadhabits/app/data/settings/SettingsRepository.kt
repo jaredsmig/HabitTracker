@@ -7,9 +7,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.Target
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +31,16 @@ enum class PopupStyle(val label: String, val blurb: String) {
 /** How daily targets are drawn on Today. A look choice: switchable in Settings. */
 enum class TargetStyle(val label: String) { RINGS("Rings"), BARS("Bars") }
 
+/** The two daily reminders. Times are minutes after midnight. */
+data class ReminderSettings(
+    val morningOn: Boolean,
+    val morningMinutes: Int,
+    val eveningOn: Boolean,
+    val eveningMinutes: Int,
+) {
+    val anyOn: Boolean get() = morningOn || eveningOn
+}
+
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 @Singleton
@@ -46,6 +58,11 @@ class SettingsRepository @Inject constructor(
         val hideCompleted = booleanPreferencesKey("hide_completed")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
         val ynabPlanName = stringPreferencesKey("ynab_plan_name")
+        val morningOn = booleanPreferencesKey("reminder_morning_on")
+        val morningAt = intPreferencesKey("reminder_morning_at")
+        val eveningOn = booleanPreferencesKey("reminder_evening_on")
+        val eveningAt = intPreferencesKey("reminder_evening_at")
+        val notificationsAsked = booleanPreferencesKey("notifications_asked")
         val penaltyStyle = stringPreferencesKey("penalty_style")
         val pausedDays = stringSetPreferencesKey("paused_days")
     }
@@ -76,6 +93,35 @@ class SettingsRepository @Inject constructor(
 
     suspend fun resumeFromPause() {
         setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
+    }
+
+    /**
+     * Reminders are on by default in the real app and off in BBH Lab, where a test build should
+     * not start notifying on its own.
+     */
+    val reminders: Flow<ReminderSettings> = context.dataStore.data.map { prefs ->
+        ReminderSettings(
+            morningOn = prefs[Keys.morningOn] ?: !AppChannel.isLab,
+            morningMinutes = prefs[Keys.morningAt] ?: Reminders.DEFAULT_MORNING_MINUTES,
+            eveningOn = prefs[Keys.eveningOn] ?: !AppChannel.isLab,
+            eveningMinutes = prefs[Keys.eveningAt] ?: Reminders.DEFAULT_EVENING_MINUTES,
+        )
+    }
+
+    suspend fun setReminders(value: ReminderSettings) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.morningOn] = value.morningOn
+            prefs[Keys.morningAt] = value.morningMinutes
+            prefs[Keys.eveningOn] = value.eveningOn
+            prefs[Keys.eveningAt] = value.eveningMinutes
+        }
+    }
+
+    /** Whether the app has already asked for the notification permission once, unprompted. */
+    val notificationsAsked: Flow<Boolean> = context.dataStore.data.map { it[Keys.notificationsAsked] ?: false }
+
+    suspend fun markNotificationsAsked() {
+        context.dataStore.edit { it[Keys.notificationsAsked] = true }
     }
 
     /** Which YNAB budget to watch (id to name); null until one is chosen. Not a secret. */
