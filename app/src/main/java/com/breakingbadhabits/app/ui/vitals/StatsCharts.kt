@@ -45,12 +45,8 @@ private fun lb(v: Double): String = "%.1f".format(v)
 private fun span(from: LocalDate, to: LocalDate): String =
     if (from == to) from.format(dayFormat) else "${from.format(shortFormat)} – ${to.format(shortFormat)}"
 
-/** First, middle and last dates under a chart. */
-private fun dateAxis(froms: List<LocalDate>, tos: List<LocalDate>): List<String> {
-    if (froms.isEmpty()) return emptyList()
-    val mid = froms.size / 2
-    return listOf(froms.first().format(shortFormat), froms[mid].format(shortFormat), tos.last().format(shortFormat))
-}
+/** One date per slot under a chart ([ChartFrame] picks which to show). */
+private fun dateLabels(dates: List<LocalDate>): List<String> = dates.map { it.format(shortFormat) }
 
 private fun periodWords(period: TrendPeriod): String = when (period) {
     TrendPeriod.WEEK -> "in the last 7 days"
@@ -106,8 +102,8 @@ internal fun WeightChart(ui: StatsUi) {
             fun scale(v: Double?) = v?.let { ((it - lo) / range).toFloat() }
             val reveal = rememberChartReveal(ui.period)
             ChartFrame(
-                left = listOf(lb(hi), lb((hi + lo) / 2), lb(lo)),
-                bottom = dateAxis(ui.dates, ui.dates),
+                left = listOf(lb(hi), lb(lo)),
+                labels = dateLabels(ui.dates),
             ) { m ->
                 ChartCanvas(
                     ChartSeries(
@@ -164,8 +160,8 @@ internal fun TargetChart(kind: TargetKind, title: String, bars: List<TrendBar>, 
             val danger = Bbh.Danger
             val normal = Bbh.Primary
             ChartFrame(
-                left = listOf(whole(top), whole(top / 2), "0"),
-                bottom = dateAxis(bars.map { it.from }, bars.map { it.to }),
+                left = listOf(whole(top), "0"),
+                labels = dateLabels(bars.map { it.from }),
             ) { m ->
                 ChartCanvas(
                     ChartSeries(
@@ -272,10 +268,10 @@ internal fun XpHeatChart(bars: List<XpBar>, period: TrendPeriod) {
             val heatMax = Ledger.HEAT_MAX.toFloat()
             val reveal = rememberChartReveal(period)
             ChartFrame(
-                left = listOf(whole(top), whole(top / 2), "0"),
-                right = listOf("${Ledger.HEAT_MAX}", "${Ledger.HEAT_MAX / 2}", "0"),
+                left = listOf(whole(top), "0"),
+                right = listOf("${Ledger.HEAT_MAX}", "0"),
                 rightColor = Bbh.Danger,
-                bottom = dateAxis(bars.map { it.from }, bars.map { it.to }),
+                labels = dateLabels(bars.map { it.from }),
             ) { m ->
                 ChartCanvas(
                     ChartSeries(

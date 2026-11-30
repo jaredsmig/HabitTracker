@@ -9,12 +9,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -46,13 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Motion
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.TrendPeriod
+import kotlin.math.ceil
 
 /**
  * What one chart draws, every number already scaled to 0..1 of the plot's height (null: nothing
@@ -119,9 +122,9 @@ internal fun ChartCanvas(
         val p = reveal().coerceIn(0f, 1f)
         val hair = 1.dp.toPx()
 
-        // Grid: top, middle, bottom, matching the axis labels beside the plot.
-        listOf(0f, .5f, 1f).forEach { f ->
-            drawLine(grid.copy(alpha = if (f == 1f) 1f else .6f), Offset(0f, h * f), Offset(w, h * f), strokeWidth = hair)
+        // Grid: just the top and the baseline, matching the two axis labels beside the plot.
+        listOf(0f, 1f).forEach { f ->
+            drawLine(grid.copy(alpha = if (f == 1f) 1f else .45f), Offset(0f, h * f), Offset(w, h * f), strokeWidth = hair)
         }
 
         current?.takeIf { it in 0 until n }?.let { i ->
@@ -194,54 +197,79 @@ internal fun ChartCanvas(
     }
 }
 
+/** The narrowest a day (or bar) is drawn. More days than fit scroll sideways instead of squeezing. */
+internal val ChartSlot = 28.dp
+
+/** Room for one date under the plot ("Nov 24"). */
+private val DateLabelWidth = 56.dp
+
 /**
- * A plot with its axes labelled: three values down the left (top, middle, bottom of the grid),
- * an optional three down the right for a second scale, and dates along the bottom.
+ * A plot with its axes labelled: the top and bottom values down the left, an optional pair down
+ * the right for a second scale, and dates along the bottom. [labels] has one date per slot.
+ *
+ * Each slot is at least [ChartSlot] wide. When that's wider than the screen the plot and its
+ * dates scroll sideways (the axes stay put), starting at the newest end.
  */
 @Composable
 internal fun ChartFrame(
     left: List<String>,
-    bottom: List<String>,
+    labels: List<String>,
     modifier: Modifier = Modifier,
     right: List<String>? = null,
     rightColor: Color = Bbh.Muted,
-    height: Dp = 168.dp,
+    height: Dp = 180.dp,
     plot: @Composable (Modifier) -> Unit,
 ) {
     val axis = 44.dp
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Row(Modifier.fillMaxWidth().height(height)) {
-            AxisColumn(left, Modifier.width(axis), TextAlign.End, Bbh.Muted)
-            Spacer(Modifier.width(Space.xs))
-            plot(Modifier.weight(1f).fillMaxHeight())
-            if (right != null) {
-                Spacer(Modifier.width(Space.xs))
-                AxisColumn(right, Modifier.width(axis), TextAlign.Start, rightColor)
+    val count = labels.size.coerceAtLeast(1)
+    val scroll = rememberScrollState()
+    // Start at the newest end, and go back there when the period (so the width) changes.
+    LaunchedEffect(scroll.maxValue) {
+        if (scroll.maxValue in 1 until Int.MAX_VALUE) scroll.scrollTo(scroll.maxValue)
+    }
+    Row(modifier.fillMaxWidth()) {
+        AxisColumn(left, Modifier.width(axis).height(height), TextAlign.End, Bbh.Muted)
+        Spacer(Modifier.width(Space.xs))
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val slot = maxOf(ChartSlot, maxWidth / count)
+            val plotWidth = slot * count
+            Column(Modifier.fillMaxWidth().horizontalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                plot(Modifier.width(plotWidth).height(height))
+                DateLabels(labels, slot, plotWidth)
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(start = axis + Space.xs, end = if (right != null) axis + Space.xs else 0.dp),
-        ) {
-            bottom.forEachIndexed { i, label ->
-                Text(
-                    label, Modifier.weight(1f), style = BbhType.Caption, fontSize = 10.sp, color = Bbh.Muted, maxLines = 1,
-                    textAlign = when (i) {
-                        0 -> TextAlign.Start
-                        bottom.lastIndex -> TextAlign.End
-                        else -> TextAlign.Center
-                    },
-                )
-            }
+        if (right != null) {
+            Spacer(Modifier.width(Space.xs))
+            AxisColumn(right, Modifier.width(axis).height(height), TextAlign.Start, rightColor)
+        }
+    }
+}
+
+/**
+ * Dates under the plot, each centred on its slot, spaced so they never touch. Counted back from
+ * the newest slot, so the latest day always has its date.
+ */
+@Composable
+private fun DateLabels(labels: List<String>, slot: Dp, total: Dp) {
+    if (labels.isEmpty()) return
+    val every = ceil((DateLabelWidth + Space.sm) / slot).toInt().coerceAtLeast(1)
+    val maxX = maxOf(0.dp, total - DateLabelWidth)
+    Box(Modifier.width(total).height(18.dp)) {
+        labels.indices.filter { (labels.lastIndex - it) % every == 0 }.forEach { i ->
+            val x = (slot * i + slot / 2 - DateLabelWidth / 2).coerceIn(0.dp, maxX)
+            Text(
+                labels[i], Modifier.offset(x = x).width(DateLabelWidth), style = BbhType.Caption, color = Bbh.Muted,
+                textAlign = TextAlign.Center, maxLines = 1,
+            )
         }
     }
 }
 
 @Composable
 private fun AxisColumn(labels: List<String>, modifier: Modifier, align: TextAlign, color: Color) {
-    Column(modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier, verticalArrangement = Arrangement.SpaceBetween) {
         labels.forEach {
-            Text(it, Modifier.fillMaxWidth(), style = BbhType.Caption, fontSize = 10.sp, color = color,
-                textAlign = align, maxLines = 1)
+            Text(it, Modifier.fillMaxWidth(), style = BbhType.Caption, color = color, textAlign = align, maxLines = 1)
         }
     }
 }
