@@ -129,6 +129,20 @@ data class PenaltyRules(
             else -> "$strongDaysPerShield strong days in a row"
         }
 
+    /**
+     * The shield chip: "🛡 1 · 4 of last 7 strong" (a window), "🛡 0 · 4/7 in a row", or
+     * "🛡 2 · full". Null in a tier without shields.
+     */
+    fun shieldChip(held: Int, progress: Int): String? {
+        if (!shields) return null
+        val toward = when {
+            held >= maxShields -> "full"
+            shieldWindow != null -> "$progress of last $shieldWindow strong"
+            else -> "$progress/$strongDaysPerShield in a row"
+        }
+        return "🛡 $held · $toward"
+    }
+
     private fun pct(share: Double) = "${(share * 100).roundToInt()}%"
 
     private fun fraction(share: Double): String = when ((1 / share).roundToInt()) {

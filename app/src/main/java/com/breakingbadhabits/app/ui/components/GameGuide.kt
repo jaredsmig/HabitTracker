@@ -2,6 +2,8 @@ package com.breakingbadhabits.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Leveling
@@ -40,8 +43,9 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                 Section("Levels and ranks", levelsText())
                 Section("Streaks", "Doing the same quest on consecutive days builds its streak. A streak is for " +
                     "pride: it doesn't change what a quest pays.")
-                Section("Perfect day", "Every quest due that day done. It pays no extra XP, but it burns off the most " +
-                    "heat" + (if (rules.shields) " and counts toward a shield" else "") + ".")
+                Section("Perfect day", "Everything judged that day done. It pays +${Leveling.PERFECT_BONUS} XP on " +
+                    "top of the day's ${Leveling.GOOD_DAY_XP} (the only XP bonus there is; heat taxes it too) and " +
+                    "burns off the most heat.")
                 Section("Targets", "The rings or bars at the top: steps, calories, active time. Your phone measures " +
                     "them. They pay no XP and missing one costs nothing: they're there so you can see how the day " +
                     "is going. Calories start as Show only: what you logged, no limit; tap it to open Cronometer. " +
@@ -59,24 +63,35 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     (if (rules.dailyDecay > 0) "It also fades by ${rules.dailyDecay} a day on its own. " else "") +
                     "Below ${HeatLevel.HOT.min} nothing happens. From ${HeatLevel.HOT.min} you earn " +
                     "${rules.taxPercent(HeatLevel.HOT)}% less XP, from ${HeatLevel.WANTED.min} you earn " +
-                    "${rules.taxPercent(HeatLevel.WANTED)}% less, until it cools." +
-                    if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) ""
-                    else " You never lose XP or levels.")
-                if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
-                    Section("Level down", "On ${rules.style.label}, heat also takes XP away. Every night that ends " +
-                        "Hot loses ${rules.drainPercent(HeatLevel.HOT)}% of your current level's XP span; every night " +
-                        "that ends Wanted loses ${rules.drainPercent(HeatLevel.WANTED)}%. At level 20 that is " +
-                        "${rules.xpDrain(HeatLevel.HOT.min, Leveling.totalXpFor(20))} or " +
-                        "${rules.xpDrain(HeatLevel.WANTED.min, Leveling.totalXpFor(20))} XP a night, against " +
-                        "${Leveling.GOOD_DAY_XP} for a good day. Stay hot long enough " +
-                        "and you drop a level, maybe a rank. Cool off below ${HeatLevel.HOT.min} and it stops. Today " +
-                        "shows what tonight would take. XP never goes below zero.")
-                }
-                if (rules.shields) {
-                    Section("Shields", "Every ${rules.perfectDaysPerShield} perfect days earn a shield; you can hold " +
-                        "${rules.maxShields}. A shield takes a day of missed quests for you: no heat, no broken " +
-                        "streaks. It is spent on its own. Skips still cost their heat.")
-                }
+                    "${rules.taxPercent(HeatLevel.WANTED)}% less, until it cools. Heat never takes XP away by " +
+                    "itself: weak days do (see Missed days).")
+                Section("Missed days", "A finished day below your tier's safe line loses part of your current " +
+                    "level's XP: ${rules.decaySummary}. In between, the loss shrinks in a straight line. At level " +
+                    "10 a blank day costs ${rules.decayFor(0.0, Leveling.totalXpFor(10))} XP, against " +
+                    "${Leveling.GOOD_DAY_XP} for a good day. Lose enough and you drop a level, maybe a rank. Today " +
+                    "shows what tonight would cost if the day ended now. Pause days, days with nothing due and " +
+                    "days a shield takes cost nothing. XP never goes below zero.")
+                Section("Difficulty", "One setting, in Settings → Game rules. Every tier earns XP the same way; " +
+                    "it only changes what a weak day costs and the ways back. You are on ${rules.difficulty.title}.")
+                Table(
+                    listOf("", "Blank day", "Safe at", "Heat tax"),
+                    Difficulty.entries.map { d ->
+                        val r = d.rules
+                        listOf(d.title, "−${fraction(r.decayShare)} level", "${pct(r.safeShare)}+",
+                            "${r.taxPercent(HeatLevel.HOT)}% / ${r.taxPercent(HeatLevel.WANTED)}%")
+                    },
+                )
+                Section("Shields", "A strong day is ${pct(Leveling.STRONG_SHARE)} or more of the day done. Strong " +
+                    "days earn shields. A shield is spent on its own on a finished day below your safe line: that " +
+                    "day loses no XP, adds no heat for its misses and breaks no streaks. Skips still cost their " +
+                    "heat. " + (if (rules.shields) "" else "${rules.difficulty.title} has no shields."))
+                Table(
+                    listOf("", "Earned by", "Hold", "Start"),
+                    Difficulty.entries.map { d ->
+                        val r = d.rules
+                        listOf(d.title, r.shieldRule ?: "none", "${r.maxShields}", "${r.startShields}")
+                    },
+                )
                 if (rules.excuseMissingData) {
                     Section("No data, no penalty", "A quest that completes itself from Health Connect or YNAB is " +
                         "not held against you on a day that source sent nothing at all. Its streak pauses.")
@@ -93,10 +108,8 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "but it adds no heat. Best to worst: diary complete and under the limit; complete and over (no " +
                     "heat); not complete (both quests missed, heat for both); nothing logged (no better).")
                 Section("Pause", "Sick or travelling? Pause from the Player tab or Settings. Nothing is judged on a " +
-                    "paused day: no heat either way, no broken streaks, no perfect day. Quests you check " +
-                    "off still pay XP.")
-                Section("Penalty style", "You are on ${rules.style.label}. Settings can switch between Forgiving " +
-                    "and Classic (heavier XP tax, no shields, no redemption, no fade, and heat drains XP).")
+                    "paused day: no heat either way, no XP lost, no broken streaks, no shield used. Quests you " +
+                    "check off still pay XP.")
                 Section("Skip and snooze", "Drag a quest left. Past the first mark it turns yellow and says Skip " +
                     "with the heat it adds (the streak pauses): let go to skip. Keep dragging and it turns blue and " +
                     "says Snooze: let go to push it to tomorrow (nothing lost today, but you owe it twice). Let go " +
@@ -116,30 +129,51 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
 
 /** The XP rule in plain words, from the constants. */
 private fun xpText(): String =
-    "XP means quests done. Every quest you finish pays ${Leveling.XP_PER_QUEST} XP, whatever it is. A quest " +
-        "done more than once a day pays its share each time, so Brush teeth 0/2 pays " +
-        "${Leveling.questXp(1, 2)} a brush and ${Leveling.questXp(2, 2)} for both. A make-up for a missed day " +
-        "pays the same ${Leveling.XP_PER_QUEST}. Nothing else pays XP: no streak bonus, no perfect-day bonus, " +
-        "and targets are just measures. The one exception is a milestone, which pays its own one-off reward. " +
-        "Heat can tax what quests pay (see Heat)."
+    "A day pays for the share of it you did, not for how many quests it had. Everything due done is a good " +
+        "day: ${Leveling.GOOD_DAY_XP} XP. 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good " +
+        "day pays the same, so adding quests never earns more. A skip counts as two thirds done. Perfect day: " +
+        "+${Leveling.PERFECT_BONUS}, the only bonus. Targets are just measures; milestones pay their own " +
+        "one-off reward. Heat can tax what a day pays (see Heat), and a weak day can lose XP (see Missed days)."
+
+private fun pct(share: Double) = "${Math.round(share * 100)}%"
+
+private fun fraction(share: Double): String = when (Math.round(1 / share).toInt()) {
+    2 -> "½"
+    3 -> "⅓"
+    4 -> "¼"
+    else -> pct(share)
+}
 
 /** The level curve in plain words, from the constants. */
 private fun levelsText(): String {
-    fun days(level: Int): String {
-        val d = Leveling.goodDaysFor(level)
-        return if (d % 1.0 == 0.0) d.toInt().toString() else "%.1f".format(d)
+    fun days(level: Int) = Leveling.daysNumber(Leveling.goodDays(level))
+    fun after(rank: Rank) = Leveling.daysNumber(Leveling.goodDaysTo(rank.minLevel))
+    return "XP raises your level, and a level costs good days (${Leveling.GOOD_DAY_XP} XP each). Level 1 takes " +
+        "${days(1)} good days, level 5 takes ${days(5)}, level 10 takes ${days(10)}, level 20 takes ${days(20)}, " +
+        "and each level after that one more. Levels unlock ranks, and each rank changes your avatar: " +
+        "${Rank.HEISENBERG.title} (the hat) at level ${Rank.HEISENBERG.minLevel}, after ${after(Rank.HEISENBERG)} " +
+        "good days (about three weeks of strong play), and ${Rank.SAY_MY_NAME.title} at level " +
+        "${Rank.SAY_MY_NAME.minLevel}, after ${after(Rank.SAY_MY_NAME)} (about a year). Weak days can take a " +
+        "level back (see Missed days)."
+}
+
+/** A small table: a header row, then one row per entry. */
+@Composable
+private fun Table(header: List<String>, rows: List<List<String>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        listOf(header).plus(rows).forEachIndexed { i, cells ->
+            Row(Modifier.fillMaxWidth()) {
+                cells.forEachIndexed { c, text ->
+                    Text(
+                        text, Modifier.weight(if (c == 0) 1.6f else 1f),
+                        fontSize = 11.sp, lineHeight = 14.sp,
+                        fontWeight = if (i == 0 || c == 0) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (i == 0) Bbh.Muted else Bbh.Text,
+                    )
+                }
+            }
+        }
     }
-    fun after(rank: Rank): Int = Math.round(Leveling.totalXpFor(rank.minLevel).toDouble() / Leveling.GOOD_DAY_XP).toInt()
-    return "XP raises your level, and a level costs good days. A good day is every quest due that day done. " +
-        "Levels are sized for about ${Leveling.TYPICAL_QUESTS} quests a day, so a good day is " +
-        "${Leveling.GOOD_DAY_XP} XP. Level 1 takes ${days(1)} good day, level 5 takes ${days(5)}, level 10 takes " +
-        "${days(10)}, and from level ${Leveling.FLAT_FROM_LEVEL} on every level takes ${days(Leveling.FLAT_FROM_LEVEL)} " +
-        "(a week). Your Player tab shows what a good day of your own list is worth and how many are left to the " +
-        "next level. Levels unlock ranks, and each rank changes your avatar: ${Rank.HEISENBERG.title} (the hat) at " +
-        "level ${Rank.HEISENBERG.minLevel}, after about ${after(Rank.HEISENBERG)} good days (two weeks of mostly " +
-        "good play), and ${Rank.SAY_MY_NAME.title} at level ${Rank.SAY_MY_NAME.minLevel}, after about " +
-        "${after(Rank.SAY_MY_NAME)} (about five months). A level once reached is yours, unless Classic's drain " +
-        "takes it back."
 }
 
 @Composable

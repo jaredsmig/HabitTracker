@@ -45,6 +45,13 @@ class ShieldsTest {
         assertTrue(Difficulty.KNOCKS.blurb.contains("no shields"))
     }
 
+    @Test fun `the shield chip`() {
+        assertEquals("🛡 1 · 4 of last 7 strong", teacher.shieldChip(1, 4))
+        assertEquals("🛡 0 · 4/7 in a row", cook.shieldChip(0, 4))
+        assertEquals("🛡 2 · full", teacher.shieldChip(2, 0))
+        assertEquals(null, knocks.shieldChip(0, 0))
+    }
+
     @Test fun `the teacher starts with one, the cook with none`() {
         assertEquals(1, ledger(teacher).shields)
         assertEquals(0, ledger(cook).shields)

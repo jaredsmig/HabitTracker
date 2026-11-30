@@ -33,7 +33,7 @@ import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.MilestoneState
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Pause
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Stat
 import com.breakingbadhabits.core.Target
@@ -131,11 +131,11 @@ class SettingsViewModel @Inject constructor(
     fun chooseYnabPlan(plan: PlanDto) { viewModelScope.launch { ynabRepo.choosePlan(plan) } }
     fun disconnectYnab() { viewModelScope.launch { ynabRepo.disconnect() } }
 
-    val penaltyStyle: StateFlow<PenaltyStyle> =
-        settings.penaltyStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PenaltyStyle.FORGIVING)
+    val difficulty: StateFlow<Difficulty> =
+        settings.difficulty.stateIn(viewModelScope, SharingStarted.Eagerly, Difficulty.DEFAULT)
 
-    fun setPenaltyStyle(style: PenaltyStyle) {
-        viewModelScope.launch { settings.setPenaltyStyle(style) }
+    fun setDifficulty(difficulty: Difficulty) {
+        viewModelScope.launch { settings.setDifficulty(difficulty) }
     }
 
     /** The last day of the pause running today, or null when not paused. */

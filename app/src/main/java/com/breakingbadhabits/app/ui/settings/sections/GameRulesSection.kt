@@ -27,34 +27,25 @@ import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
-import com.breakingbadhabits.core.HeatLevel
-import com.breakingbadhabits.core.PenaltyRules
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 
-/** Game rules: how hard a miss lands, pausing, and the guide to how it all works. */
+/** Game rules: the difficulty, pausing, and the guide to how it all works. */
 @Composable
 fun GameRulesSection(vm: SettingsViewModel) {
-    val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
+    val difficulty by vm.difficulty.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "PENALTY STYLE") {
-        Text("How hard a missed quest lands. Switching re-scores your whole history under the other rules; " +
-            "nothing is lost and you can switch back.", color = Bbh.TextDim, fontSize = 12.sp)
-        PenaltyStyle.entries.forEach { style ->
-            val rules = PenaltyRules.of(style)
+    SystemPanel(Modifier.fillMaxWidth(), title = "DIFFICULTY") {
+        Text("Every tier earns XP the same way. The tier sets what a weak day costs and the ways back. " +
+            "Switching re-scores your whole history under the new tier; you can switch back.",
+            color = Bbh.TextDim, fontSize = 12.sp)
+        Difficulty.entries.forEach { tier ->
             OptionRow(
-                title = style.label,
-                blurb = style.blurb,
-                selected = penaltyStyle == style,
-                onClick = { vm.setPenaltyStyle(style) },
-                extra = {
-                    Text(
-                        "XP tax: ${rules.taxPercent(HeatLevel.HOT)}% when Hot, " +
-                            "${rules.taxPercent(HeatLevel.WANTED)}% when Wanted",
-                        style = BbhType.Caption, color = Bbh.Muted,
-                    )
-                },
+                title = "${tier.title} (${tier.kind})",
+                blurb = tier.blurb,
+                selected = difficulty == tier,
+                onClick = { vm.setDifficulty(tier) },
             )
         }
     }
@@ -68,5 +59,5 @@ fun GameRulesSection(vm: SettingsViewModel) {
         OutlinedButton(onClick = { guide = true }) { Text("How the game works") }
     }
 
-    if (guide) GameGuideDialog(rules = PenaltyRules.of(penaltyStyle), onDismiss = { guide = false })
+    if (guide) GameGuideDialog(rules = difficulty.rules, onDismiss = { guide = false })
 }

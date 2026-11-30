@@ -22,8 +22,8 @@ at a time.
 ## Decisions so far
 
 - Two apps (real + BBH Lab), not one swapped in place: unfinished code never touches real data.
-- Misses tax XP (heat). Under Forgiving they never take progress away; under Classic, nights
-  that end Hot or Wanted drain 2% or 5% of the current level's span, so you can level down.
+- Misses tax XP (heat), and a weak day loses XP (below the difficulty's safe line), so you can
+  level down. Heat itself no longer drains XP.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
@@ -62,18 +62,30 @@ at a time.
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only
   (it buzzes if the app is running, no notification).
-- Leveling that makes sense (approved): XP means quests done, a flat 20 a quest (a share per
-  unit for multi-count quests; make-ups pay the same). No streak multiplier, perfect-day bonus,
-  target XP or half-XP make-ups. Milestones, the heat tax and Classic's drain stay. A level costs
-  good days on a fixed curve sized for ~15 quests a day (300 XP): 1 good day at level 1, +⅓ a
-  level, a week from level 19. Fixed rather than sized from the quest list because the list isn't
-  versioned (archiving or rescheduling rewrites the past). Ranks at levels 3/5/7/11/16/20/27.
+- Leveling that makes sense (approved, then replaced by the share-of-the-day XP above in the same
+  wave): no streak multiplier, no target XP, no half-XP make-ups. A fixed curve rather than one
+  sized from the quest list, because the list isn't versioned (archiving or rescheduling rewrites
+  the past).
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
   detail view. Swipes act by distance with visible stages (left: Skip, then Snooze; right:
   Done), never by speed. The detail view opens by tapping, never by swiping.
-- Penalties default to Forgiving (shields, redemption quest, pause, no penalty when a source sent no data); Classic stays available as a Settings switch.
+- Difficulty (approved) replaces the penalty style: 🧪 Chemistry Teacher (¼ level lost on a blank
+  day, safe at 60%, forgiving heat, shields: hold 2, start 1, 5 strong of the last 7), ⚗️ The Cook
+  (default; ⅓, safe at 75%, forgiving heat, 1 shield for 7 strong days in a row), 🎩 The One Who
+  Knocks (½, safe at 90%, classic heat with a 25% / 50% tax, no shields). Same XP and curve in
+  every tier. A stored Forgiving (or nothing) reads as The Cook, Classic as The One Who Knocks;
+  the old `penalty_style` key stays readable and a new `difficulty` key is written. The whole
+  history replays under the current tier, starting from its starting shields.
+- XP is the share of the day (approved): `100 × (judged − misses − skips/3) / judged`, from the
+  same count as relative heat, so more quests never pay more; a day with nothing judged earns and
+  loses nothing; +20 for a perfect day (the only bonus, taxed like the rest). A level costs good
+  days: 3, 7, 14, 30 at levels 1, 5, 10, 20 (straight lines between, to a tenth of a day), +1 a
+  level after. Ranks at 2/3/5/8/11/15/22: the hat after ~3 weeks of strong play, the top after
+  ~a year. A weak day loses `span × tierShare × (safe − done) / safe`; Classic's nightly drain is
+  gone. An honest calorie miss counts as not done for XP (it still adds no heat). Pause days still
+  pay for what was done. Shields: a strong day is 90%+; a day below the safe line spends one.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android
   Keystore). The token is never in the database, a Lab snapshot, an export file or the repo.

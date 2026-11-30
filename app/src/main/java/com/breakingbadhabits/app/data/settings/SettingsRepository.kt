@@ -13,7 +13,7 @@ import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.Pause
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.Target
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -80,15 +80,20 @@ class SettingsRepository @Inject constructor(
         val eveningAt = intPreferencesKey("reminder_evening_at")
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
+        /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
+        val difficulty = stringPreferencesKey("difficulty")
+        val lastSeenShield = stringPreferencesKey("last_seen_shield")
         val pausedDays = stringSetPreferencesKey("paused_days")
         val lastSeenLevel = intPreferencesKey("last_seen_level")
         val lastSeenDrained = longPreferencesKey("last_seen_drained")
+        val lastSeenCurve = intPreferencesKey("last_seen_curve")
     }
 
     /**
-     * The level the owner last saw, and the total XP heat had drained by then, so a level gained
-     * or lost while the app was closed is announced once on the next open. Not game data (the
+     * The level the owner last saw, and the total XP lost to missed days by then, so a level
+     * gained or lost while the app was closed is announced once on the next open. (The DataStore
+     * key keeps its old name, last_seen_drained.) Not game data (the
      * level is always replayed), so it is in no backup or snapshot.
      *
      * BBH Lab never writes it: Lab keeps its own copy in memory, so each Lab run starts from
@@ -96,11 +101,17 @@ class SettingsRepository @Inject constructor(
      */
     data class SeenLevel(val level: Int, val drained: Long)
 
+    /** Bumped when levels are re-measured (2: Difficulty and the good-days curve). */
+    private val CURVE_VERSION = 2
+
     @Volatile private var labSeenLevel: SeenLevel? = null
 
     suspend fun lastSeenLevel(): SeenLevel? {
         if (AppChannel.isLab) return labSeenLevel
         val prefs = context.dataStore.data.first()
+        // A level seen on an older curve means nothing now: the first open after the change
+        // just records the new level, with no LEVEL UP or LEVEL LOST.
+        if ((prefs[Keys.lastSeenCurve] ?: 1) != CURVE_VERSION) return null
         val level = prefs[Keys.lastSeenLevel] ?: return null
         return SeenLevel(level, prefs[Keys.lastSeenDrained] ?: 0L)
     }
@@ -113,16 +124,40 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { prefs ->
             prefs[Keys.lastSeenLevel] = seen.level
             prefs[Keys.lastSeenDrained] = seen.drained
+            prefs[Keys.lastSeenCurve] = CURVE_VERSION
         }
     }
 
-    /** Which penalty rules the game runs under. Forgiving unless the owner picks Classic. */
-    val penaltyStyle: Flow<PenaltyStyle> = context.dataStore.data.map { prefs ->
-        PenaltyStyle.entries.firstOrNull { it.name == prefs[Keys.penaltyStyle] } ?: PenaltyStyle.FORGIVING
+    /**
+     * How hard the game is. The Cook unless the owner picks another tier. Before Difficulty there
+     * was a penalty style: when no tier was ever written, a stored CLASSIC reads as The One Who
+     * Knocks and FORGIVING (or nothing) as The Cook.
+     */
+    val difficulty: Flow<Difficulty> = context.dataStore.data.map { prefs ->
+        Difficulty.of(prefs[Keys.difficulty]) ?: Difficulty.fromPenaltyStyle(prefs[Keys.penaltyStyle])
     }
 
-    suspend fun setPenaltyStyle(style: PenaltyStyle) {
-        context.dataStore.edit { it[Keys.penaltyStyle] = style.name }
+    suspend fun setDifficulty(difficulty: Difficulty) {
+        context.dataStore.edit { it[Keys.difficulty] = difficulty.name }
+    }
+
+    @Volatile private var labSeenShield: String? = null
+
+    /**
+     * The last day whose shield was announced on open ("🛡 Shield used yesterday"), so it is said
+     * once. Lab keeps it in memory, like the last seen level.
+     */
+    suspend fun lastSeenShield(): LocalDate? {
+        val text = if (AppChannel.isLab) labSeenShield else context.dataStore.data.first()[Keys.lastSeenShield]
+        return text?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+
+    suspend fun setLastSeenShield(day: LocalDate) {
+        if (AppChannel.isLab) {
+            labSeenShield = day.toString()
+            return
+        }
+        context.dataStore.edit { it[Keys.lastSeenShield] = day.toString() }
     }
 
     /** Pause days (sick, travelling): never judged. Past ones are kept, as history. */

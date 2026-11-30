@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -124,6 +125,8 @@ fun TodayScreen(
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
     var levelLost by remember { mutableStateOf<SystemEvent.LevelLost?>(null) }
+    var perfectDay by remember { mutableStateOf<SystemEvent.PerfectDay?>(null) }
+    var shieldUsed by remember { mutableStateOf<SystemEvent.ShieldUsed?>(null) }
     var milestoneHits by remember { mutableStateOf<List<MilestoneEvent>>(emptyList()) }
 
     LaunchedEffect(Unit) {
@@ -151,6 +154,8 @@ fun TodayScreen(
                 )
                 is SystemEvent.LevelUp -> levelUp = event
                 is SystemEvent.LevelLost -> levelLost = event
+                is SystemEvent.PerfectDay -> perfectDay = event
+                is SystemEvent.ShieldUsed -> shieldUsed = event
                 // Several can land at once (a jump past two checkpoints): show them together.
                 is SystemEvent.MilestoneHit -> milestoneHits = milestoneHits + event.event
             }
@@ -236,7 +241,8 @@ fun TodayScreen(
                     done = ui.doneCount,
                     due = ui.dueCount,
                     xp = daySummary?.xp ?: 0L,
-                    drained = daySummary?.xpDrained ?: 0L,
+                    share = daySummary?.doneShare,
+                    lost = daySummary?.xpLost ?: 0L,
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
                     onAdd = { onEdit(0) },
@@ -402,6 +408,21 @@ fun TodayScreen(
         )
     }
 
+    perfectDay?.let { event ->
+        // Once a day, apart from the XP popup: the moment the last due quest is checked.
+        PerfectDayCard(event, onDismiss = { perfectDay = null })
+    }
+
+    shieldUsed?.let {
+        AlertDialog(
+            onDismissRequest = { shieldUsed = null },
+            confirmButton = { TextButton(onClick = { shieldUsed = null }) { Text("Continue") } },
+            title = { Text("[SYSTEM] SHIELD USED", style = BbhType.Label, fontSize = 14.sp, color = Bbh.Crystal) },
+            text = { Text("🛡 Shield used yesterday: no XP lost, streaks kept.", style = BbhType.Title, fontSize = 18.sp) },
+            containerColor = Bbh.Surface1,
+        )
+    }
+
     levelLost?.let { event ->
         AlertDialog(
             onDismissRequest = { levelLost = null },
@@ -410,14 +431,15 @@ fun TodayScreen(
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     event.newRank?.let { Avatar(it, size = 120.dp) }
-                    Text("Heat drained you back to level ${event.level}.", style = BbhType.Title, fontSize = 20.sp)
+                    Text("Missed days took you back to level ${event.level}.", style = BbhType.Title, fontSize = 20.sp)
                     event.newRank?.let {
                         Spacer(Modifier.size(Space.sm))
                         Text("Rank lost. Back to: ${it.title}", color = Bbh.Danger, fontWeight = FontWeight.Bold)
                         Text(it.tagline, color = Bbh.Muted, style = BbhType.BodySmall)
                     }
                     Spacer(Modifier.size(Space.sm))
-                    Text("Cool off below Hot and the drain stops.", color = Bbh.Muted, style = BbhType.BodySmall)
+                    Text("XP lost to missed days. A day ${"%d".format(Math.round(ui.game?.ledger?.rules?.safeShare?.times(100) ?: 75.0))}% done or better loses nothing.",
+                        color = Bbh.Muted, style = BbhType.BodySmall)
                 }
             },
             containerColor = Bbh.Surface1,
@@ -426,20 +448,21 @@ fun TodayScreen(
 }
 
 /**
- * Where a popup's XP came from: "+20 XP · quest done", "+10 XP · 1 of 2 done", with
- * "· −15% heat tax" when heat took a cut. Null when the quest's own XP didn't move.
+ * Where a popup's XP came from: the day's XP now and how much of it is done — "+100 XP · all
+ * done today", "+70 XP · 70% done" — with "· −15% heat tax" when heat took a cut. A quest that
+ * isn't complete yet says how far it got. Null when nothing moved.
  */
 internal fun xpSource(event: SystemEvent.Progress): String? {
-    val xp = event.questXp
-    if (xp == 0L) return null
+    if (event.xpDelta == 0L && event.questXp == 0L) return null
+    val share = event.dayShare
     val what = when {
-        xp < 0 -> "check taken back"
-        event.done && event.makeUp -> "make-up done"
-        event.done -> "quest done"
-        else -> "${event.progress} of ${event.target} done"
+        !event.done && event.target > 1 && event.xpDelta >= 0 -> "${event.progress} of ${event.target} done"
+        share == null -> return null
+        share >= 1.0 - 1e-9 -> "all done today"
+        else -> "${Math.round(share * 100)}% done"
     }
     val tax = if (event.taxPercent > 0) " · −${event.taxPercent}% heat tax" else ""
-    return (if (xp > 0) "+" else "−") + kotlin.math.abs(xp) + " XP · " + what + tax
+    return "+${event.dayXp} XP · $what$tax"
 }
 
 private fun dayTitle(date: LocalDate): String {
@@ -460,8 +483,10 @@ private fun DayHeader(
     done: Int,
     due: Int,
     xp: Long,
-    /** XP heat drained the night after this day (Classic). Shown apart: the day didn't earn it. */
-    drained: Long,
+    /** The share of the day done (null when nothing was judged): what [xp] is worked out from. */
+    share: Double?,
+    /** XP lost to missed days the night after this day. Shown apart: the day didn't earn it. */
+    lost: Long,
     hideCompleted: Boolean,
     onToggleHide: () -> Unit,
     onAdd: () -> Unit,
@@ -470,9 +495,10 @@ private fun DayHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(dayTitle(date), style = BbhType.ScreenTitle, fontSize = 21.sp, color = Bbh.Text)
-                Text("$done of $due quests · $xp XP", style = BbhType.Caption, color = Bbh.Muted)
-                if (drained > 0) {
-                    Text("−$drained XP drained by heat that night", style = BbhType.Caption, color = Bbh.Danger,
+                Text("$done of $due quests · " + (share?.let { "${Math.round(it * 100)}% done · " } ?: "") + "$xp XP",
+                    style = BbhType.Caption, color = Bbh.Muted)
+                if (lost > 0) {
+                    Text("−$lost XP lost to missed days that night", style = BbhType.Caption, color = Bbh.Danger,
                         fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -524,13 +550,11 @@ private fun PlayerBar(game: GameState) {
         ) {
             Chip("Heat ${ledger.heat} · ${heat.label}", heatColor(heat))
             if (ledger.pendingHeat > 0) Chip("+${ledger.pendingHeat} tonight if left undone", Bbh.Hazmat)
-            // Classic only (Forgiving never drains): where tonight would leave heat costs XP.
-            if (ledger.tonightDrain > 0) {
-                Chip("−${ledger.tonightDrain} XP tonight (${HeatLevel.of(ledger.tonightHeat).label})", Bbh.Danger)
-            }
+            // A day below the safe line loses XP tonight (unless a shield takes it).
+            if (ledger.tonightLoss > 0) Chip("−${ledger.tonightLoss} XP tonight if left like this", Bbh.Danger)
             ledger.purity?.let { Chip("Purity %.1f%%".format(it), Bbh.Crystal) }
             if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak} clean", Bbh.Rust)
-            if (ledger.rules.shields && ledger.shields > 0) Chip("🛡 ${ledger.shields}", Bbh.Crystal)
+            ledger.rules.shieldChip(ledger.shields, ledger.shieldProgress)?.let { Chip(it, Bbh.Crystal) }
         }
     }
 }
@@ -596,3 +620,36 @@ internal fun ago(at: Long): String {
     }
 }
 
+
+/**
+ * "[SYSTEM] PERFECT DAY": everything due today, done. A short, loud card of its own, separate
+ * from the XP popup; it pops in and goes away on a tap or after a few seconds.
+ */
+@Composable
+private fun PerfectDayCard(event: SystemEvent.PerfectDay, onDismiss: () -> Unit) {
+    val scale = remember(event) { androidx.compose.animation.core.Animatable(0.6f) }
+    LaunchedEffect(event) {
+        scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 380f))
+        kotlinx.coroutines.delay(3_500)
+        onDismiss()
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .clip(RoundedCornerShape(Radius.lg))
+                .background(Bbh.Surface1)
+                .border(2.dp, Bbh.Cash, RoundedCornerShape(Radius.lg))
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = Space.lg, vertical = Space.lg),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Text("[SYSTEM] PERFECT DAY", style = BbhType.Label, fontSize = 14.sp, color = Bbh.Cash)
+            Text("💎", fontSize = 44.sp)
+            Text("Everything done.", style = BbhType.Title, fontSize = 20.sp, color = Bbh.Text)
+            Text("+${event.bonus} XP perfect-day bonus", color = Bbh.Hazmat, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("99.1% pure.", style = BbhType.Caption, color = Bbh.Muted)
+        }
+    }
+}

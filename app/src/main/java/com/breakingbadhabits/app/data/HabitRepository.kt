@@ -93,8 +93,8 @@ class HabitRepository @Inject constructor(
     )
 
     private val play: Flow<Play> = combine(
-        settings.trackingSince, settings.targets, settings.penaltyStyle, settings.pausedDays,
-    ) { since, targets, style, paused -> Play(since, targets, PenaltyRules.of(style), paused) }
+        settings.trackingSince, settings.targets, settings.difficulty, settings.pausedDays,
+    ) { since, targets, difficulty, paused -> Play(since, targets, difficulty.rules, paused) }
 
     val state: Flow<GameState> = combine(inputs, play, today, milestoneInputs, settings.ynabOverspent) { input, play, day, goals, overspent ->
         val (milestones, milestoneEntries) = goals

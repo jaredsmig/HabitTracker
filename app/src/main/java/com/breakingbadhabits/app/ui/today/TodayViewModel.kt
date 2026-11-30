@@ -17,6 +17,7 @@ import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
+import com.breakingbadhabits.core.Leveling
 import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.Rank
 import com.breakingbadhabits.core.Target
@@ -58,8 +59,9 @@ data class TodayUi(
 sealed interface SystemEvent {
     /**
      * A check or un-check. [xpDelta] is what the total moved by, after any heat tax. [questXp] is
-     * the quest's own change before the tax (its source: "+20 XP · quest done"), and [taxPercent]
-     * the heat tax on the day it landed (0 when none).
+     * the quest's own share of the day before the tax, [dayShare] how much of the day is done now
+     * (its source: "+70 XP · 70% done", "+120 XP · all done today"), and [taxPercent] the heat
+     * tax on the day it landed (0 when none).
      */
     data class Progress(
         val name: String,
@@ -71,12 +73,18 @@ sealed interface SystemEvent {
         val progress: Int = 0,
         val target: Int = 1,
         val makeUp: Boolean = false,
+        val dayShare: Double? = null,
+        val dayXp: Long = 0,
     ) : SystemEvent
     /** A skip or snooze. [heat] is what a skip adds, worked out before it lands; null for a snooze. */
     data class Parked(val name: String, val emoji: String, val kind: MarkKind, val heat: Int? = null) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
-    /** Heat drained enough XP to drop a level (Classic). [newRank] is set when the rank fell too. */
+    /** XP lost to missed days dropped a level. [newRank] is set when the rank fell too. */
     data class LevelLost(val level: Int, val newRank: Rank?) : SystemEvent
+    /** The day just became perfect: everything judged, done. Once a day. */
+    data class PerfectDay(val date: LocalDate, val bonus: Int) : SystemEvent
+    /** A shield took a finished day: told once, on the next open. */
+    data class ShieldUsed(val date: LocalDate) : SystemEvent
     /** A milestone checkpoint, completion, or partial payout that just landed. */
     data class MilestoneHit(val event: MilestoneEvent) : SystemEvent
 }
@@ -202,10 +210,19 @@ class TodayViewModel @Inject constructor(
         if (seen != null) hits.filterKeys { it !in seen }.values.forEach { _events.trySend(SystemEvent.MilestoneHit(it)) }
         seenMilestoneHits = hits.keys
 
-        // XP heat drained overnight (Classic) is not a quest's doing: keep it out of the popup.
-        val drained = game.ledger.days.values.sumOf { it.xpDrained }
+        // XP lost to missed days overnight is not a quest's doing: keep it out of the popup.
+        val drained = game.ledger.days.values.sumOf { it.xpLost }
         val drainDelta = drained - (lastDrained ?: drained)
         lastDrained = drained
+
+        // The day turning perfect gets its own moment, once a day.
+        val todayDay = game.ledger.day(game.ledger.today)
+        if (todayDay?.perfectShare == true && perfectAnnounced != game.ledger.today && lastXp != null &&
+            lastGamePerfect == false) {
+            perfectAnnounced = game.ledger.today
+            _events.trySend(SystemEvent.PerfectDay(game.ledger.today, Leveling.PERFECT_BONUS))
+        }
+        lastGamePerfect = todayDay?.perfectShare == true
 
         val tapped = pending
         val before = lastXp
@@ -223,6 +240,7 @@ class TodayViewModel @Inject constructor(
                     questXp = (now?.xp ?: 0L) - tapped.xp, taxPercent = tax,
                     progress = now?.progress ?: 0, target = now?.target ?: tapped.target,
                     makeUp = (now?.lateFor ?: tapped.lateFor) != null,
+                    dayShare = day?.doneShare, dayXp = day?.xp ?: 0L,
                 ))
             }
             pending = null
@@ -233,15 +251,36 @@ class TodayViewModel @Inject constructor(
             val rankNow = Rank.forLevel(level)
             _events.trySend(SystemEvent.LevelUp(level, rankNow.takeIf { it != rankBefore }))
         }
-        // Announced only when a drain did it, not when undoing a check takes a level back.
+        // Announced only when missed days did it, not when undoing a check takes a level back.
         if (previous != null && level < previous && drainDelta > 0) {
             val rankBefore = Rank.forLevel(previous)
             val rankNow = Rank.forLevel(level)
             _events.trySend(SystemEvent.LevelLost(level, rankNow.takeIf { it != rankBefore }))
         }
         rememberSeen(level, drained, first = previous == null)
+        if (previous == null) announceShield(game)
         lastXp = xp
         lastLevel = level
+    }
+
+    /** Today's perfect day was already celebrated (in this run of the app). */
+    private var perfectAnnounced: LocalDate? = null
+    private var lastGamePerfect: Boolean? = null
+
+    /**
+     * On the first state after opening: a shield that took yesterday is told once ("🛡 Shield used
+     * yesterday"), remembered in settings so it isn't told again.
+     */
+    private fun announceShield(game: GameState) {
+        val yesterday = game.ledger.today.minusDays(1)
+        if (game.ledger.day(yesterday)?.shieldUsed != true) return
+        viewModelScope.launch {
+            seenLock.withLock {
+                if (settingsRepo.lastSeenShield() == yesterday) return@withLock
+                settingsRepo.setLastSeenShield(yesterday)
+                _events.trySend(SystemEvent.ShieldUsed(yesterday))
+            }
+        }
     }
 
     private val seenLock = Mutex()
@@ -250,8 +289,8 @@ class TodayViewModel @Inject constructor(
 
     /**
      * Keeps the last seen level on record, and on the first state after opening compares with
-     * it: a level gained while the app was closed shows LEVEL UP once, and a level heat drained
-     * away shows LEVEL LOST once. Only a level lost while the total drained grew is announced as
+     * it: a level gained while the app was closed shows LEVEL UP once, and a level lost to missed
+     * days shows LEVEL LOST once. Only a level lost while the total lost grew is announced as
      * lost; anything else (an edited past day, a restored backup) just updates the record.
      */
     private fun rememberSeen(level: Int, drained: Long, first: Boolean) {

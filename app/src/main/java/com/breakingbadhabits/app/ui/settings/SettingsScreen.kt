@@ -59,7 +59,7 @@ import com.breakingbadhabits.app.ui.components.NavRow
 import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.Space
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.Target
 import java.time.LocalDate
@@ -96,7 +96,7 @@ fun SettingsScreen(
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val openMilestones by vm.openMilestones.collectAsStateWithLifecycle()
     val reminders by vm.reminders.collectAsStateWithLifecycle()
-    val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
+    val difficulty by vm.difficulty.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
@@ -112,7 +112,7 @@ fun SettingsScreen(
                     SettingsSection.SYNC -> syncSummary(ynab) + if (youtube.connected) " · YouTube on" else ""
                     SettingsSection.GOALS -> goalsSummary(targets, targetStyle, openMilestones)
                     SettingsSection.REMINDERS -> remindersSummary(reminders)
-                    SettingsSection.RULES -> rulesSummary(penaltyStyle, pausedUntil)
+                    SettingsSection.RULES -> rulesSummary(difficulty, pausedUntil)
                     SettingsSection.LOOK -> lookSummary(popupStyle)
                     SettingsSection.LAB -> labSummary(unseenBuilds, labUpdate)
                     SettingsSection.BACKUP ->
@@ -204,7 +204,7 @@ private fun remindersSummary(r: ReminderSettings?): String = when {
     ).joinToString(" · ")
 }
 
-private fun rulesSummary(style: PenaltyStyle, pausedUntil: LocalDate?): String = style.label + " · " + when {
+private fun rulesSummary(difficulty: Difficulty, pausedUntil: LocalDate?): String = difficulty.title + " · " + when {
     pausedUntil == null -> "not paused"
     pausedUntil == LocalDate.now() -> "paused today"
     else -> "paused until " + pausedUntil.format(DateTimeFormatter.ofPattern("MMM d"))

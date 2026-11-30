@@ -32,6 +32,11 @@ data class Snapshot(
     /** Pause days as ISO dates, and the penalty style's name. Both live in settings, not Room. */
     val pausedDays: List<String> = emptyList(),
     val penaltyStyle: String? = null,
+    /**
+     * The difficulty tier's name (core Difficulty). Older snapshots have none; then their
+     * [penaltyStyle] is mapped (CLASSIC → The One Who Knocks, FORGIVING → The Cook).
+     */
+    val difficulty: String? = null,
     /** Added with database v5; older snapshots simply have none. */
     val milestones: List<MilestoneEntity> = emptyList(),
     val milestoneEntries: List<MilestoneEntryEntity> = emptyList(),

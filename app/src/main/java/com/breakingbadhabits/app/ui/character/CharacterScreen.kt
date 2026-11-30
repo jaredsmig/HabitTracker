@@ -158,37 +158,40 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
 }
 
 /**
- * How XP works, with your own numbers: what a quest pays, what a good day of your list is worth,
- * how far the next level is, today's XP so far, and the heat tax or Classic drain when they apply.
+ * How XP works, with your own numbers: what a day pays (its share done), the perfect-day boost,
+ * how far the next level is, today's XP so far, the heat tax, and what tonight would cost.
  */
 @Composable
-private fun XpPanel(ledger: Ledger, habits: List<Habit>) {
+private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<Habit>) {
     val rules = ledger.rules
     // Today's tax comes from the heat the day started at, the same as the replay uses.
     val todayHeat = HeatLevel.of(ledger.day(ledger.today)?.heatAtStart ?: ledger.heat)
     val tax = rules.taxPercent(todayHeat)
     val multiplier = rules.xpMultiplier(todayHeat)
-    val goodDay = Leveling.goodDayXpFor(habits)
     val todayXp = ledger.day(ledger.today)?.xp ?: 0L
+    val share = ledger.day(ledger.today)?.doneShare
     val next = ledger.level.level + 1
-    val daysLeft = Leveling.goodDaysToNext(ledger.totalXp, goodDay, multiplier)
+    val daysLeft = Leveling.goodDaysToNext(ledger.totalXp, multiplier)
     val count = NumberFormat.getIntegerInstance()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "HOW XP WORKS") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("+${Leveling.XP_PER_QUEST} XP", style = BbhType.Title, color = Bbh.Primary, fontFamily = SystemFont)
+            Text("+${Leveling.GOOD_DAY_XP} XP", style = BbhType.Title, color = Bbh.Primary, fontFamily = SystemFont)
             Spacer(Modifier.width(Space.sm))
-            Text("for each quest you finish", style = BbhType.Body, color = Bbh.Text)
+            Text("for a good day: everything due, done", style = BbhType.Body, color = Bbh.Text)
         }
+        Text("Perfect day: +${Leveling.PERFECT_BONUS}", style = BbhType.Body, color = Bbh.Cash,
+            fontWeight = FontWeight.SemiBold)
         Text(
-            "A quest done more than once a day pays its share each time: Brush teeth 0/2 pays " +
-                "+${Leveling.questXp(1, 2)} a brush. A make-up pays the same. Nothing else pays: no streak or " +
-                "perfect-day bonus, and targets are just measures. Milestones pay their own one-off reward.",
+            "A day pays its share done: 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good day is " +
+                "${Leveling.GOOD_DAY_XP}, so adding quests never earns more. A skip counts two thirds. The " +
+                "perfect-day +${Leveling.PERFECT_BONUS} is the only bonus; targets are measures, and milestones pay " +
+                "their own one-off reward.",
             style = BbhType.Caption, color = Bbh.Muted,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             StatTile("+" + count.format(todayXp), "XP today", Modifier.weight(1f), color = Bbh.Primary)
-            StatTile(count.format(goodDay), "A good day", Modifier.weight(1f), color = Bbh.Crystal)
+            StatTile(share?.let { "${Math.round(it * 100)}%" } ?: "—", "Done today", Modifier.weight(1f), color = Bbh.Crystal)
             StatTile(count.format(ledger.level.xpToGo), "XP to level $next", Modifier.weight(1f), color = Bbh.Hazmat)
         }
         if (daysLeft != null) {
@@ -196,28 +199,25 @@ private fun XpPanel(ledger: Ledger, habits: List<Habit>) {
                 fontWeight = FontWeight.SemiBold)
         }
         Text(
-            "A good day is every quest due that day done: about ${Leveling.questsPerDay(goodDay)} quests on your list. " +
-                "Levels are sized for ${Leveling.TYPICAL_QUESTS} quests a day (${Leveling.GOOD_DAY_XP} XP): level 1 " +
-                "takes one good day, each level a little more, and from level ${Leveling.FLAT_FROM_LEVEL} every " +
-                "level takes a week.",
+            "A level costs good days: ${Leveling.daysNumber(Leveling.goodDays(1))} for level 1, " +
+                "${Leveling.daysNumber(Leveling.goodDays(5))} at level 5, ${Leveling.daysNumber(Leveling.goodDays(10))} " +
+                "at level 10, ${Leveling.daysNumber(Leveling.goodDays(20))} at level 20, then one more each level.",
             style = BbhType.Caption, color = Bbh.Muted,
         )
         if (tax > 0) {
             Text(
-                "Heat tax: −$tax% while ${todayHeat.label}. A quest pays " +
-                    "${Math.round(Leveling.XP_PER_QUEST * multiplier)} XP until you cool off.",
+                "Heat tax: −$tax% while ${todayHeat.label}. A good day pays " +
+                    "${Math.round(Leveling.GOOD_DAY_XP * multiplier)} XP until you cool off.",
                 style = BbhType.BodySmall, color = heatColor(todayHeat), fontWeight = FontWeight.SemiBold,
             )
         }
-        if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
-            Text(
-                "${rules.style.label} drain: at your level a night that ends Hot takes " +
-                    "${rules.xpDrain(HeatLevel.HOT.min, ledger.totalXp)} XP, Wanted " +
-                    "${rules.xpDrain(HeatLevel.WANTED.min, ledger.totalXp)}." +
-                    if (ledger.tonightDrain > 0) " Tonight: −${ledger.tonightDrain} XP if the day ended now." else "",
-                style = BbhType.Caption, color = Bbh.Danger, fontWeight = FontWeight.SemiBold,
-            )
-        }
+        Text(
+            "${rules.difficulty.title}: ${rules.decaySummary}. At your level a blank day costs " +
+                "${Math.round(Leveling.xpToNext(ledger.level.level) * rules.decayShare)} XP." +
+                if (ledger.tonightLoss > 0) " Tonight: −${ledger.tonightLoss} XP if the day ended now." else "",
+            style = BbhType.Caption, color = if (ledger.tonightLoss > 0) Bbh.Danger else Bbh.Muted,
+            fontWeight = if (ledger.tonightLoss > 0) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }
 
@@ -239,23 +239,20 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
                 if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
             color = Bbh.Muted, style = BbhType.Caption,
         )
-        if (rules.drainPercent(HeatLevel.HOT) > 0 || rules.drainPercent(HeatLevel.WANTED) > 0) {
-            // Classic's level-down rule, set apart: it is the one way to lose progress.
+        // The one way to lose progress, set apart: weak days.
+        Text(
+            "A day below ${Math.round(rules.safeShare * 100)}% done loses XP: ${rules.decaySummary}. Lose enough " +
+                "and you can drop a level.",
+            color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                .background(Bbh.Danger.copy(alpha = .12f)).padding(Space.sm),
+        )
+        rules.shieldChip(ledger.shields, ledger.shieldProgress)?.let { chip ->
+            Text("$chip · hold ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
             Text(
-                "A night that ends Hot drains ${rules.drainPercent(HeatLevel.HOT)}% of your level's XP span; Wanted " +
-                    "drains ${rules.drainPercent(HeatLevel.WANTED)}%. Stay hot and you can drop a level.",
-                color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-                    .background(Bbh.Danger.copy(alpha = .12f)).padding(Space.sm),
-            )
-        }
-        if (rules.shields) {
-            Text("🛡 Shields: ${ledger.shields} of ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
-            Text(
-                "A shield takes a day of missed quests for you: no heat, no broken streaks. " +
-                    if (ledger.shields >= rules.maxShields) "You are holding the most you can."
-                    else "Next one in ${rules.perfectDaysPerShield - ledger.shieldProgress} perfect " +
-                        "day${if (rules.perfectDaysPerShield - ledger.shieldProgress == 1) "" else "s"}.",
+                "A strong day is ${Math.round(Leveling.STRONG_SHARE * 100)}% done or more; one shield per " +
+                    "${rules.shieldRule}. A shield is spent on its own on a day below " +
+                    "${Math.round(rules.safeShare * 100)}%: no XP lost, no heat for the misses, no broken streaks.",
                 color = Bbh.Muted, style = BbhType.Caption,
             )
         }
@@ -267,7 +264,7 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
             )
         }
         ledger.purity?.let { Text("Purity (last 7 days): %.1f%%".format(it), color = Bbh.Crystal) }
-        Text("Penalty style: ${rules.style.label}. Change it in Settings.", color = Bbh.TextDim, fontSize = 12.sp)
+        Text("Difficulty: ${rules.difficulty.title}. Change it in Settings → Game rules.", color = Bbh.TextDim, fontSize = 12.sp)
         PauseControl(pausedUntil, onPause, onResume)
     }
 }

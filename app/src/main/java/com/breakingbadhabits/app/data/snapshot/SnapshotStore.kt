@@ -3,7 +3,7 @@ package com.breakingbadhabits.app.data.snapshot
 import androidx.room.withTransaction
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.settings.SettingsRepository
-import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Target
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -27,7 +27,9 @@ class SnapshotStore @Inject constructor(
         marks = db.dayMarks().all(),
         budgetDays = db.budgetDays().all(),
         pausedDays = settings.pausedDays.first().map { it.toString() }.sorted(),
-        penaltyStyle = settings.penaltyStyle.first().name,
+        // The old field too, so an older build reading this still gets the nearest style.
+        penaltyStyle = if (settings.difficulty.first() == Difficulty.KNOCKS) "CLASSIC" else "FORGIVING",
+        difficulty = settings.difficulty.first().name,
         milestones = db.milestones().all(),
         milestoneEntries = db.milestoneEntries().all(),
         targets = Target.encode(settings.targets.first()),
@@ -70,8 +72,10 @@ class SnapshotStore @Inject constructor(
         snap.trackingSince?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             ?.let { settings.setTrackingSince(it) }
         settings.setPausedDays(snap.pausedDays.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet())
-        // An older snapshot has no style; then whatever is set here stays.
-        PenaltyStyle.entries.firstOrNull { it.name == snap.penaltyStyle }?.let { settings.setPenaltyStyle(it) }
+        // The tier, or for an older snapshot its penalty style mapped; with neither, whatever is
+        // set here stays.
+        (Difficulty.of(snap.difficulty) ?: snap.penaltyStyle?.let { Difficulty.fromPenaltyStyle(it) })
+            ?.let { settings.setDifficulty(it) }
         snap.targets?.let { settings.setTargets(Target.decode(it)) }
     }
 
