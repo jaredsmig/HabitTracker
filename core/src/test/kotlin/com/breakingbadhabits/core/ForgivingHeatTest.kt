@@ -37,6 +37,9 @@ class ForgivingHeatTest {
     private fun all(ids: LongRange, vararg days: LocalDate) =
         days.flatMap { d -> ids.map { Checkin(it, d, 1) } }
 
+    /** One blank day under Forgiving: the full 40, less the night's fade. */
+    private val blankDay = Ledger.HEAT_FOR_BLANK_DAY - forgiving.dailyDecay
+
     // ------------------------------------------------------------------ the numbers
 
     @Test fun `forgiving taxes less than classic at the same heat levels`() {
@@ -55,17 +58,18 @@ class ForgivingHeatTest {
 
     @Test fun `xp is taxed by the forgiving multiplier once wanted`() {
         val habits = (1L..10L).map { habit(it) }
-        // Ten misses on Monday: 80, less the daily fade.
-        val l = ledger(habits, listOf(Checkin(1, tue, 1)), today = tue)
-        assertEquals(10 * Ledger.HEAT_PER_MISS - forgiving.dailyDecay, l.day(tue)!!.heatAtStart)
+        // Monday and Tuesday blank: 2 × (40 − 2) = 76, Wanted.
+        val l = ledger(habits, listOf(Checkin(1, wed, 1)), today = wed)
+        assertEquals(2 * blankDay, l.day(wed)!!.heatAtStart)
+        assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(wed)!!.heatAtStart))
         val raw = Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE
-        assertEquals(Math.round(raw * forgiving.wantedMultiplier), l.day(tue)!!.xp)
+        assertEquals(Math.round(raw * forgiving.wantedMultiplier), l.day(wed)!!.xp)
     }
 
     @Test fun `heat fades a little every finished day under forgiving only`() {
         val habits = (1L..5L).map { habit(it) }
-        assertEquals(5 * Ledger.HEAT_PER_MISS - forgiving.dailyDecay, ledger(habits, today = tue).heat)
-        assertEquals(5 * Ledger.HEAT_PER_MISS, ledger(habits, today = tue, rules = classic).heat)
+        assertEquals(blankDay, ledger(habits, today = tue).heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, ledger(habits, today = tue, rules = classic).heat)
     }
 
     // ------------------------------------------------------------------ no data, no penalty
@@ -90,7 +94,7 @@ class ForgivingHeatTest {
         )
         val l = ledger(listOf(h), health = health, today = wed)
         assertFalse(l.day(tue)!!.habits.single().excused)
-        assertEquals(Ledger.HEAT_PER_MISS - forgiving.dailyDecay, l.heat)
+        assertEquals(blankDay, l.heat)
         assertEquals(0, l.streaks[1L])
     }
 
@@ -98,20 +102,20 @@ class ForgivingHeatTest {
         val h = habit(1, auto = AutoRule.WeightLogged)
         val l = ledger(listOf(h), today = tue, rules = classic)
         assertFalse(l.day(mon)!!.habits.single().excused)
-        assertEquals(Ledger.HEAT_PER_MISS, l.heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
     }
 
     @Test fun `a budget quest is excused only when ynab was never checked that day`() {
         val h = habit(1, auto = AutoRule.BudgetClean)
         assertEquals(0, ledger(listOf(h), today = tue).heat)
         val checked = mapOf(mon to HealthDay(mon, budgetChecked = true, budgetClean = false))
-        assertEquals(Ledger.HEAT_PER_MISS - forgiving.dailyDecay, ledger(listOf(h), health = checked, today = tue).heat)
+        assertEquals(blankDay, ledger(listOf(h), health = checked, today = tue).heat)
     }
 
     @Test fun `a manual quest is never excused`() {
         val l = ledger(listOf(habit(1)), today = tue)
         assertFalse(l.day(mon)!!.habits.single().excused)
-        assertEquals(Ledger.HEAT_PER_MISS - forgiving.dailyDecay, l.heat)
+        assertEquals(blankDay, l.heat)
     }
 
     @Test fun `excused quests are left out of purity`() {
@@ -124,11 +128,11 @@ class ForgivingHeatTest {
         val h = habit(1, Schedule.TimesPerWeek(3), AutoRule.Exercise(setOf(ExerciseKind.YOGA)))
         val nextMon = mon.plusDays(7)
         assertEquals(0, ledger(listOf(h), today = nextMon).heat)
-        // One day of data, no yoga: the week is judged, three sessions short.
+        // One day of data, no yoga: the week is judged, three sessions short of three.
         val health = mapOf(wed to HealthDay(wed, steps = 5_000))
         val judged = ledger(listOf(h), health = health, today = nextMon)
-        // 24 heat on Sunday night, less one day's fade (heat was zero until then).
-        assertEquals(3 * Ledger.HEAT_PER_MISS - forgiving.dailyDecay, judged.heat)
+        // A blank Sunday night (3 of 3 missed), less one day's fade (heat was zero until then).
+        assertEquals(blankDay, judged.heat)
     }
 
     // ------------------------------------------------------------------ shields
@@ -152,7 +156,7 @@ class ForgivingHeatTest {
     @Test fun `without a shield the same day costs heat and the streak`() {
         val l = ledger(listOf(habit(1)), all(1L..1L, mon, tue), today = thu) // Wednesday missed, no shield yet
         assertFalse(l.day(wed)!!.shieldUsed)
-        assertEquals(Ledger.HEAT_PER_MISS - forgiving.dailyDecay, l.heat)
+        assertEquals(blankDay, l.heat)
         assertEquals(0, l.streaks[1L])
     }
 
@@ -171,7 +175,9 @@ class ForgivingHeatTest {
             marks = listOf(DayMark(1, thu, MarkKind.SKIP)), // and quest 2 is simply missed on Thursday
         )
         assertTrue(l.day(thu)!!.shieldUsed)
-        assertEquals(Ledger.HEAT_PER_SKIP - forgiving.dailyDecay, l.heat)
+        // One skip of two judged: 40 × (1/3) / 2 = 7. The miss beside it is absorbed.
+        assertEquals(7, Ledger.heatFor(misses = 0, skips = 1, judged = 2))
+        assertEquals(7 - forgiving.dailyDecay, l.heat)
     }
 
     // ------------------------------------------------------------------ pause
@@ -189,7 +195,7 @@ class ForgivingHeatTest {
         val habits = (1L..5L).map { habit(it) }
         // Monday: five misses. Tuesday: paused, everything done anyway.
         val l = ledger(habits, all(1L..5L, tue), today = wed, rules = classic, paused = setOf(tue))
-        assertEquals("no cooling on a pause day", 5 * Ledger.HEAT_PER_MISS, l.heat)
+        assertEquals("no cooling on a pause day", Ledger.HEAT_FOR_BLANK_DAY, l.heat)
         assertFalse(l.day(tue)!!.perfect)
         val each = (Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE).toLong()
         assertEquals(5 * each, l.day(tue)!!.xp)
@@ -225,27 +231,28 @@ class ForgivingHeatTest {
 
     @Test fun `running hot offers a redemption quest, and meeting it burns extra heat`() {
         val habits = (1L..10L).map { habit(it) }
-        val start = 10 * Ledger.HEAT_PER_MISS - forgiving.dailyDecay // after Monday
-        // Tuesday: five done, five missed.
-        val l = ledger(habits, all(1L..5L, tue), today = wed)
-        val quest = l.day(tue)!!.redemption!!
+        val start = 2 * blankDay // after a blank Monday and Tuesday: 76
+        // Wednesday: five done, five missed, half the day: 20.
+        val l = ledger(habits, all(1L..5L, wed), today = thu)
+        val quest = l.day(wed)!!.redemption!!
         assertEquals(forgiving.redemptionQuests, quest.needed)
         assertTrue(quest.met)
-        val expected = start + 5 * Ledger.HEAT_PER_MISS - Ledger.HEAT_COOL_ACTIVE -
+        val expected = start + Ledger.HEAT_FOR_BLANK_DAY / 2 - Ledger.HEAT_COOL_ACTIVE -
             forgiving.redemptionCool - forgiving.dailyDecay
         assertEquals(expected, l.heat)
     }
 
     @Test fun `the redemption quest shows progress while the day is still open`() {
         val habits = (1L..10L).map { habit(it) }
-        val quest = ledger(habits, all(1L..2L, tue), today = tue).day(tue)!!.redemption!!
+        // Two blank days first, to run hot.
+        val quest = ledger(habits, all(1L..2L, wed), today = wed).day(wed)!!.redemption!!
         assertEquals(2, quest.done)
         assertFalse(quest.met)
     }
 
     @Test fun `it never asks for more quests than the day has`() {
         val habits = listOf(habit(1), habit(2))
-        // Four days of two misses: (16 - 2) a day reaches 56.
+        // Four blank days: (40 − 2) a day passes 50 by Wednesday.
         val l = ledger(habits, today = fri)
         assertEquals(2, l.day(fri)!!.redemption!!.needed)
     }
@@ -253,7 +260,9 @@ class ForgivingHeatTest {
     @Test fun `no redemption when cool, when paused, or under classic`() {
         val habits = (1L..10L).map { habit(it) }
         assertNull(ledger(habits, today = mon).day(mon)!!.redemption)
-        assertNull(ledger(habits, today = tue, paused = setOf(tue)).day(tue)!!.redemption)
-        assertNull(ledger(habits, today = tue, rules = classic).day(tue)!!.redemption)
+        // Two blank days would run hot by Wednesday.
+        assertTrue(ledger(habits, today = wed).day(wed)!!.redemption != null)
+        assertNull(ledger(habits, today = wed, paused = setOf(wed)).day(wed)!!.redemption)
+        assertNull(ledger(habits, today = wed, rules = classic).day(wed)!!.redemption)
     }
 }

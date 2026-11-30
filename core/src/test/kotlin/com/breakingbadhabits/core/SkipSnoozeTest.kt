@@ -26,7 +26,8 @@ class SkipSnoozeTest {
 
     @Test fun `a skip costs a little heat instead of a miss`() {
         val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = tue)
-        assertEquals(Ledger.HEAT_PER_SKIP, l.heat)
+        // The day's one quest skipped: a third of the 40 a missed day costs.
+        assertEquals(13, l.heat)
         assertTrue(l.day(mon)!!.habits.single().skipped)
         assertEquals(0L, l.totalXp)
     }
@@ -49,19 +50,20 @@ class SkipSnoozeTest {
         // midnight, which looked like nothing happened).
         val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = mon)
         assertTrue(l.day(mon)!!.habits.single().skipped)
-        assertEquals(Ledger.HEAT_PER_SKIP, l.heat)
+        assertEquals(13, l.heat)
         assertEquals(0, l.pendingHeat)
     }
 
     @Test fun `skip heat is not charged twice once the day is over`() {
         val l = ledger(listOf(habit(1)), marks = listOf(DayMark(1, mon, MarkKind.SKIP)), today = tue)
-        assertEquals(Ledger.HEAT_PER_SKIP, l.heat)
+        assertEquals(13, l.heat)
     }
 
     @Test fun `open quests today report the heat they would add tonight`() {
         val l = ledger(listOf(habit(1), habit(2), habit(3)), listOf(Checkin(1, mon, 1)), today = mon)
         assertEquals(0, l.heat)
-        assertEquals(2 * Ledger.HEAT_PER_MISS, l.pendingHeat)
+        // Two of three left: two thirds of 40.
+        assertEquals(27, l.pendingHeat)
     }
 
     // ------------------------------------------------------------------ snooze
@@ -88,8 +90,8 @@ class SkipSnoozeTest {
     @Test fun `doing only one of two owed is one miss`() {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 1)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
         assertFalse(l.day(tue)!!.habits.single().complete)
-        // One miss; the active day cools 5.
-        assertEquals(Ledger.HEAT_PER_MISS - Ledger.HEAT_COOL_ACTIVE, l.heat)
+        // One miss of two owed is half the day: 20, and the active day cools 5.
+        assertEquals(20 - Ledger.HEAT_COOL_ACTIVE, l.heat)
     }
 
     @Test fun `snoozing a weekly quest makes it due the next day`() {

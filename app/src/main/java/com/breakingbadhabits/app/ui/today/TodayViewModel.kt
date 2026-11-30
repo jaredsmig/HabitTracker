@@ -65,7 +65,8 @@ data class SyncStatus(
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
 sealed interface SystemEvent {
     data class Progress(val name: String, val emoji: String, val xpDelta: Long, val done: Boolean) : SystemEvent
-    data class Parked(val name: String, val emoji: String, val kind: MarkKind) : SystemEvent
+    /** A skip or snooze. [heat] is what a skip adds, worked out before it lands; null for a snooze. */
+    data class Parked(val name: String, val emoji: String, val kind: MarkKind, val heat: Int? = null) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
     /** A milestone checkpoint, completion, or partial payout that just landed. */
     data class MilestoneHit(val event: MilestoneEvent) : SystemEvent
@@ -256,7 +257,9 @@ class TodayViewModel @Inject constructor(
         val date = selected.value
         if (kind != null) {
             lastUndo = { repo.setMark(row.habit.id, date, null) }
-            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind))
+            // Heat is relative to the day's size, so the popup asks the ledger what this skip costs.
+            val heat = if (kind == MarkKind.SKIP) lastGame?.ledger?.heatForSkip(row, date) else null
+            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind, heat))
         }
         viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
     }

@@ -43,7 +43,10 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "them. Hitting one earns +${Targets.XP_PER_TARGET} XP. Missing one costs nothing. Staying under " +
                     "calories is decided at the end of the day.")
                 Section("Heat", "The only punishment. A meter from 0 to 100, like a wanted level. " +
-                    "A quest you ignore adds ${Ledger.HEAT_PER_MISS}. A skip adds ${Ledger.HEAT_PER_SKIP}. " +
+                    "Heat depends on how much of the day you missed, not on how many quests you have: " +
+                    "missing everything due adds ${Ledger.HEAT_FOR_BLANK_DAY}, missing half adds " +
+                    "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. On a 12-quest day one miss adds " +
+                    "${Ledger.heatFor(misses = 1, skips = 0, judged = 12)}. A skip costs a third of a miss. " +
                     "A perfect day removes ${Ledger.HEAT_COOL_PERFECT}; any work at all removes ${Ledger.HEAT_COOL_ACTIVE}. " +
                     (if (rules.dailyDecay > 0) "It also fades by ${rules.dailyDecay} a day on its own. " else "") +
                     "Below ${HeatLevel.HOT.min} nothing happens. From ${HeatLevel.HOT.min} you earn " +

@@ -12,7 +12,7 @@ at a time.
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
 - Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
-- Skip (+3 heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
+- Skip (a third of a miss's heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
   bonus XP when hit, no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
@@ -26,6 +26,8 @@ at a time.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
+- Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
+  of a miss.
 - Penalties default to Forgiving (shields, redemption quest, pause, no penalty when a source sent no data); Classic stays available as a Settings switch.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android

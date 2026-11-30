@@ -94,13 +94,13 @@ class LedgerTest {
 
     @Test fun `misses build heat, perfect days burn it off`() {
         val habits = (1L..5L).map { habit(it) }
-        // Monday: miss all five. Tuesday: today, untouched.
+        // Monday: miss all five, a blank day. Tuesday: today, untouched.
         val l = ledger(habits, today = mon.plusDays(1))
-        assertEquals(5 * Ledger.HEAT_PER_MISS, l.heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
 
         val all = habits.map { Checkin(it.id, mon.plusDays(1), 1) }
         val cooled = ledger(habits, all, today = mon.plusDays(2))
-        assertEquals(5 * Ledger.HEAT_PER_MISS - Ledger.HEAT_COOL_PERFECT, cooled.heat)
+        assertEquals(Ledger.HEAT_FOR_BLANK_DAY - Ledger.HEAT_COOL_PERFECT, cooled.heat)
     }
 
     @Test fun `today never changes heat`() {
@@ -110,12 +110,13 @@ class LedgerTest {
 
     @Test fun `heat taxes xp once it is hot`() {
         val habits = (1L..10L).map { habit(it) }
-        // Ten misses on Monday → heat 80, Wanted.
-        val tue = mon.plusDays(1)
-        val l = ledger(habits, listOf(Checkin(1, tue, 1)), today = tue)
-        assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(tue)!!.heatAtStart))
+        // Monday and Tuesday blank → 40 + 40 = 80, Wanted.
+        val wed = mon.plusDays(2)
+        val l = ledger(habits, listOf(Checkin(1, wed, 1)), today = wed)
+        assertEquals(80, l.day(wed)!!.heatAtStart)
+        assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(wed)!!.heatAtStart))
         val raw = Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE
-        assertEquals(Math.round(raw * HeatLevel.WANTED.xpMultiplier), l.day(tue)!!.xp)
+        assertEquals(Math.round(raw * HeatLevel.WANTED.xpMultiplier), l.day(wed)!!.xp)
     }
 
     @Test fun `days before tracking started cannot build heat`() {

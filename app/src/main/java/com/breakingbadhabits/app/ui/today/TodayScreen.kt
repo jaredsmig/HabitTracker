@@ -92,7 +92,6 @@ import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
-import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
@@ -138,7 +137,7 @@ fun TodayScreen(
                     id = ++n,
                     header = if (event.kind == MarkKind.SKIP) "SKIPPED" else "SNOOZED TO TOMORROW",
                     name = event.name, emoji = event.emoji,
-                    amount = if (event.kind == MarkKind.SKIP) "+${Ledger.HEAT_PER_SKIP} heat" else null,
+                    amount = if (event.kind == MarkKind.SKIP) "+${event.heat ?: 0} heat" else null,
                     positive = false, undoable = true,
                 )
                 is SystemEvent.LevelUp -> levelUp = event
@@ -235,6 +234,8 @@ fun TodayScreen(
                 var actionsFor by remember { mutableStateOf(false) }
                 val future = ui.date.isAfter(LocalDate.now())
                 val parked = row.skipped || row.snoozed
+                // What a skip of this quest costs today, from the same count midnight uses.
+                val skipHeat = ui.game?.ledger?.heatForSkip(row, ui.date) ?: 0
                 // Synced quests complete from their data; only ones allowed "by hand too" can be checked.
                 val isAuto = !row.habit.checkableByHand
                 SwipeRow(
@@ -246,6 +247,7 @@ fun TodayScreen(
                 ) {
                 HabitRow(
                     row = row,
+                    skipHeat = skipHeat,
                     future = ui.date.isAfter(LocalDate.now()),
                     autoStatus = ui.autoStatus[row.habit.id],
                     onTap = { if (isAuto) explain = row else vm.tap(row) },
@@ -269,6 +271,7 @@ fun TodayScreen(
                 if (actionsFor) {
                     ParkDialog(
                         row = row,
+                        skipHeat = skipHeat,
                         canSnooze = row.canSnooze && ui.date == LocalDate.now(),
                         onPick = { kind -> actionsFor = false; vm.mark(row, kind) },
                         onDismiss = { actionsFor = false },
@@ -448,6 +451,8 @@ private fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
 @Composable
 private fun HabitRow(
     row: HabitDay,
+    /** Heat a skip of this quest adds (or, once skipped, added). */
+    skipHeat: Int,
     future: Boolean,
     autoStatus: String?,
     onTap: () -> Unit,
@@ -488,7 +493,7 @@ private fun HabitRow(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val sub = when {
                     row.excused -> "○ no data that day · not counted"
-                    row.skipped -> "⏭ skipped today · +${Ledger.HEAT_PER_SKIP} heat"
+                    row.skipped -> "⏭ skipped today · +$skipHeat heat"
                     row.snoozed -> "💤 snoozed to tomorrow"
                     row.carried -> "⏩ 2× today · snoozed from yesterday"
                     row.lateFor != null -> "⏰ make-up for " +
@@ -526,7 +531,7 @@ private fun HabitRow(
                         onClick = { menu = false; onMark(null) })
                 } else if (!future && !row.complete && row.progress == 0) {
                     if (row.canSkip) DropdownMenuItem(
-                        text = { Text("Skip today (+${Ledger.HEAT_PER_SKIP} heat)") },
+                        text = { Text("Skip today (+$skipHeat heat)") },
                         onClick = { menu = false; onMark(MarkKind.SKIP) })
                     if (row.canSnooze && isToday) DropdownMenuItem(
                         text = { Text("Snooze to tomorrow (owe 2×)") },
@@ -612,14 +617,20 @@ private fun SwipeRow(
 }
 
 @Composable
-private fun ParkDialog(row: HabitDay, canSnooze: Boolean, onPick: (MarkKind) -> Unit, onDismiss: () -> Unit) {
+private fun ParkDialog(
+    row: HabitDay,
+    skipHeat: Int,
+    canSnooze: Boolean,
+    onPick: (MarkKind) -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("${row.habit.emoji}  ${row.habit.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onPick(MarkKind.SKIP) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("⏭  Skip today  (+${Ledger.HEAT_PER_SKIP} heat, streak paused)")
+                    Text("⏭  Skip today  (+$skipHeat heat, streak paused)")
                 }
                 if (canSnooze) {
                     OutlinedButton(onClick = { onPick(MarkKind.SNOOZE) }, modifier = Modifier.fillMaxWidth()) {

@@ -145,7 +145,8 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
         MeterBar(ledger.heat / 100f, color = heatColor(level))
         Text(rules.blurb(level), color = Bbh.TextDim, fontSize = 13.sp)
         Text(
-            "Each missed quest adds ${Ledger.HEAT_PER_MISS}, a skip ${Ledger.HEAT_PER_SKIP}. A perfect day burns off " +
+            "A day with everything missed adds ${Ledger.HEAT_FOR_BLANK_DAY}; half missed adds " +
+                "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. A skip costs a third of a miss. A perfect day burns off " +
                 "${Ledger.HEAT_COOL_PERFECT}; any work burns off ${Ledger.HEAT_COOL_ACTIVE}." +
                 if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
             color = Bbh.TextDim, fontSize = 12.sp,
