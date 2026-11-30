@@ -231,7 +231,21 @@ object Pause {
         return d
     }
 
-    /** Ending a pause: today and every later paused day go; past ones stay, as history. */
-    fun resume(paused: Set<LocalDate>, today: LocalDate): Set<LocalDate> =
-        paused.filterTo(LinkedHashSet()) { it.isBefore(today) }
+    /**
+     * Ending a pause: the run covering today (today through [until]) goes. Past days stay, as
+     * history, and so does a separate pause planned for later (a gap of at least one day).
+     */
+    fun resume(paused: Set<LocalDate>, today: LocalDate): Set<LocalDate> {
+        val end = until(paused, today) ?: return paused.toCollection(LinkedHashSet())
+        return paused.filterTo(LinkedHashSet()) { it.isBefore(today) || it.isAfter(end) }
+    }
+
+    /**
+     * Pausing or unpausing one day ahead of time, from the Coming up sheet. Only days after
+     * [today] can be changed here: past days are history, and today has its own switch.
+     */
+    fun planDay(paused: Set<LocalDate>, date: LocalDate, pause: Boolean, today: LocalDate): Set<LocalDate> {
+        if (!date.isAfter(today)) return paused.toCollection(LinkedHashSet())
+        return LinkedHashSet(paused).apply { if (pause) add(date) else remove(date) }
+    }
 }

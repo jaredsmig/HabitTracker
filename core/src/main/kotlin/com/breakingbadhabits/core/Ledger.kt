@@ -213,7 +213,12 @@ class Ledger private constructor(
      * windows not yet settled, plus today's own due day if it is still undone. Read by [upcoming].
      */
     private val openSlides: Map<Long, LocalDate> = emptyMap(),
+    /** Every pause day, past and planned, as the replay was given them. Read by [isPaused]. */
+    private val pausedDays: Set<LocalDate> = emptySet(),
 ) {
+    /** Whether [date] is a pause day: one already replayed, or one planned ahead. */
+    fun isPaused(date: LocalDate): Boolean = date in pausedDays
+
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
     val heatLevel: HeatLevel get() = HeatLevel.of(heat)
@@ -1019,7 +1024,8 @@ class Ledger private constructor(
 
             return Ledger(today, days, totalXp, heat, streaks, weekCount, finishedOnce, carryIn,
                 rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses(),
-                tonightHeat, tonightLoss, audits, openSlides = openSlidesTonight(sliding, days[today], today in paused))
+                tonightHeat, tonightLoss, audits, openSlides = openSlidesTonight(sliding, days[today], today in paused),
+                pausedDays = paused)
         }
     }
 }

@@ -32,8 +32,19 @@ enum class DayGrade(val label: String) {
 /**
  * One day on the calendar. [enabled] is false for days before history began. A [future] day is
  * enabled too: it opens what that day will ask for ([Ledger.upcoming]), with no grade.
+ *
+ * @param upcoming for a future day, how many quests it will ask for as things stand; null for
+ *   today and earlier.
+ * @param plannedPause a future day already set as a pause day.
  */
-data class CalendarDay(val date: LocalDate, val grade: DayGrade, val enabled: Boolean, val future: Boolean = false)
+data class CalendarDay(
+    val date: LocalDate,
+    val grade: DayGrade,
+    val enabled: Boolean,
+    val future: Boolean = false,
+    val upcoming: Int? = null,
+    val plannedPause: Boolean = false,
+)
 
 /** One quest on one day, for the Day summary. */
 data class DayQuest(val habit: Habit, val state: QuestDayState, val progress: Int, val target: Int)
@@ -90,9 +101,11 @@ object DayCalendar {
 
     /**
      * [month] as calendar rows, Monday first, seven cells each; a null cell belongs to the
-     * neighbouring month and is left blank.
+     * neighbouring month and is left blank. Each future day carries how many quests it will ask
+     * for ([Ledger.upcoming] over [habits]) and whether it is a planned pause day. Worked out
+     * here once for the whole month, so the screen can keep the result per month shown.
      */
-    fun month(ledger: Ledger, month: YearMonth): List<List<CalendarDay?>> {
+    fun month(ledger: Ledger, month: YearMonth, habits: List<Habit> = emptyList()): List<List<CalendarDay?>> {
         val first = firstDay(ledger)
         val gridStart = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val last = month.atEndOfMonth()
@@ -106,7 +119,9 @@ object DayCalendar {
                     val inHistory = first != null && !date.isBefore(first) && !date.isAfter(ledger.today)
                     val future = date.isAfter(ledger.today)
                     CalendarDay(date, if (inHistory) grade(ledger.day(date), date, ledger.today, ledger.rules) else DayGrade.NONE,
-                        enabled = inHistory || future, future = future)
+                        enabled = inHistory || future, future = future,
+                        upcoming = if (future) ledger.upcoming(date, habits).size else null,
+                        plannedPause = future && ledger.isPaused(date))
                 }
             }
             monday = monday.plusWeeks(1)

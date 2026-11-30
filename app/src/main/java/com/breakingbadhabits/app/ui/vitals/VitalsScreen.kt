@@ -113,7 +113,7 @@ class VitalsViewModel @Inject constructor(
     health: HealthConnectManager,
     private val syncCenter: SyncCenter,
     repo: HabitRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     val status: StateFlow<HealthStatus> = health.status
     val sync: StateFlow<SyncStatus> =
@@ -146,6 +146,11 @@ class VitalsViewModel @Inject constructor(
     }
 
     fun syncNow() = syncCenter.syncNow()
+
+    /** Pause or unpause a day still to come, from the Coming up sheet. */
+    fun setDayPaused(date: LocalDate, pause: Boolean) {
+        viewModelScope.launch { settings.setDayPaused(date, pause) }
+    }
 }
 
 /**
@@ -176,7 +181,7 @@ fun VitalsScreen(
         verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
         ScreenHeader("Stats", subtitle = "How you're doing over time", edge = 0.dp)
-        game?.let { g -> DayCalendarPanel(g.ledger, onPick = { picked = it.toString() }) }
+        game?.let { g -> DayCalendarPanel(g.ledger, g.habits, onPick = { picked = it.toString() }) }
         when (status) {
             HealthStatus.CONNECTED -> QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync)
             HealthStatus.NEEDS_PERMISSION -> SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
@@ -234,7 +239,10 @@ fun VitalsScreen(
     if (g != null && day != null && day.isAfter(g.ledger.today)) {
         // A day still to come: what it will ask for, read-only.
         val quests = remember(g, day) { g.ledger.upcoming(day, g.habits) }
-        UpcomingSheet(day, g.ledger.today, quests, onDismiss = { picked = null })
+        UpcomingSheet(
+            day, g.ledger.today, quests, paused = g.ledger.isPaused(day),
+            onSetPaused = { vm.setDayPaused(day, it) }, onDismiss = { picked = null },
+        )
     } else if (g != null && day != null) {
         val report = remember(g, day) { DayCalendar.report(g.ledger, g.health, day) }
         DaySummarySheet(

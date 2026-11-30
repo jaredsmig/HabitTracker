@@ -193,6 +193,11 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    /** Pause or unpause a day still to come, from the Coming up sheet. */
+    fun setDayPaused(date: LocalDate, pause: Boolean) {
+        viewModelScope.launch { settingsRepo.setDayPaused(date, pause) }
+    }
+
     /** End a pause from the banner on Today. */
     fun resumeFromPause() {
         viewModelScope.launch { settingsRepo.resumeFromPause() }

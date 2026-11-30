@@ -107,7 +107,8 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "Checked it and still went over? That's an honest miss: its streak breaks and it pays nothing, " +
                     "but it adds no heat. Best to worst: diary complete and under the limit; complete and over (no " +
                     "heat); not complete (both quests missed, heat for both); nothing logged (no better).")
-                Section("Pause", "Sick or travelling? Pause from the Player tab or Settings. Nothing is judged on a " +
+                Section("Pause", "Sick or travelling? Pause from the Player tab or Settings. To plan ahead, tap a day " +
+                    "still to come on the Stats calendar (or Tomorrow on Today) and choose Pause this day. Nothing is judged on a " +
                     "paused day: no heat either way, no XP lost, no broken streaks, no shield used. Quests you " +
                     "check off still pay XP.")
                 Section("Skip, snooze and move", "Drag a quest left: past the first mark it says Skip, with the heat " +

@@ -355,7 +355,10 @@ fun TodayScreen(
     if (upcomingOpen && game != null) {
         val tomorrow = game.ledger.today.plusDays(1)
         val quests = remember(game) { game.ledger.upcoming(tomorrow, game.habits) }
-        UpcomingSheet(tomorrow, game.ledger.today, quests, onDismiss = { upcomingOpen = false })
+        UpcomingSheet(
+            tomorrow, game.ledger.today, quests, paused = game.ledger.isPaused(tomorrow),
+            onSetPaused = { vm.setDayPaused(tomorrow, it) }, onDismiss = { upcomingOpen = false },
+        )
     }
 
     val detailRow: HabitDay? = detailId?.let { id -> ui.allRows.firstOrNull { it.habit.id == id } }

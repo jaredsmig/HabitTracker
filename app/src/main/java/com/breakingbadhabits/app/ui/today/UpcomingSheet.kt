@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -36,12 +37,24 @@ private val upcomingDay = DateTimeFormatter.ofPattern("EEEE, MMMM d")
 
 /**
  * "Coming up": what a future [date] will ask for ([com.breakingbadhabits.core.Ledger.upcoming]),
- * each quest with a short reason. Read-only, and no XP or heat: the day hasn't happened. Opened
- * from a future day on the Stats calendar and from "Tomorrow ›" at the bottom of Today.
+ * each quest with a short reason. No XP or heat: the day hasn't happened. The one thing it can
+ * change is whether the day is a pause day ([onSetPaused]), planned ahead for travel or sickness;
+ * that uses the same pause days as Pause on the Player tab. Opened from a future day on the Stats
+ * calendar and from "Tomorrow ›" at the bottom of Today.
+ *
+ * @param paused whether [date] is already a pause day
+ * @param onSetPaused pause (true) or unpause (false) [date]
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpcomingSheet(date: LocalDate, today: LocalDate, quests: List<UpcomingQuest>, onDismiss: () -> Unit) {
+fun UpcomingSheet(
+    date: LocalDate,
+    today: LocalDate,
+    quests: List<UpcomingQuest>,
+    paused: Boolean,
+    onSetPaused: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -64,8 +77,24 @@ fun UpcomingSheet(date: LocalDate, today: LocalDate, quests: List<UpcomingQuest>
                         style = BbhType.BodySmall, color = Bbh.Muted)
                 }
             }
+            item(key = "pause") {
+                if (paused) {
+                    SystemPanel(Modifier.fillMaxWidth(), title = "PAUSED", accent = Bbh.Hazmat) {
+                        Text("This day is paused. Nothing will be judged that day: no heat, no XP lost, " +
+                            "no broken streaks. Quests you check off still pay.",
+                            style = BbhType.BodySmall, color = Bbh.Text)
+                        OutlinedButton(onClick = { onSetPaused(false) }) { Text("Unpause") }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Travelling or sick that day?", Modifier.weight(1f),
+                            style = BbhType.BodySmall, color = Bbh.Muted)
+                        OutlinedButton(onClick = { onSetPaused(true) }) { Text("Pause this day") }
+                    }
+                }
+            }
             item(key = "quests") {
-                SystemPanel(Modifier.fillMaxWidth(), title = "COMING UP") {
+                SystemPanel(Modifier.fillMaxWidth(), title = if (paused) "WOULD BE ON THE LIST" else "COMING UP") {
                     if (quests.isEmpty()) {
                         Text("Nothing on the list for this day.", style = BbhType.BodySmall, color = Bbh.Muted)
                     } else {

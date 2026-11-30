@@ -179,6 +179,11 @@ class SettingsRepository @Inject constructor(
         setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
     }
 
+    /** Pause or unpause one day still to come (the Coming up sheet). Today and earlier are left alone. */
+    suspend fun setDayPaused(date: LocalDate, pause: Boolean) {
+        setPausedDays(Pause.planDay(pausedDays.first(), date, pause, LocalDate.now()))
+    }
+
     /** The overspent-category count from the latest YNAB check, and the day it was taken. */
     val ynabOverspent: Flow<Pair<LocalDate, Int>?> = context.dataStore.data.map { prefs ->
         prefs[Keys.ynabOverspent]?.split(':')?.takeIf { it.size == 2 }?.let { (d, n) ->

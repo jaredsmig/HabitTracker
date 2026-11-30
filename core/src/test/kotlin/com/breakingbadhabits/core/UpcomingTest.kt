@@ -1,6 +1,7 @@
 package com.breakingbadhabits.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -161,5 +162,57 @@ class UpcomingTest {
         assertEquals(UpcomingReason.MOVED, q.reason)
         assertEquals("Snoozed from today · owed twice", q.describe(mon))
         assertNull(q.done)
+    }
+
+    @Test fun `a day paused ahead of time is judged as a pause day when it arrives`() {
+        val habits = listOf(habit(1, Schedule.Daily), habit(2, Schedule.Daily))
+        val trip = day(2)
+        // Planned on Monday for Wednesday: Monday itself is not paused, Wednesday is.
+        val planned = Pause.planDay(emptySet(), trip, pause = true, today = mon)
+        val before = ledger(habits, today = mon, paused = planned)
+        assertFalse(before.day(mon)!!.paused)
+        assertTrue(before.isPaused(trip))
+        assertTrue(before.pendingHeat > 0) // Monday is still judged as usual
+
+        // Wednesday comes and nothing is done. Tuesday (also nothing done) is judged; Wednesday is not.
+        val arrived = ledger(habits, today = trip, paused = planned)
+        val wed = arrived.day(trip)!!
+        assertTrue(wed.paused)
+        assertEquals(0, arrived.pendingHeat)
+        assertEquals(0L, arrived.tonightLoss)
+        // Thursday, looking back: Wednesday added no heat and took no XP, and stays a pause day.
+        val after = ledger(habits, today = day(3), paused = planned)
+        val unplanned = ledger(habits, today = day(3))
+        assertTrue(after.day(trip)!!.paused)
+        assertEquals(0L, after.day(trip)!!.xpLost)
+        assertTrue(after.heat < unplanned.heat)
+        assertEquals(DayGrade.PAUSED, DayCalendar.grade(after.day(trip), trip, after.today, after.rules))
+    }
+
+    @Test fun `only days after today can be paused ahead, and unpausing one keeps the rest`() {
+        val set = setOf(day(-1), day(3), day(4))
+        assertEquals(set, Pause.planDay(set, mon, pause = true, today = mon))
+        assertEquals(set, Pause.planDay(set, day(-1), pause = false, today = mon))
+        assertEquals(setOf(day(-1), day(4)), Pause.planDay(set, day(3), pause = false, today = mon))
+        assertEquals(set + day(1), Pause.planDay(set, day(1), pause = true, today = mon))
+    }
+
+    @Test fun `ending today's pause keeps a pause planned for later`() {
+        val paused = setOf(day(-1), mon, day(1), day(5))
+        assertEquals(setOf(day(-1), day(5)), Pause.resume(paused, mon))
+        // Not paused today: nothing to end, the plan stays.
+        assertEquals(setOf(day(5)), Pause.resume(setOf(day(5)), mon))
+    }
+
+    @Test fun `the calendar counts what future days ask for and marks planned pauses`() {
+        val habits = listOf(habit(1, Schedule.Daily), habit(2, Schedule.Weekly(setOf(DayOfWeek.THURSDAY))))
+        val l = ledger(habits, today = mon, paused = setOf(day(2)))
+        val cells = DayCalendar.month(l, java.time.YearMonth.of(2026, 11), habits).flatten().filterNotNull()
+        val byDate = cells.associateBy { it.date }
+        assertNull(byDate.getValue(mon).upcoming)
+        assertEquals(1, byDate.getValue(day(1)).upcoming)
+        assertTrue(byDate.getValue(day(2)).plannedPause)
+        assertEquals(2, byDate.getValue(day(3)).upcoming)
+        assertFalse(byDate.getValue(day(3)).plannedPause)
     }
 }
