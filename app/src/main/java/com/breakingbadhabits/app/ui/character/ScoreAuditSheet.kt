@@ -98,9 +98,9 @@ private fun AuditHeader(ledger: Ledger, count: Int) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Purity (last 7 days): %.1f%%".format(it), style = BbhType.BodySmall, color = Bbh.Crystal)
                 InfoTip(
-                    "Of every quest unit due on the last 7 finished days, the share you did. Today doesn't count " +
-                        "until it's over. Pause days and excused quests are left out. Each day's \"done\" count " +
-                        "below is what goes into it.",
+                    "Your XP % (the share of each day done, with skips and snoozes as not done), averaged " +
+                        "over the last 7 finished days. Today doesn't count until it's over. Pause days are " +
+                        "left out. Just a score: it changes nothing.",
                     title = "Purity",
                 )
             }
