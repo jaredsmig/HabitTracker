@@ -110,17 +110,19 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                 Section("Pause", "Sick or travelling? Pause from the Player tab or Settings. Nothing is judged on a " +
                     "paused day: no heat either way, no XP lost, no broken streaks, no shield used. Quests you " +
                     "check off still pay XP.")
-                Section("Skip and snooze", "Drag a quest left. Past the first mark it turns yellow and says Skip " +
-                    "with the heat it adds (the streak pauses): let go to skip. Keep dragging and it turns blue and " +
-                    "says Snooze (set-day quests only; daily ones just skip): let go to push it to the next day (no heat today, but no XP for it today and no perfect day). Let go " +
-                    "early and nothing happens. Quests on a flexible schedule can't be skipped, so they don't swipe left.")
+                Section("Skip, snooze and move", "Drag a quest left: past the first mark it says Skip, with the heat " +
+                    "it adds (a third of a miss; the streak pauses, no XP). Daily quests only skip. A quest on set days " +
+                    "either must be done that day (garbage: not done is a miss; its detail view has Move to tomorrow " +
+                    "for a holiday, at no cost) or can slide until next time (laundry: it waits at no cost until its " +
+                    "next day, then counts as one miss; drag further for Snooze, which hides it till tomorrow). " +
+                    "Quests on an N-a-week schedule don't swipe left.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +
                     "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}), and wipes your heat to zero. Passing 25%, 50% and " +
                     "75% of the way pays ${Milestones.CHECKPOINT_SHARE_PERCENT}% of that each. If the date passes first, " +
                     "you're paid for how far you got and can set a new date for the rest. Add and edit them in " +
                     "Settings → Goals & targets → Milestones.")
-                Section("Purity", "The share of your quests you did over the last 7 days. Just a score.")
+                Section("Purity", "Your daily XP % averaged over the last 7 finished days (skips and snoozes count as not done). Just a score.")
                 Section("Cash", "Your total XP shown as a pile of money. For fun, for now.")
             }
         },

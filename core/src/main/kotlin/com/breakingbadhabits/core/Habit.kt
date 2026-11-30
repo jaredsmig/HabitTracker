@@ -15,13 +15,15 @@ sealed interface Schedule {
     }
 
     /**
-     * Pinned to certain weekdays. With [graceDays] > 0, a missed day can still be made up for
-     * that many days afterwards (for the usual XP) before it counts as a miss.
+     * Pinned to certain weekdays.
+     *
+     * Without [slides] it is a deadline (garbage night): not done that day is a miss. With
+     * [slides] it can slide until its next day (laundry): left undone it stays on the list at no
+     * cost, and is judged once, as one miss, when its next due day comes round.
      */
-    data class Weekly(val days: Set<DayOfWeek>, val graceDays: Int = 0) : Schedule {
+    data class Weekly(val days: Set<DayOfWeek>, val slides: Boolean = false) : Schedule {
         init {
             require(days.isNotEmpty()) { "A weekly habit needs at least one day" }
-            require(graceDays in 0..6) { "graceDays must be 0..6" }
         }
         override fun isDue(date: LocalDate) = date.dayOfWeek in days
     }

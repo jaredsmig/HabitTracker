@@ -105,4 +105,37 @@ class RemindersTest {
         assertEquals("12:00 AM", Reminders.timeLabel(0))
         assertEquals("12:30 PM", Reminders.timeLabel(12 * 60 + 30))
     }
+
+    // ---- evening with the stakes (reads the ledger)
+
+    private fun ten(done: Int, rules: PenaltyRules = PenaltyRules.COOK, history: Int = 0): Ledger {
+        val habits = (1L..10L).map { habit(it) }
+        // [history] perfect days before today, then [done] of ten today.
+        val start = mon.minusDays(history.toLong())
+        val checkins = (0 until history).flatMap { d -> (1L..10L).map { Checkin(it, start.plusDays(d.toLong()), 1) } } +
+            (1L..done.toLong()).map { Checkin(it, mon, 1) }
+        return Ledger.compute(habits.map { it.copy(createdOn = start) }, checkins, emptyMap(), start, mon, rules = rules)
+    }
+
+    @Test fun `evening names the heat and how many keep the level`() {
+        val e = Reminders.evening(ten(5))!!
+        assertEquals("[SYSTEM] 5 quests left", e.title)
+        // 5 of 10 missed is half a blank day: +20. The Cook's safe line is 75%: 3 more.
+        assertEquals("+20 heat at midnight. Finish 3 more to keep your level.", e.body)
+    }
+
+    @Test fun `evening above the safe line only names the heat`() {
+        assertEquals("+4 heat at midnight.", Reminders.evening(ten(9))!!.body)
+    }
+
+    @Test fun `evening with a banked shield says it covers tonight`() {
+        val l = ten(5, history = 7)
+        assertEquals(1, l.shields)
+        val body = Reminders.evening(l)!!.body
+        assertTrue(body, body.contains("Your shield covers tonight. Finish 3 more to keep it."))
+    }
+
+    @Test fun `evening with the stakes says nothing when all is done`() {
+        assertNull(Reminders.evening(ten(10)))
+    }
 }

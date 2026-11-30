@@ -28,10 +28,10 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             deps.refreshMeasuredData()
             // This process may have been alive since yesterday; make "today" today.
             deps.habits().refreshToday()
-            val day = deps.habits().state.first().ledger.day(LocalDate.now())
+            val ledger = deps.habits().state.first().ledger
             val message = when (kind) {
-                ReminderKind.MORNING -> Reminders.morning(day)
-                ReminderKind.EVENING -> Reminders.evening(day)
+                ReminderKind.MORNING -> Reminders.morning(ledger.day(LocalDate.now()))
+                ReminderKind.EVENING -> Reminders.evening(ledger)
             }
             if (message != null) Notifier.show(applicationContext, kind, message)
         }

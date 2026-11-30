@@ -148,6 +148,7 @@ fun QuestCheck(
     val description = when {
         row.complete -> "Done"
         row.skipped -> "Skipped"
+        row.snoozed && !row.flexible && row.putAway -> "Moved to tomorrow"
         row.snoozed -> "Snoozed"
         auto -> "Automatic quest, ${row.progress} of ${row.target}. Opens details"
         else -> "Check off, ${row.progress} of ${row.target}"
@@ -296,9 +297,12 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.excused -> "○ no data that day · not counted"
     row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
     row.skipped -> "⏭ skipped · +$skipHeat heat"
+    row.snoozed && row.flexible -> "💤 snoozed · back tomorrow, no cost"
+    row.snoozed && row.putAway -> "➡ moved to tomorrow"
     row.snoozed -> "💤 snoozed to tomorrow"
-    row.carried -> "⏩ 2× today · snoozed from yesterday"
-    row.lateFor != null -> "⏰ make-up for " +
+    row.carried && row.owed > row.habit.target -> "⏩ 2× today · snoozed from yesterday"
+    row.carried -> "➡ moved from yesterday · due today"
+    row.lateFor != null -> "⏰ sliding since " +
         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
     row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)

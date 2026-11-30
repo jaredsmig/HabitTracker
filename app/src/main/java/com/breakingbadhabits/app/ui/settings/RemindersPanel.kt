@@ -129,7 +129,7 @@ fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
         )
         ReminderRow(
             label = "Evening",
-            detail = "Only if quests are still open, before heat rises",
+            detail = "If quests are open: the heat at stake and how many keep your level",
             on = r.eveningOn,
             minutes = r.eveningMinutes,
             onToggle = { on ->

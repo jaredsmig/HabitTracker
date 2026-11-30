@@ -54,6 +54,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Schedule
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -103,13 +104,16 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                                 label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
                         }
                     }
-                    HintLine("Make-up days", "Missed a day? Allow making it up later, for the usual XP. " +
-                        "+1 day: you can still check it off the day after.")
+                    HintLine("If it's not done that day", "Must be done that day: like garbage night. Not done = a " +
+                        "miss; Move to tomorrow is there for a holiday. Can slide: like laundry. It stays on your " +
+                        "list until done, costs nothing until its next day, and Snooze hides it till tomorrow. " +
+                        "Still not done by then: one miss.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days").forEach { (g, label) ->
-                            FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },
-                                label = { Text(label) })
-                        }
+                        listOf(false to "Must be done that day", true to "Can slide until next time")
+                            .forEach { (slides, label) ->
+                                FilterChip(selected = f.slides == slides,
+                                    onClick = { vm.edit { it.copy(slides = slides) } }, label = { Text(label) })
+                            }
                     }
                 }
                 if (f.scheduleKind == ScheduleKind.PER_WEEK) {

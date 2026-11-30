@@ -63,56 +63,63 @@ class ScheduleKindsTest {
         assertEquals(1, Ledger.weeklyQuota(3, mon, sun))
     }
 
-    // ------------------------------------------------------------------ fixed days + grace
+    // ------------------------------------------------------------------ set days: deadline or slides
 
-    private val tueGrace = Schedule.Weekly(setOf(DayOfWeek.TUESDAY), graceDays = 1)
+    private val tueSlides = Schedule.Weekly(setOf(DayOfWeek.TUESDAY), slides = true)
     private val tue = mon.plusDays(1)
     private val wed = mon.plusDays(2)
+    private val nextTue = tue.plusDays(7)
 
-    @Test fun `a missed day with grace can be made up next day for the usual xp`() {
-        val h = habit(1, tueGrace)
+    @Test fun `a sliding quest done late counts in full`() {
+        val h = habit(1, tueSlides)
         val l = ledger(listOf(h), listOf(Checkin(1, wed, 1)), today = wed.plusDays(1))
         val late = l.day(wed)!!.habits.single()
         assertEquals(tue, late.lateFor)
         assertTrue(late.complete)
-        // A make-up is judged the day it's done, and counts in full: no half XP any more.
+        // Judged the day it's done, and counts in full.
         assertEquals(Leveling.GOOD_DAY_XP.toLong(), late.xp)
         assertEquals(0, l.heat)
         assertEquals(1, l.streaks[1L])
     }
 
-    @Test fun `grace that runs out counts as one miss`() {
-        val h = habit(1, tueGrace)
-        val l = ledger(listOf(h), emptyList(), today = wed.plusDays(1))
-        // Judged once, on Wednesday when the window closed: the only thing judged, so 40.
-        assertEquals(0, l.day(tue)!!.heatJudged)
-        assertEquals(1, l.day(wed)!!.heatJudged)
-        assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
-        assertNull(l.day(wed.plusDays(1))!!.habits.singleOrNull())
+    @Test fun `a sliding quest left all week is one miss when its next day comes`() {
+        val h = habit(1, tueSlides)
+        val l = ledger(listOf(h), emptyList(), today = nextTue.plusDays(1))
+        // Nothing judged while it slides; then one miss, on the next Tuesday, and one fresh quest.
+        (0L..6L).forEach { assertEquals(0, l.day(tue.plusDays(it))!!.heatJudged) }
+        assertEquals(1, l.day(nextTue)!!.heatMisses)
+        assertEquals(1, l.day(nextTue)!!.habits.count { it.habit.id == 1L })
     }
 
-    @Test fun `while in grace the late row is shown and not judged until it closes`() {
-        val h = habit(1, tueGrace)
+    @Test fun `a sliding quest is shown, not judged, and can be skipped or snoozed`() {
+        val h = habit(1, tueSlides)
         val l = ledger(listOf(h), emptyList(), today = wed)
         assertEquals(0, l.heat)
         val row = l.day(wed)!!.habits.single()
         assertEquals(tue, row.lateFor)
         assertFalse(row.strict)
+        assertTrue(row.canSkip)
+        assertTrue(row.canSnooze)
+        assertFalse(row.canMove)
     }
 
-    @Test fun `without grace a fixed day is judged that night`() {
+    @Test fun `a deadline quest is judged that night`() {
         val h = habit(1, Schedule.Weekly(setOf(DayOfWeek.TUESDAY)))
         val l = ledger(listOf(h), emptyList(), today = wed)
         assertEquals(Ledger.HEAT_FOR_BLANK_DAY, l.heat)
         assertTrue(l.day(wed)!!.habits.isEmpty())
     }
 
-    @Test fun `codec round trips the new schedules`() {
-        listOf(Schedule.TimesPerWeek(3), tueGrace, Schedule.Weekly(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), 2))
+    @Test fun `codec round trips the schedules`() {
+        listOf(Schedule.TimesPerWeek(3), Schedule.Weekly(setOf(DayOfWeek.TUESDAY)),
+            Schedule.Weekly(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), slides = true))
             .forEach { assertEquals(it, HabitCodec.decodeSchedule(HabitCodec.encode(it))) }
-        assertEquals("weekly:TUE+1", HabitCodec.encode(tueGrace))
+        assertEquals("weekly:TUE+slide", HabitCodec.encode(tueSlides))
+        // An old grace window ("+1", "+2") is read as sliding.
+        assertEquals(tueSlides, HabitCodec.decodeSchedule("weekly:TUE+1"))
+        assertEquals(Schedule.Weekly(setOf(DayOfWeek.TUESDAY)), HabitCodec.decodeSchedule("weekly:TUE"))
         assertEquals("3× a week", HabitCodec.describe(Schedule.TimesPerWeek(3)))
-        assertEquals("weekly on Tue (+1 grace day)", HabitCodec.describe(tueGrace))
+        assertEquals("weekly on Tue · can slide", HabitCodec.describe(tueSlides))
         assertEquals(Schedule.Daily, HabitCodec.decodeSchedule("perweek:9"))
     }
 }
