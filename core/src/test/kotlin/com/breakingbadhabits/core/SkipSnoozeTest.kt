@@ -83,8 +83,8 @@ class SkipSnoozeTest {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 2)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
         assertTrue(l.day(tue)!!.habits.single().complete)
         assertEquals(0, l.heat)
-        val expected = 2 * (Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE) + Leveling.XP_PERFECT_DAY
-        assertEquals(expected.toLong(), l.day(tue)!!.xp)
+        // Two occurrences owed and done: each pays a quest's XP. No perfect-day bonus any more.
+        assertEquals(2L * Leveling.XP_PER_QUEST, l.day(tue)!!.xp)
     }
 
     @Test fun `doing only one of two owed is one miss`() {

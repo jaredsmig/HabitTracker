@@ -111,7 +111,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                                 label = { Text(d.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
                         }
                     }
-                    Text("Missed a day? Allow making it up later (half XP):", color = Bbh.TextDim, fontSize = 13.sp)
+                    Text("Missed a day? Allow making it up later:", color = Bbh.TextDim, fontSize = 13.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days").forEach { (g, label) ->
                             FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },

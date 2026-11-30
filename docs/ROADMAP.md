@@ -14,7 +14,7 @@ at a time.
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
 - Skip (a third of a miss's heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
-  bonus XP when hit, no penalty when missed
+  measures only (no XP since "Leveling that makes sense"), no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
 - XP popups restyled as a slide-in system card (or minimal pill, or off); thin, expandable Lab banner
 - Reminders (morning, and an evening warning before heat rises) and hourly background sync
@@ -41,9 +41,15 @@ at a time.
   median, a step each Monday) or Beat recent (each Monday: the median of the 14 days with data
   before it, plus a percentage, never below a floor). The calorie limit stays fixed. Choosing a
   mode records its start date (and a ramp its baseline), so past days keep the goal they had.
-  XP is unchanged: +30 for hitting the day's goal.
+  Targets pay no XP (see Leveling below).
 - The calorie ring shows what's left by default ("Budget"), with a red overflow arc and a red
   warning on Today past the limit; "Eaten" (fills up) stays as a Look switch.
+- Leveling that makes sense (approved): XP means quests done, a flat 20 a quest (a share per
+  unit for multi-count quests; make-ups pay the same). No streak multiplier, perfect-day bonus,
+  target XP or half-XP make-ups. Milestones, the heat tax and Classic's drain stay. A level costs
+  good days on a fixed curve sized for ~15 quests a day (300 XP): 1 good day at level 1, +⅓ a
+  level, a week from level 19. Fixed rather than sized from the quest list because the list isn't
+  versioned (archiving or rescheduling rewrites the past). Ranks at levels 3/5/7/11/16/20/27.
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its

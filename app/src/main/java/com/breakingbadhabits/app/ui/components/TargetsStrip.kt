@@ -40,7 +40,6 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.GoalBasis
 import com.breakingbadhabits.core.TargetKind
 import com.breakingbadhabits.core.TargetProgress
-import com.breakingbadhabits.core.Targets
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
@@ -92,7 +91,7 @@ fun CalorieOverWarning(p: TargetProgress, isToday: Boolean, modifier: Modifier =
             style = BbhType.Body, fontWeight = FontWeight.SemiBold, color = Bbh.Danger,
         )
         Text(
-            "${p.valueText} of %,d kcal eaten. The calorie target pays no XP on a day over the limit.".format(p.goal),
+            "${p.valueText} of %,d kcal eaten. The calorie target counts as missed.".format(p.goal),
             style = BbhType.Caption, color = Bbh.Muted,
         )
     }
@@ -113,7 +112,7 @@ private fun short(value: Double?): String = when {
 }
 
 private fun status(p: TargetProgress): String = when {
-    p.hit -> "✓ +${Targets.XP_PER_TARGET} XP"
+    p.hit -> "✓ hit"
     p.over -> "over limit"
     p.target.kind.atMost -> "max %,d".format(p.goal)
     else -> "of %,d".format(p.goal)
@@ -217,7 +216,7 @@ private fun BudgetRing(p: TargetProgress, modifier: Modifier = Modifier) {
 
 private fun budgetStatus(p: TargetProgress): String = when {
     p.over -> "Over by %,d kcal".format(p.overBy.roundToInt())
-    p.hit -> "✓ +${Targets.XP_PER_TARGET} XP"
+    p.hit -> "✓ hit"
     else -> "max %,d".format(p.goal)
 }
 

@@ -160,7 +160,6 @@ data class TargetProgress(
      * once the day is over.
      */
     val settled: Boolean,
-    val xp: Long,
     /** The goal that applied on this day: [Target.goal] unless the target is smart. */
     val goal: Int = target.goal,
     val basis: GoalBasis = GoalBasis.FIXED,
@@ -190,8 +189,6 @@ data class TargetProgress(
 }
 
 object Targets {
-    const val XP_PER_TARGET = 30
-
     /** Beat recent: how many days with data make up "recent", and the fewest that count. */
     const val RECENT_DAYS = 14
     const val MIN_DATA_DAYS = 3
@@ -237,7 +234,7 @@ object Targets {
                 else -> value >= goal
             }
             TargetProgress(
-                t, value, hit, settled = !t.kind.atMost || dayOver, xp = if (hit) XP_PER_TARGET.toLong() else 0L,
+                t, value, hit, settled = !t.kind.atMost || dayOver,
                 goal = goal, basis = dayGoal.basis, median = dayGoal.median,
             )
         }

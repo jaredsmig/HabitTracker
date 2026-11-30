@@ -30,16 +30,14 @@ class LevelingTest {
         assertEquals(14, Leveling.progressFor(Leveling.totalXpFor(15) - 1).level)
     }
 
-    @Test fun `streak multiplier caps at fifty percent`() {
-        assertEquals(1.0, Leveling.streakMultiplier(0), 1e-9)
-        assertEquals(1.25, Leveling.streakMultiplier(5), 1e-9)
-        assertEquals(1.5, Leveling.streakMultiplier(40), 1e-9)
-    }
 
     @Test fun `ranks follow levels`() {
         assertEquals(Rank.MR_WHITE, Rank.forLevel(1))
-        assertEquals(Rank.MR_WHITE, Rank.forLevel(4))
-        assertEquals(Rank.HEISENBERG, Rank.forLevel(15))
+        assertEquals(Rank.MR_WHITE, Rank.forLevel(2))
+        assertEquals(Rank.DESERT_COOK, Rank.forLevel(4))
+        assertEquals(Rank.HEISENBERG, Rank.forLevel(7))
+        assertEquals(Rank.HEISENBERG, Rank.forLevel(10))
+        assertEquals(Rank.SAY_MY_NAME, Rank.forLevel(27))
         assertEquals(Rank.SAY_MY_NAME, Rank.forLevel(99))
         assertEquals(Rank.DESERT_COOK, Rank.MR_WHITE.next)
         assertEquals(null, Rank.SAY_MY_NAME.next)

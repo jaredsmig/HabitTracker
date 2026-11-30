@@ -69,14 +69,14 @@ class ScheduleKindsTest {
     private val tue = mon.plusDays(1)
     private val wed = mon.plusDays(2)
 
-    @Test fun `a missed day with grace can be made up next day for half xp`() {
+    @Test fun `a missed day with grace can be made up next day for the usual xp`() {
         val h = habit(1, tueGrace)
         val l = ledger(listOf(h), listOf(Checkin(1, wed, 1)), today = wed.plusDays(1))
         val late = l.day(wed)!!.habits.single()
         assertEquals(tue, late.lateFor)
         assertTrue(late.complete)
-        val full = Leveling.XP_PER_UNIT + Leveling.XP_HABIT_COMPLETE
-        assertEquals(Math.round(full * Ledger.LATE_XP_FACTOR), late.xp)
+        // A make-up pays the same flat amount as doing it on the day: no half XP any more.
+        assertEquals(Leveling.XP_PER_QUEST.toLong(), late.xp)
         assertEquals(0, l.heat)
         assertEquals(1, l.streaks[1L])
     }

@@ -275,13 +275,15 @@ class SmartGoalsTest {
         assertEquals(10_000, later.day(mon.plusWeeks(5))!!.targets.first().goal)
     }
 
-    @Test fun `hitting the day's smart goal pays the usual xp`() {
+    @Test fun `the day's smart goal decides the hit, and a hit pays no xp`() {
         val habit = Habit(1, "h", "•", Schedule.Daily, createdOn = wed)
         val t = ramp(6_000, 10_000, wed.plusWeeks(4))
         val health = steps(wed to 6_100L)
         val with = Ledger.compute(listOf(habit), emptyList(), health, wed, wed, targets = listOf(t))
         val fixed = Ledger.compute(listOf(habit), emptyList(), health, wed, wed, targets = listOf(t.copy(mode = GoalMode.FIXED)))
-        assertEquals(Targets.XP_PER_TARGET.toLong(), with.totalXp - fixed.totalXp)
+        assertTrue(with.day(wed)!!.targets.single().hit)
         assertFalse(fixed.day(wed)!!.targets.single().hit)
+        // Targets are measures: hitting one changes nothing about XP.
+        assertEquals(fixed.totalXp, with.totalXp)
     }
 }
