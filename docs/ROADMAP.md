@@ -37,6 +37,13 @@ at a time.
 - Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
   on a day it's checked, and going over on such a day is an honest miss (judged, no heat, streak
   still breaks).
+- Smart goals (approved): an "at least" target can Ramp to a goal by a date (from the recent
+  median, a step each Monday) or Beat recent (each Monday: the median of the 14 days with data
+  before it, plus a percentage, never below a floor). The calorie limit stays fixed. Choosing a
+  mode records its start date (and a ramp its baseline), so past days keep the goal they had.
+  XP is unchanged: +30 for hitting the day's goal.
+- The calorie ring shows what's left by default ("Budget"), with a red overflow arc and a red
+  warning on Today past the limit; "Eaten" (fills up) stays as a Look switch.
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its

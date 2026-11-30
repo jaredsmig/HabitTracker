@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.breakingbadhabits.app.data.settings.CalorieRingStyle
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.ui.components.OptionRow
 import com.breakingbadhabits.app.ui.components.SystemPanel
@@ -30,12 +31,13 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.theme.paletteFor
 
 /**
- * Look: theme, row density, card frames and the XP popup style. Look-only; nothing in the game
+ * Look: theme, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
  * depends on any of them, and every choice applies at once.
  */
 @Composable
 fun LookSection(vm: SettingsViewModel) {
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
+    val calorieRing by vm.calorieRing.collectAsStateWithLifecycle()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "THEME") {
         AppTheme.entries.forEach { theme ->
@@ -70,6 +72,13 @@ fun LookSection(vm: SettingsViewModel) {
         PanelFrame.entries.forEach { f ->
             OptionRow(f.label, f.blurb, selected = Bbh.frame == f, onClick = { vm.setPanelFrame(f) })
         }
+    }
+
+    SystemPanel(Modifier.fillMaxWidth(), title = "CALORIE RING") {
+        CalorieRingStyle.entries.forEach { style ->
+            OptionRow(style.label, style.blurb, selected = calorieRing == style, onClick = { vm.setCalorieRing(style) })
+        }
+        Text("Either way, going over the limit shows a red warning on Today.", style = BbhType.Caption, color = Bbh.Muted)
     }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "XP POPUPS") {
