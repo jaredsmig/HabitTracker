@@ -104,6 +104,7 @@ object HabitCodec {
             }) + when (schedule.graceDays) {
                 0 -> ""
                 1 -> " (+1 grace day)"
+                Schedule.UNTIL_NEXT_TIME -> " (until next time)"
                 else -> " (+${schedule.graceDays} grace days)"
             }
     }

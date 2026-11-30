@@ -54,6 +54,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Schedule
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -104,9 +105,10 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         }
                     }
                     HintLine("Make-up days", "Missed a day? Allow making it up later, for the usual XP. " +
-                        "+1 day: you can still check it off the day after.")
+                        "+1 day: you can still check it off the day after. Until next time: it stays until its " +
+                        "next day comes round, then counts as one miss.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days").forEach { (g, label) ->
+                        listOf(0 to "No grace", 1 to "+1 day", 2 to "+2 days", Schedule.UNTIL_NEXT_TIME to "Until next time").forEach { (g, label) ->
                             FilterChip(selected = f.graceDays == g, onClick = { vm.edit { it.copy(graceDays = g) } },
                                 label = { Text(label) })
                         }

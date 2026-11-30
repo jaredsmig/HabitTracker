@@ -10,6 +10,14 @@ import java.time.LocalDate
 sealed interface Schedule {
     fun isDue(date: LocalDate): Boolean
 
+    companion object {
+        /**
+         * The most grace a set-day quest can have. Its next due day always comes within six days
+         * and closes the make-up, so this means "until its next day comes round".
+         */
+        const val UNTIL_NEXT_TIME = 6
+    }
+
     data object Daily : Schedule {
         override fun isDue(date: LocalDate) = true
     }

@@ -116,6 +116,25 @@ class ScheduleKindsTest {
         assertEquals("weekly:TUE+1", HabitCodec.encode(tueGrace))
         assertEquals("3× a week", HabitCodec.describe(Schedule.TimesPerWeek(3)))
         assertEquals("weekly on Tue (+1 grace day)", HabitCodec.describe(tueGrace))
+        assertEquals("weekly on Tue (until next time)",
+            HabitCodec.describe(Schedule.Weekly(setOf(DayOfWeek.TUESDAY), Schedule.UNTIL_NEXT_TIME)))
         assertEquals(Schedule.Daily, HabitCodec.decodeSchedule("perweek:9"))
+    }
+
+    @Test fun `until next time stays open until the next due day, then is one miss`() {
+        val h = habit(1, Schedule.Weekly(setOf(DayOfWeek.TUESDAY), Schedule.UNTIL_NEXT_TIME))
+        // Missed Tuesday: still a make-up the following Monday, no heat yet.
+        val mondayAfter = tue.plusDays(6)
+        val open = ledger(listOf(h), emptyList(), today = mondayAfter)
+        assertEquals(tue, open.day(mondayAfter)!!.habits.single().lateFor)
+        assertEquals(0, open.heat)
+        // Done on that Monday: counts, no miss.
+        val done = ledger(listOf(h), listOf(Checkin(1, mondayAfter, 1)), today = mondayAfter.plusDays(1))
+        assertEquals(0, done.heat)
+        // Left until the next Tuesday: one miss, and a fresh Tuesday quest (not two).
+        val nextTue = tue.plusDays(7)
+        val missed = ledger(listOf(h), emptyList(), today = nextTue)
+        assertEquals(1, missed.day(nextTue)!!.habits.count { it.habit.id == 1L })
+        assertTrue(missed.heat > 0)
     }
 }
