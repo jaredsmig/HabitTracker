@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -66,6 +64,7 @@ import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.QuickSyncLine
 import com.breakingbadhabits.app.ui.components.Reward
 import com.breakingbadhabits.app.ui.components.RewardPopup
+import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.components.TargetsStrip
 import com.breakingbadhabits.app.ui.components.calorieLimit
 import com.breakingbadhabits.app.ui.milestones.MilestoneCard
@@ -86,11 +85,9 @@ import com.breakingbadhabits.core.MilestoneState
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import com.breakingbadhabits.app.ui.components.InfoTip
 
@@ -102,6 +99,11 @@ fun TodayScreen(
     onOpenSync: () -> Unit,
     /** Opens a quest's full history page (from its detail view). */
     onQuestHistory: (Long) -> Unit = {},
+    /**
+     * Set when this screen edits a past day (opened from the Day summary on Stats): a back arrow
+     * replaces the player bar. The Today tab leaves it null and always shows today.
+     */
+    onBack: (() -> Unit)? = null,
     vm: TodayViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -205,7 +207,18 @@ fun TodayScreen(
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.md, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(Space.stack),
         ) {
-            ui.game?.let { game -> item { PlayerBar(game) } }
+            val editing = vm.editing
+            if (editing != null) {
+                item(key = "editing") {
+                    ScreenHeader(
+                        "Edit check-ins", onBack = onBack, edge = 0.dp,
+                        subtitle = editing.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")) +
+                            " · your score is worked out again from them",
+                    )
+                }
+            } else {
+                ui.game?.let { game -> item { PlayerBar(game) } }
+            }
             val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
             // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
             // food can be read or has ever arrived.
@@ -220,7 +233,7 @@ fun TodayScreen(
                 item(key = "calorie-over") { CalorieOverWarning(limit, isToday = ui.date == today) }
             }
             // The one or two milestones closest to their date; the rest are under Settings → Goals & targets → Milestones.
-            val openMilestones = ledger?.milestones.orEmpty().forDisplay()
+            val openMilestones = if (editing != null) emptyList() else ledger?.milestones.orEmpty().forDisplay()
                 .filter { it.state == MilestoneState.OPEN }.take(2)
             items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
                 MilestoneCard(status, onClick = onMilestones)
@@ -232,7 +245,6 @@ fun TodayScreen(
                     DayStatusCards(daySummary, isToday = ui.date == today, onResume = vm::resumeFromPause)
                 }
             }
-            item { WeekStrip(ui.date, onSelect = vm::select) }
             if (ui.rows.any { it.habit.autoRule != AutoRule.None }) {
                 item { QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync) }
             }
@@ -577,50 +589,6 @@ fun heatColor(heat: HeatLevel): Color = when (heat) {
     HeatLevel.WARM -> Bbh.Hazmat
     HeatLevel.HOT -> Bbh.Rust
     HeatLevel.WANTED -> Bbh.Heat
-}
-
-@Composable
-private fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
-    val monday = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val today = LocalDate.now()
-    Column {
-        BbhCard(Modifier.fillMaxWidth(), contentPadding = Space.xs, spacing = 0.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onSelect(selected.minusWeeks(1)) }, Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.ChevronLeft, "Previous week", tint = Bbh.Muted)
-                }
-                (0L..6L).map { monday.plusDays(it) }.forEach { day ->
-                    val isSel = day == selected
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(Radius.md))
-                            .background(if (isSel) Bbh.Primary else Color.Transparent)
-                            .clickable { onSelect(day) }.padding(vertical = Space.sm - Space.xxs),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val ink = if (isSel) Color(0xFF00222F) else Bbh.Text
-                        Text(day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()), style = BbhType.Caption,
-                            color = if (isSel) ink.copy(alpha = .75f) else Bbh.Muted)
-                        Text("${day.dayOfMonth}", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = ink)
-                        Box(
-                            Modifier.size(5.dp).clip(CircleShape).background(
-                                when {
-                                    day != today -> Color.Transparent
-                                    isSel -> ink
-                                    else -> Bbh.Hazmat
-                                },
-                            ),
-                        )
-                    }
-                }
-                IconButton(onClick = { onSelect(selected.plusWeeks(1)) }, Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.ChevronRight, "Next week", tint = Bbh.Muted)
-                }
-            }
-        }
-        if (selected != today) {
-            TextButton(onClick = { onSelect(today) }) { Text("← Jump to today", color = Bbh.Primary) }
-        }
-    }
 }
 
 internal fun ago(at: Long): String {
