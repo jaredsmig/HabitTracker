@@ -50,6 +50,12 @@ data class HealthDay(
     val budgetOverspent: Int? = null,
     /** When YNAB was last checked that day (epoch millis). */
     val budgetCheckedAt: Long? = null,
+    /**
+     * Budget account id → the date it was last reconciled (null: never), as of the best check
+     * that day. Lets a reconcile quest watch one account or a group. Empty for days recorded
+     * before accounts were tracked one by one.
+     */
+    val reconciledOn: Map<String, LocalDate?> = emptyMap(),
 ) {
     /**
      * The date the least recently reconciled account was last reconciled, or null when an
