@@ -46,6 +46,36 @@ object Reminders {
         return Message("[SYSTEM] ${quests(left.size)} left", body)
     }
 
+    /**
+     * Evening, with the stakes: the heat midnight would add and how many more quests keep the
+     * level (or the banked shield). Reads the same numbers the replay will use tonight, so the
+     * reminder can't promise something midnight won't do. Null when nothing is left.
+     */
+    fun evening(ledger: Ledger): Message? {
+        val day = ledger.day(ledger.today)
+        val left = open(day)
+        if (left.isEmpty() || day == null) return null
+        val title = "[SYSTEM] ${quests(left.size)} left"
+        val share = day.doneShare
+        val judged = day.heatJudged
+        val safe = ledger.rules.safeShare
+        // Occurrences still to finish to reach the safe line (no level lost tonight).
+        val toSafe = if (share == null || judged == 0 || share >= safe - 1e-9) 0
+            else kotlin.math.ceil((safe - share) * judged - 1e-9).toInt().coerceIn(1, left.size)
+        val shieldCovers = toSafe > 0 && ledger.rules.shields && ledger.shields > 0
+        val heat = ledger.pendingHeat
+        val parts = mutableListOf<String>()
+        when {
+            shieldCovers -> parts += "Your shield covers tonight. Finish ${more(toSafe)} to keep it."
+            toSafe > 0 -> parts += "Finish ${more(toSafe)} to keep your level."
+        }
+        if (heat > 0) parts.add(0, "+$heat heat at midnight.")
+        if (parts.isEmpty()) parts += if (left.any { it.strict }) "Level is safe tonight." else "No heat at stake tonight."
+        return Message(title, parts.joinToString(" "))
+    }
+
+    private fun more(n: Int) = if (n == 1) "1 more" else "$n more"
+
     private fun clamp(minutesOfDay: Int) = minutesOfDay.coerceIn(0, 24 * 60 - 1)
 
     /** The next moment strictly after [now] when the clock reads [minutesOfDay]. */
