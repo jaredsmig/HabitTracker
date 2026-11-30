@@ -58,7 +58,16 @@ class TodayViewModel @Inject constructor(
 
     val ui: StateFlow<TodayUi> = combine(repo.state, selected) { game, date ->
         announce(game)
-        TodayUi(game, date, game.ledger.habitsOn(date, game.habits))
+        // Still-to-do first, then skipped/snoozed, then done — each group keeps your own order
+        // (sortedBy is stable).
+        val rows = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
+            when {
+                row.complete -> 2
+                row.skipped || row.snoozed -> 1
+                else -> 0
+            }
+        }
+        TodayUi(game, date, rows)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
     private var lastGame: GameState? = null

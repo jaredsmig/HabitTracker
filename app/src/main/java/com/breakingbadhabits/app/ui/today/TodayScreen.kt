@@ -143,6 +143,8 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     onCheck = { vm.tap(row) },
                     onSkip = { vm.mark(row, MarkKind.SKIP) },
                     onOptions = { actionsFor = true },
+                    // Slides to its new spot when checking it off moves it down the list.
+                    modifier = Modifier.animateItem(),
                 ) {
                 HabitRow(
                     row = row,
@@ -368,6 +370,7 @@ private fun SwipeRow(
     onCheck: () -> Unit,
     onSkip: () -> Unit,
     onOptions: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val offset = remember { Animatable(0f) }
@@ -378,7 +381,7 @@ private fun SwipeRow(
     val fling = with(density) { 1100.dp.toPx() } // px per second that counts as a quick swipe
 
     Box(
-        Modifier.fillMaxWidth().pointerInput(canCheck, canPark) {
+        modifier.fillMaxWidth().pointerInput(canCheck, canPark) {
             val tracker = VelocityTracker()
             detectHorizontalDragGestures(
                 onDragStart = { tracker.resetTracking() },
