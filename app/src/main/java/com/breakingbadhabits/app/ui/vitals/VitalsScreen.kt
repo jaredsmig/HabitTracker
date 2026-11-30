@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
 
 /**
  * The Stats charts for one period, worked out from the replay and the stored Health Connect days
@@ -159,8 +160,8 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
         when (status) {
             HealthStatus.CONNECTED -> QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync)
             HealthStatus.NEEDS_PERMISSION -> SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
-                Text("Let the app read steps, nutrition, weight and workouts. It never writes anything back.",
-                    style = BbhType.BodySmall)
+                LabelWithInfo("Reads steps, food, weight, workouts", "Let the app read steps, nutrition, weight " +
+                    "and workouts. It never writes anything back.", style = BbhType.BodySmall)
                 Button(onClick = { launcher.launch(vm.permissions) }) { Text("Connect Health Connect") }
             }
             HealthStatus.NEEDS_UPDATE -> SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {

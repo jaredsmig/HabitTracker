@@ -74,11 +74,13 @@ fun LookSection(vm: SettingsViewModel) {
         }
     }
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "CALORIE RING") {
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "CALORIE RING",
+        info = "Budget starts full and drains as you eat. Either way, going over the limit shows a red warning on Today.",
+    ) {
         CalorieRingStyle.entries.forEach { style ->
             OptionRow(style.label, style.blurb, selected = calorieRing == style, onClick = { vm.setCalorieRing(style) })
         }
-        Text("Either way, going over the limit shows a red warning on Today.", style = BbhType.Caption, color = Bbh.Muted)
     }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "XP POPUPS") {

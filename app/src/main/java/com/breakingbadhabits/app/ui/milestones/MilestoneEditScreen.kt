@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import javax.inject.Inject
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
 
 data class MilestoneForm(
     val loaded: Boolean = false,
@@ -198,7 +199,17 @@ fun MilestoneEditScreen(onDone: () -> Unit, vm: MilestoneEditViewModel = hiltVie
             }
         }
 
-        SystemPanel(title = "WHAT IT COUNTS") {
+        SystemPanel(
+            title = "WHAT IT COUNTS",
+            info = when (f.measure) {
+                MilestoneMeasure.WEIGHT -> "Your latest weigh-in from Health Connect. The target can be lower or higher."
+                MilestoneMeasure.MANUAL -> "Any number you update yourself: a lift, a balance, pages read."
+                MilestoneMeasure.STEPS_TOTAL -> "Steps from Health Connect, added up from today."
+                MilestoneMeasure.WORKOUT_MINUTES_TOTAL -> "Workout minutes from Health Connect, added up from today."
+                MilestoneMeasure.QUEST_COUNT -> "How many days you complete one quest, counted from today."
+                MilestoneMeasure.QUEST_STREAK -> "How many times in a row you complete one quest."
+            },
+        ) {
             if (isNew) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MilestoneMeasure.entries.forEach { m ->
@@ -208,17 +219,6 @@ fun MilestoneEditScreen(onDone: () -> Unit, vm: MilestoneEditViewModel = hiltVie
             } else {
                 Text(f.measure.label, fontWeight = FontWeight.SemiBold)
             }
-            Text(
-                when (f.measure) {
-                    MilestoneMeasure.WEIGHT -> "Your latest weigh-in from Health Connect. The target can be lower or higher."
-                    MilestoneMeasure.MANUAL -> "Any number you update yourself: a lift, a balance, pages read."
-                    MilestoneMeasure.STEPS_TOTAL -> "Steps from Health Connect, added up from today."
-                    MilestoneMeasure.WORKOUT_MINUTES_TOTAL -> "Workout minutes from Health Connect, added up from today."
-                    MilestoneMeasure.QUEST_COUNT -> "How many days you complete one quest, counted from today."
-                    MilestoneMeasure.QUEST_STREAK -> "How many times in a row you complete one quest."
-                },
-                color = Bbh.TextDim, fontSize = 13.sp,
-            )
             if (f.measure.needsQuest) {
                 if (isNew) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -268,11 +268,12 @@ fun MilestoneEditScreen(onDone: () -> Unit, vm: MilestoneEditViewModel = hiltVie
         }
 
         SystemPanel(title = "REWARD", accent = Bbh.Hazmat) {
-            Text("+${"%,d".format(f.reward)} XP for reaching it, and your heat is wiped to zero.", fontWeight = FontWeight.SemiBold)
-            Text(
-                if (f.fixedReward != null) "This continues an earlier milestone, so it's worth what that one left unpaid."
-                else "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs. Longer milestones pay more.",
-                color = Bbh.TextDim, fontSize = 12.sp,
+            LabelWithInfo(
+                "+${"%,d".format(f.reward)} XP and heat wiped to zero",
+                (if (f.fixedReward != null) "This continues an earlier milestone, so it's worth what that one left unpaid."
+                else "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs. Longer milestones pay more.") +
+                    " Reaching it also wipes your heat to zero.",
+                fontWeight = FontWeight.SemiBold, infoTitle = "How the reward is set",
             )
         }
 

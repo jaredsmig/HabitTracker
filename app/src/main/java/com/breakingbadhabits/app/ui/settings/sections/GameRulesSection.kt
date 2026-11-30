@@ -28,6 +28,9 @@ import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.core.Difficulty
+import com.breakingbadhabits.app.ui.components.InfoTip
+import com.breakingbadhabits.core.HeatLevel
+import androidx.compose.ui.Alignment
 
 /** Game rules: the difficulty, pausing, and the guide to how it all works. */
 @Composable
@@ -36,16 +39,18 @@ fun GameRulesSection(vm: SettingsViewModel) {
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "DIFFICULTY") {
-        Text("Every tier earns XP the same way. The tier sets what a weak day costs and the ways back. " +
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "DIFFICULTY",
+        info = "Every tier earns XP the same way. The tier sets what a weak day costs and the ways back. " +
             "Switching re-scores your whole history under the new tier; you can switch back.",
-            color = Bbh.TextDim, fontSize = 12.sp)
+    ) {
         Difficulty.entries.forEach { tier ->
             OptionRow(
                 title = "${tier.title} (${tier.kind})",
-                blurb = tier.blurb,
+                blurb = tierLine(tier),
                 selected = difficulty == tier,
                 onClick = { vm.setDifficulty(tier) },
+                info = tier.blurb,
             )
         }
     }
@@ -54,10 +59,26 @@ fun GameRulesSection(vm: SettingsViewModel) {
         PauseControl(pausedUntil, onPause = vm::pause, onResume = vm::resume)
     }
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "HOW IT WORKS") {
-        Text("XP, levels, heat, shields and streaks, explained in one page.", color = Bbh.TextDim, fontSize = 12.sp)
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "HOW IT WORKS",
+        info = "XP, levels, heat, shields and streaks, explained in one page.",
+    ) {
         OutlinedButton(onClick = { guide = true }) { Text("How the game works") }
     }
 
     if (guide) GameGuideDialog(rules = difficulty.rules, onDismiss = { guide = false })
+}
+
+/**
+ * A tier in one short line: its shields and its worst heat tax. Every other number (heat fade, the
+ * XP a weak day loses, redemption, missing data) is in the ⓘ, which shows the full [Difficulty.blurb].
+ */
+private fun tierLine(tier: Difficulty): String {
+    val r = tier.rules
+    val shields = when {
+        !r.shields -> "No shields"
+        r.maxShields == 1 -> "1 shield"
+        else -> "Up to ${r.maxShields} shields"
+    }
+    return "$shields · heat tax up to −${r.taxPercent(HeatLevel.WANTED)}%" + if (r.redemption) " · redemption" else ""
 }

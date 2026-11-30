@@ -66,6 +66,9 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDate
 import javax.inject.Inject
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
+import com.breakingbadhabits.app.ui.components.HintLine
+import com.breakingbadhabits.app.ui.components.InfoTip
 
 @HiltViewModel
 class CharacterViewModel @Inject constructor(
@@ -180,43 +183,43 @@ private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<H
             Spacer(Modifier.width(Space.sm))
             Text("for a good day: everything due, done", style = BbhType.Body, color = Bbh.Text)
         }
-        Text("Perfect day: +${Leveling.PERFECT_BONUS}", style = BbhType.Body, color = Bbh.Cash,
-            fontWeight = FontWeight.SemiBold)
-        Text(
+        LabelWithInfo(
+            "Perfect day: +${Leveling.PERFECT_BONUS}",
             "A day pays its share done: 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good day is " +
                 "${Leveling.GOOD_DAY_XP}, so adding quests never earns more. A skip counts two thirds. The " +
                 "perfect-day +${Leveling.PERFECT_BONUS} is the only bonus; targets are measures, and milestones pay " +
                 "their own one-off reward.",
-            style = BbhType.Caption, color = Bbh.Muted,
+            color = Bbh.Cash, fontWeight = FontWeight.SemiBold, infoTitle = "How a day pays",
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             StatTile("+" + count.format(todayXp), "XP today", Modifier.weight(1f), color = Bbh.Primary)
             StatTile(share?.let { "${Math.round(it * 100)}%" } ?: "—", "Done today", Modifier.weight(1f), color = Bbh.Crystal)
             StatTile(count.format(ledger.level.xpToGo), "XP to level $next", Modifier.weight(1f), color = Bbh.Hazmat)
         }
+        val levelCost = "A level costs good days: ${Leveling.daysNumber(Leveling.goodDays(1))} for level 1, " +
+            "${Leveling.daysNumber(Leveling.goodDays(5))} at level 5, ${Leveling.daysNumber(Leveling.goodDays(10))} " +
+            "at level 10, ${Leveling.daysNumber(Leveling.goodDays(20))} at level 20, then one more each level."
         if (daysLeft != null) {
-            Text("${Leveling.goodDaysText(daysLeft)} to Level $next", style = BbhType.Body, color = Bbh.Hazmat,
-                fontWeight = FontWeight.SemiBold)
+            LabelWithInfo("${Leveling.goodDaysText(daysLeft)} to Level $next", levelCost, color = Bbh.Hazmat,
+                fontWeight = FontWeight.SemiBold, infoTitle = "What a level costs")
+        } else {
+            HintLine("What a level costs", levelCost)
         }
-        Text(
-            "A level costs good days: ${Leveling.daysNumber(Leveling.goodDays(1))} for level 1, " +
-                "${Leveling.daysNumber(Leveling.goodDays(5))} at level 5, ${Leveling.daysNumber(Leveling.goodDays(10))} " +
-                "at level 10, ${Leveling.daysNumber(Leveling.goodDays(20))} at level 20, then one more each level.",
-            style = BbhType.Caption, color = Bbh.Muted,
-        )
         if (tax > 0) {
-            Text(
-                "Heat tax: −$tax% while ${todayHeat.label}. A good day pays " +
-                    "${Math.round(Leveling.GOOD_DAY_XP * multiplier)} XP until you cool off.",
+            LabelWithInfo(
+                "Heat tax: −$tax% while ${todayHeat.label}",
+                "A good day pays ${Math.round(Leveling.GOOD_DAY_XP * multiplier)} XP until you cool off.",
                 style = BbhType.BodySmall, color = heatColor(todayHeat), fontWeight = FontWeight.SemiBold,
             )
         }
-        Text(
-            "${rules.difficulty.title}: ${rules.decaySummary}. At your level a blank day costs " +
-                "${Math.round(Leveling.xpToNext(ledger.level.level) * rules.decayShare)} XP." +
-                if (ledger.tonightLoss > 0) " Tonight: −${ledger.tonightLoss} XP if the day ended now." else "",
+        val blankCost = Math.round(Leveling.xpToNext(ledger.level.level) * rules.decayShare)
+        LabelWithInfo(
+            if (ledger.tonightLoss > 0) "Tonight: −${ledger.tonightLoss} XP if the day ended now"
+            else "A blank day costs $blankCost XP",
+            "${rules.difficulty.title}: ${rules.decaySummary}. At your level a blank day costs $blankCost XP.",
             style = BbhType.Caption, color = if (ledger.tonightLoss > 0) Bbh.Danger else Bbh.Muted,
             fontWeight = if (ledger.tonightLoss > 0) FontWeight.SemiBold else FontWeight.Normal,
+            infoTitle = "Weak days",
         )
     }
 }
@@ -231,40 +234,40 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
             Text("${ledger.heat} / 100", style = BbhType.Caption, color = Bbh.Muted)
         }
         MeterBar(ledger.heat / 100f, color = heatColor(level))
-        Text(rules.blurb(level), color = Bbh.Text, style = BbhType.BodySmall)
-        Text(
+        LabelWithInfo(
+            rules.blurb(level),
             "A day with everything missed adds ${Ledger.HEAT_FOR_BLANK_DAY}; half missed adds " +
                 "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. A skip costs a third of a miss. A perfect day burns off " +
                 "${Ledger.HEAT_COOL_PERFECT}; any work burns off ${Ledger.HEAT_COOL_ACTIVE}." +
                 if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
-            color = Bbh.Muted, style = BbhType.Caption,
+            style = BbhType.BodySmall, infoTitle = "How heat moves",
         )
         // The one way to lose progress, set apart: weak days.
-        Text(
-            "A day below ${Math.round(rules.safeShare * 100)}% done loses XP: ${rules.decaySummary}. Lose enough " +
-                "and you can drop a level.",
-            color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold,
+        LabelWithInfo(
+            "A day below ${Math.round(rules.safeShare * 100)}% done loses XP",
+            "${rules.decaySummary.replaceFirstChar { it.uppercase() }}. Lose enough and you can drop a level.",
+            color = Bbh.Danger, style = BbhType.Caption, fontWeight = FontWeight.SemiBold, infoTitle = "Weak days",
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-                .background(Bbh.Danger.copy(alpha = .12f)).padding(Space.sm),
+                .background(Bbh.Danger.copy(alpha = .12f)).padding(horizontal = Space.sm, vertical = Space.xxs),
         )
         rules.shieldChip(ledger.shields, ledger.shieldProgress)?.let { chip ->
-            Text("$chip · hold ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
-            Text(
+            LabelWithInfo(
+                "$chip · hold ${rules.maxShields}",
                 "A strong day is ${Math.round(Leveling.STRONG_SHARE * 100)}% done or more; one shield per " +
                     "${rules.shieldRule}. A shield is spent on its own on a day below " +
                     "${Math.round(rules.safeShare * 100)}%: no XP lost, no heat for the misses, no broken streaks.",
-                color = Bbh.Muted, style = BbhType.Caption,
+                fontWeight = FontWeight.Bold, color = Bbh.Crystal, infoTitle = "Shields",
             )
         }
         if (rules.redemption) {
-            Text(
+            HintLine(
+                "Redemption at ${rules.redemptionFromHeat}+ heat",
                 "At ${rules.redemptionFromHeat} heat or more, finishing ${rules.redemptionQuests} quests in a day burns " +
                     "off ${rules.redemptionCool} extra.",
-                color = Bbh.Muted, style = BbhType.Caption,
             )
         }
         ledger.purity?.let { Text("Purity (last 7 days): %.1f%%".format(it), color = Bbh.Crystal) }
-        Text("Difficulty: ${rules.difficulty.title}. Change it in Settings → Game rules.", color = Bbh.TextDim, fontSize = 12.sp)
+        HintLine("Difficulty: ${rules.difficulty.title}", "Change it in Settings → Game rules.")
         PauseControl(pausedUntil, onPause, onResume)
     }
 }

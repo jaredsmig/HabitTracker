@@ -47,6 +47,8 @@ import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.Schedule
 import java.time.LocalDate
+import com.breakingbadhabits.app.ui.components.HintLine
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
 
 /**
  * Sync & connections: the one place for everything about syncing. A Sync now button with each
@@ -73,12 +75,12 @@ fun SyncSection(vm: SettingsViewModel) {
 
     SystemPanel(Modifier.fillMaxWidth(), title = "BACKGROUND SYNC") {
         if (AppChannel.isLab) {
-            Text("BBH Lab saves nothing, so it doesn't sync in the background. The real app does, every hour.",
-                style = BbhType.BodySmall)
+            LabelWithInfo("Off in BBH Lab", "BBH Lab saves nothing, so it doesn't sync in the background. " +
+                "The real app does, every hour.", style = BbhType.BodySmall)
         } else {
-            Text("About once an hour, even with the app closed, the app reads Health Connect and YNAB so " +
-                "automatic quests and targets fill in by themselves. It waits while the battery is low.",
-                style = BbhType.BodySmall)
+            LabelWithInfo("About once an hour", "About once an hour, even with the app closed, the app reads " +
+                "Health Connect and YNAB so automatic quests and targets fill in by themselves. It waits while " +
+                "the battery is low.", style = BbhType.BodySmall)
         }
     }
 }
@@ -104,8 +106,8 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
     SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
         when (status) {
             HealthStatus.CONNECTED -> {
-                Text("Connected. Steps, food (Cronometer), weight and workouts sync each time you open the app.",
-                    style = BbhType.BodySmall)
+                LabelWithInfo("Connected", "Steps, food (Cronometer), weight and workouts sync each time you " +
+                    "open the app.", style = BbhType.BodySmall, fontWeight = FontWeight.SemiBold)
                 OutlinedButton(onClick = {
                     // (A new data type added by an update shows as not allowed until you grant it.)
                     // All granted → the HC dialog has nothing to ask and returns at once, which
@@ -115,8 +117,8 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
                 }) { Text("Permissions") }
             }
             HealthStatus.NEEDS_PERMISSION -> {
-                Text("Let the app read steps, nutrition, weight and workouts. It never writes anything back.",
-                    style = BbhType.BodySmall)
+                LabelWithInfo("Reads steps, food, weight, workouts", "Let the app read steps, nutrition, weight " +
+                    "and workouts. It never writes anything back.", style = BbhType.BodySmall)
                 Button(onClick = { launcher.launch(vm.healthPermissions) }) { Text("Connect Health Connect") }
             }
             HealthStatus.NEEDS_UPDATE -> Text("Health Connect needs an update from the Play Store first.", style = BbhType.BodySmall)
@@ -125,18 +127,18 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
         if (status == HealthStatus.CONNECTED) {
             when (background) {
                 BackgroundAccess.GRANTED ->
-                    Text("✓ Background sync is on: quests and targets update about hourly with the app closed.",
-                        style = BbhType.Caption, color = Bbh.Success)
+                    LabelWithInfo("✓ Background sync on", "Quests and targets update about hourly with the " +
+                        "app closed.", style = BbhType.Caption, color = Bbh.Success)
                 BackgroundAccess.NOT_GRANTED -> {
-                    Text("Background sync is off. Allow it and quests can complete themselves without " +
-                        "opening the app.", color = Bbh.Hazmat, style = BbhType.Caption)
+                    LabelWithInfo("Background sync is off", "Allow it and quests can complete themselves " +
+                        "without opening the app.", color = Bbh.Hazmat, style = BbhType.Caption)
                     OutlinedButton(onClick = { backgroundLauncher.launch(vm.backgroundPermission) }) {
                         Text("Allow background sync")
                     }
                 }
                 BackgroundAccess.UNSUPPORTED ->
-                    Text("This phone's Health Connect can't be read in the background, so syncing happens " +
-                        "when you open the app.", color = Bbh.Muted, style = BbhType.Caption)
+                    HintLine("Syncs when you open the app", "This phone's Health Connect can't be read in the " +
+                        "background, so syncing happens when you open the app.")
             }
         }
         report?.let { r ->
@@ -162,8 +164,7 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
                 )
             }
         }
-        Text("In Cronometer: Settings → Health Connect → turn on nutrition export.", color = Bbh.Muted,
-            style = BbhType.Caption)
+        HintLine("How to set up Cronometer", "In Cronometer: Settings → Health Connect → turn on nutrition export.")
     }
 }
 
@@ -171,16 +172,19 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
 @Composable
 private fun FoodPanel(vm: SettingsViewModel) {
     val food by vm.todayFood.collectAsStateWithLifecycle()
-    SystemPanel(Modifier.fillMaxWidth(), title = "TODAY'S FOOD FROM CRONOMETER") {
-        Text("Cronometer doesn't send meal names to Health Connect, so the app doesn't guess meals.",
-            style = BbhType.Caption, color = Bbh.Muted)
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "TODAY'S FOOD FROM CRONOMETER",
+        info = "Each record exactly as it arrived. Cronometer doesn't send meal names to Health Connect, so the " +
+            "app doesn't guess meals.",
+    ) {
         if (food.isEmpty()) {
-            Text("Nothing from Health Connect yet today. Log something in Cronometer, open Cronometer once so it " +
-                "exports, then tap Sync now.", color = Bbh.Muted, style = BbhType.BodySmall)
+            LabelWithInfo("Nothing yet today", "Log something in Cronometer, open Cronometer once so it exports, " +
+                "then tap Sync now.", style = BbhType.BodySmall, color = Bbh.Muted)
         } else {
             val kcal = food.sumOf { it.kcal ?: 0.0 }
-            Text("${food.size} record${if (food.size == 1) "" else "s"} · %,.0f kcal".format(kcal),
-                style = BbhType.Body, fontWeight = FontWeight.Bold)
+            LabelWithInfo("${food.size} record${if (food.size == 1) "" else "s"} · %,.0f kcal".format(kcal),
+                "Records with no calories (a vitamin, say) don't count as food.",
+                fontWeight = FontWeight.Bold, infoTitle = "What counts")
             val fmt = DateTimeFormatter.ofPattern("h:mm a")
             food.take(60).forEach { e ->
                 Column(
@@ -195,8 +199,6 @@ private fun FoodPanel(vm: SettingsViewModel) {
                     Text("from ${e.source}", style = BbhType.Caption, color = Bbh.Muted)
                 }
             }
-            Text("Records with no calories (a vitamin, say) don't count as food.", style = BbhType.Caption,
-                color = Bbh.Muted)
         }
     }
 }
@@ -207,13 +209,15 @@ private fun YnabPanel(vm: SettingsViewModel) {
     val ynab by vm.ynab.collectAsStateWithLifecycle()
     val ynabQuests by vm.ynabQuests.collectAsStateWithLifecycle()
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "YNAB") {
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "YNAB",
+        info = "Lets a quest complete itself when YNAB has nothing left to categorize, or when your accounts are " +
+            "reconciled. The app only reads from YNAB; it never changes your budget.",
+    ) {
         if (!ynab.connected) {
-            Text("Lets a quest complete itself when YNAB has nothing left to categorize, or when your accounts " +
-                "are reconciled. The app only reads from YNAB; it never changes your budget.", fontSize = 13.sp)
-            Text("In YNAB: Account Settings → Developer Settings → New Token. Paste it here. It gives full access " +
-                "to your budget, so it is stored encrypted on this phone only and never leaves it.",
-                color = Bbh.TextDim, fontSize = 12.sp)
+            LabelWithInfo("How to set up", "In YNAB: Account Settings → Developer Settings → New Token. Paste it " +
+                "here. It gives full access to your budget, so it is stored encrypted on this phone only and " +
+                "never leaves it.", style = BbhType.BodySmall)
             var token by remember { mutableStateOf("") }
             OutlinedTextField(
                 value = token, onValueChange = { token = it.trim() }, singleLine = true,
@@ -234,10 +238,9 @@ private fun YnabPanel(vm: SettingsViewModel) {
                     }
                 }
             }
-            Text(
-                "Checked " + (ynab.checkedAt?.let { agoText(it) } ?: "not yet") +
-                    ". It checks by itself when the app opens (at most every 10 minutes).",
-                color = Bbh.TextDim, fontSize = 12.sp,
+            HintLine(
+                "Checked " + (ynab.checkedAt?.let { agoText(it) } ?: "not yet"),
+                "It checks by itself when the app opens (at most every 10 minutes).",
             )
             ynab.lastCheck?.let { check ->
                 Text("WHAT IT SEES", color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -262,9 +265,9 @@ private fun YnabPanel(vm: SettingsViewModel) {
                 OutlinedButton(onClick = vm::disconnectYnab) { Text("Disconnect") }
             }
 
-            Text("QUESTS", color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text("These complete themselves from what YNAB says; they can't be checked by hand.",
-                color = Bbh.TextDim, fontSize = 12.sp)
+            LabelWithInfo("QUESTS", "These complete themselves from what YNAB says; they can't be checked by " +
+                "hand. To change how often or which accounts, edit the quest on Today.",
+                color = Bbh.Crystal, style = BbhType.Caption, fontWeight = FontWeight.Bold, infoTitle = "YNAB quests")
             val clean = ynabQuests.filter { it.autoRule == AutoRule.BudgetClean }
             val recon = ynabQuests.filter { it.autoRule is AutoRule.BudgetReconciled }
             (clean + recon).forEach { h ->
@@ -273,15 +276,15 @@ private fun YnabPanel(vm: SettingsViewModel) {
                     fontSize = 13.sp)
             }
             if (clean.isEmpty()) {
-                Text("💰 Categorize & cover: done each day nothing is uncategorized, unapproved or overspent.",
-                    fontSize = 13.sp)
+                LabelWithInfo("💰 Categorize & cover", "Done each day nothing is uncategorized, unapproved or " +
+                    "overspent.", style = BbhType.BodySmall)
                 OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetClean, Schedule.Daily) }) {
                     Text("Add daily quest")
                 }
             }
-            Text("🧾 Reconcile accounts: done once its accounts are all reconciled since the week (or month) " +
-                "began. Add one per account or group, and pick the accounts in each quest's editor.",
-                fontSize = 13.sp)
+            LabelWithInfo("🧾 Reconcile accounts", "Done once its accounts are all reconciled since the week (or " +
+                "month) began. Add one per account or group, and pick the accounts in each quest's editor.",
+                style = BbhType.BodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled(), Schedule.TimesPerWeek(1)) }) {
                     Text("Weekly")
@@ -290,7 +293,6 @@ private fun YnabPanel(vm: SettingsViewModel) {
                     Text("Monthly")
                 }
             }
-            Text("To change how often or which accounts, edit the quest on Today.", color = Bbh.TextDim, fontSize = 12.sp)
         }
         ynab.error?.let { Text(it, color = Bbh.Heat, fontSize = 12.sp) }
     }

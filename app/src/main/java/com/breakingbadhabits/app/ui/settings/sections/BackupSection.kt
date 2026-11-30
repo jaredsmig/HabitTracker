@@ -24,6 +24,8 @@ import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.components.LabelWithInfo
+import com.breakingbadhabits.app.ui.theme.BbhType
 
 /** Backup: export your progress to a file, or replace it from one. */
 @Composable
@@ -38,9 +40,9 @@ fun BackupSection(vm: SettingsViewModel) {
     }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "BACKUP") {
-        Text("Android backs this app up to your Google account automatically when Backup is on in the " +
-            "phone's settings, and restores it when you reinstall on a new phone. For a copy you control, " +
-            "export a file:", fontSize = 13.sp)
+        LabelWithInfo("Export a copy you control", "Android backs this app up to your Google account " +
+            "automatically when Backup is on in the phone's settings, and restores it when you reinstall on a new " +
+            "phone. For a copy you control, export a file.", style = BbhType.BodySmall, infoTitle = "Backups")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { exporter.launch(vm.backupFileName()) }) { Text("Export progress") }
             OutlinedButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {

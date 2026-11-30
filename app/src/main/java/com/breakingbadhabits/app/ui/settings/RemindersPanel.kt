@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.breakingbadhabits.app.ui.components.HintLine
 
 @HiltViewModel
 class RemindersViewModel @Inject constructor(
@@ -148,11 +149,10 @@ fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
                 }
             }) { Text("Open notification settings") }
         }
-        Text(
-            "Times are approximate: Android may deliver a reminder a little late to save battery. " +
-                "A reminder shows quest counts only." +
+        HintLine(
+            "Times are approximate",
+            "Android may deliver a reminder a little late to save battery. A reminder shows quest counts only." +
                 if (AppChannel.isLab) " In BBH Lab they are marked TEST." else "",
-            color = Bbh.TextDim, fontSize = 12.sp,
         )
     }
 }
