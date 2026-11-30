@@ -145,7 +145,6 @@ fun SettingsPage(
     section: SettingsSection,
     onBack: () -> Unit,
     onBackToMain: () -> Unit,
-    onOpenVitals: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(section.title, onBack = onBack)
@@ -160,7 +159,7 @@ fun SettingsPage(
                 verticalArrangement = Arrangement.spacedBy(Space.stack),
             ) {
                 when (section) {
-                    SettingsSection.SYNC -> SyncSection(vm, onOpenVitals)
+                    SettingsSection.SYNC -> SyncSection(vm)
                     SettingsSection.GOALS -> GoalsSection(vm)
                     SettingsSection.REMINDERS -> RemindersPanel()
                     SettingsSection.RULES -> GameRulesSection(vm)

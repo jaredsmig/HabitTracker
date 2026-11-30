@@ -44,8 +44,10 @@ fun GoalsSection(vm: SettingsViewModel) {
                     Text(t.kind.label, fontWeight = FontWeight.SemiBold)
                     Text(if (t.kind.atMost) "stay at or under" else "reach at least", color = Bbh.TextDim, fontSize = 11.sp)
                 }
-                // Holds its own text while you type, so "1", "10", "100" are all typable.
-                var text by remember(t.kind) { mutableStateOf(t.goal.toString()) }
+                // Holds its own text while you type, so "1", "10", "100" are all typable. Keyed on the
+                // goal too: the targets start as the defaults until the saved ones load, and keying
+                // on the kind alone kept showing the default.
+                var text by remember(t.kind, t.goal) { mutableStateOf(t.goal.toString()) }
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v ->

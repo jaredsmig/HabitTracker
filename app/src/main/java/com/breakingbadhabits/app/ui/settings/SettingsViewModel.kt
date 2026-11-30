@@ -8,6 +8,12 @@ import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.budget.PlanDto
 import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.app.data.budget.YnabState
+import com.breakingbadhabits.app.data.health.BackgroundAccess
+import com.breakingbadhabits.app.data.health.FoodEntry
+import com.breakingbadhabits.app.data.health.HealthConnectManager
+import com.breakingbadhabits.app.data.health.HealthStatus
+import com.breakingbadhabits.app.data.sync.SyncCenter
+import com.breakingbadhabits.app.data.sync.SyncStatus
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.ReminderSettings
 import com.breakingbadhabits.app.data.settings.SettingsRepository
@@ -53,8 +59,35 @@ class SettingsViewModel @Inject constructor(
     private val ynabRepo: YnabRepository,
     private val habits: HabitRepository,
     private val updates: UpdateRepository,
+    private val health: HealthConnectManager,
+    private val syncCenter: SyncCenter,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    // ---- Sync & connections: everything about Health Connect, YNAB and syncing lives on that page.
+    val sync: StateFlow<SyncStatus> =
+        syncCenter.status.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncStatus())
+
+    fun syncNow() = syncCenter.syncNow()
+
+    val healthStatus: StateFlow<HealthStatus> = health.status
+    val healthBackground: StateFlow<BackgroundAccess> = health.background
+    val todayFood: StateFlow<List<FoodEntry>> = health.todayFood
+    val healthPermissionContract = health.permissionContract()
+    val healthPermissions = health.permissions
+    val backgroundPermission = setOf(health.backgroundPermission)
+
+    /** Re-read what Health Connect allows; after the permission dialog, or on opening the page. */
+    fun refreshHealth() {
+        viewModelScope.launch {
+            health.refreshStatus()
+            health.refreshBackgroundAccess()
+        }
+    }
+
+    fun openHealthConnect(activity: Context) {
+        runCatching { activity.startActivity(health.settingsIntent()) }
+    }
+
     val ynab: StateFlow<YnabState> = ynabRepo.state
 
     /** The quests already driven by YNAB, so Settings can offer to add the missing ones. */

@@ -112,6 +112,12 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         nav.navigate(SettingsSection.LAB.route) { launchSingleTop = true }
     }
 
+    // Everything about syncing lives in Settings → Sync & connections; Today and Vitals link there.
+    fun openSyncSettings() {
+        go("settings")
+        nav.navigate(SettingsSection.SYNC.route) { launchSingleTop = true }
+    }
+
     Scaffold(
         containerColor = Bbh.Background,
         topBar = {
@@ -185,6 +191,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 TodayScreen(
                     onEdit = { id -> nav.navigate("edit/$id") },
                     onMilestones = { nav.navigate("milestones") },
+                    onOpenSync = { openSyncSettings() },
                 )
             }
             composable("settings") {
@@ -196,15 +203,6 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                         section = section,
                         onBack = { nav.popBackStack() },
                         onBackToMain = onBackToMain,
-                        // Not go(): that would keep this page as the Settings tab's saved place,
-                        // and the tab would reopen here instead of on its menu.
-                        onOpenVitals = {
-                            nav.navigate("vitals") {
-                                popUpTo(nav.graph.findStartDestination().id)
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
                     )
                 }
             }
@@ -227,7 +225,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("milestoneEdit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 MilestoneEditScreen(onDone = { nav.popBackStack() })
             }
-            composable("vitals") { VitalsScreen() }
+            composable("vitals") { VitalsScreen(onOpenSync = { openSyncSettings() }) }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 EditHabitScreen(onDone = { nav.popBackStack() })
             }

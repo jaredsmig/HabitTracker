@@ -60,6 +60,7 @@ import com.breakingbadhabits.app.ui.components.Chip
 import com.breakingbadhabits.app.ui.components.DayStatusCards
 import com.breakingbadhabits.app.ui.components.EmptyState
 import com.breakingbadhabits.app.ui.components.MeterBar
+import com.breakingbadhabits.app.ui.components.QuickSyncLine
 import com.breakingbadhabits.app.ui.components.Reward
 import com.breakingbadhabits.app.ui.components.RewardPopup
 import com.breakingbadhabits.app.ui.components.TargetsStrip
@@ -91,6 +92,8 @@ import java.util.Locale
 fun TodayScreen(
     onEdit: (Long) -> Unit,
     onMilestones: () -> Unit,
+    /** Opens Settings → Sync & connections, where everything about syncing lives. */
+    onOpenSync: () -> Unit,
     vm: TodayViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -99,7 +102,6 @@ fun TodayScreen(
     val sync by vm.sync.collectAsStateWithLifecycle()
     /** The quest whose detail view is open, by id: the row itself is looked up fresh each time. */
     var detailId by remember { mutableStateOf<Long?>(null) }
-    var syncPanel by remember { mutableStateOf(false) }
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
     var levelLost by remember { mutableStateOf<SystemEvent.LevelLost?>(null) }
@@ -195,7 +197,7 @@ fun TodayScreen(
             }
             item { WeekStrip(ui.date, onSelect = vm::select) }
             if (ui.rows.any { it.habit.autoRule != AutoRule.None }) {
-                item { SyncLine(sync, onSync = vm::syncNow, onOpen = { syncPanel = true }) }
+                item { QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync) }
             }
             item {
                 DayHeader(
@@ -280,18 +282,6 @@ fun TodayScreen(
             }
         }
         RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
-    }
-
-    if (syncPanel) {
-        SyncDialog(
-            sync = sync,
-            day = ui.game?.health?.get(LocalDate.now()),
-            autoRows = ui.rows.filter { it.habit.autoRule != AutoRule.None },
-            autoStatus = ui.autoStatus,
-            showingToday = ui.date == LocalDate.now(),
-            onSync = vm::syncNow,
-            onDismiss = { syncPanel = false },
-        )
     }
 
     val detailRow: HabitDay? = detailId?.let { id -> ui.allRows.firstOrNull { it.habit.id == id } }
@@ -534,146 +524,6 @@ private fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
             TextButton(onClick = { onSelect(today) }) { Text("← Jump to today", color = Bbh.Primary) }
         }
     }
-}
-
-/** "Synced: Health Connect 3m ago · YNAB 5m ago" with a Sync button. Tap the line for details. */
-@Composable
-private fun SyncLine(sync: SyncStatus, onSync: () -> Unit, onOpen: () -> Unit) {
-    val parts = buildList {
-        add("Health Connect " + (sync.healthAt?.let(::ago) ?: "not synced yet"))
-        if (sync.ynabConnected) add("YNAB " + (sync.ynabAt?.let(::ago) ?: "not checked yet"))
-    }
-    val error = sync.ynabError ?: sync.healthError
-    val shape = RoundedCornerShape(Radius.md)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Bbh.Surface1).border(1.dp, Bbh.Outline, shape)
-            .clickable(onClick = onOpen).padding(start = Space.md, end = Space.xs, top = Space.xs, bottom = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            if (sync.phase != null) {
-                Text("⟳ " + sync.phase, color = Bbh.Primary, style = BbhType.Caption, fontWeight = FontWeight.Bold)
-            } else {
-                Text("⚡ Synced: " + parts.joinToString(" · "), color = Bbh.Muted, style = BbhType.Caption)
-            }
-            if (error != null) Text(error, color = Bbh.Hazmat, style = BbhType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("Tap for what each source sent", color = Bbh.Muted.copy(alpha = .75f), fontSize = 11.sp)
-        }
-        TextButton(onClick = onSync, enabled = !sync.busy) {
-            Icon(Icons.Filled.Refresh, null, tint = if (sync.busy) Bbh.TextDim else Bbh.Crystal, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(if (sync.busy) "Syncing" else "Sync", color = if (sync.busy) Bbh.TextDim else Bbh.Crystal)
-        }
-    }
-}
-
-/**
- * Everything the automatic sources said, in one place: what Health Connect is allowed to read and
- * what arrived today, what YNAB counted, and what that means for each automatic quest.
- */
-@Composable
-private fun SyncDialog(
-    sync: SyncStatus,
-    day: com.breakingbadhabits.core.HealthDay?,
-    autoRows: List<HabitDay>,
-    autoStatus: Map<Long, String>,
-    showingToday: Boolean,
-    onSync: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        dismissButton = {
-            TextButton(onClick = onSync, enabled = !sync.busy) { Text(if (sync.busy) "Syncing…" else "Sync now") }
-        },
-        title = { Text("[SYSTEM] SYNC", fontFamily = SystemFont, color = Bbh.Crystal) },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (sync.phase != null) item {
-                    Text("⟳ " + sync.phase, color = Bbh.Crystal, fontWeight = FontWeight.Bold)
-                }
-                item { SyncHeading("HEALTH CONNECT", sync.healthAt) }
-                val report = sync.report
-                if (report?.error != null) item { Text(report.error, color = Bbh.Hazmat, fontSize = 13.sp) }
-                if (report != null && report.granted.isNotEmpty()) {
-                    items(report.granted.entries.toList(), key = { "hc-" + it.key }) { (kind, allowed) ->
-                        val days = report.found[kind] ?: 0
-                        SyncFact(
-                            ok = allowed && days > 0,
-                            text = "$kind: " + when {
-                                !allowed -> "not allowed (grant it on Vitals)"
-                                days == 0 -> "allowed, nothing in the last ${report.days} days"
-                                else -> "found on $days of the last ${report.days} days"
-                            },
-                        )
-                    }
-                }
-                item {
-                    val today = buildList {
-                        day?.steps?.let { add("%,d steps".format(it)) }
-                        if (day != null && (day.mealsLogged > 0 || day.caloriesIn != null)) {
-                            add("${day.mealsLogged} meal${if (day.mealsLogged == 1) "" else "s"}" +
-                                (day.caloriesIn?.let { " · %,.0f kcal".format(it) } ?: ""))
-                        }
-                        day?.weightLb?.let { add("weighed %.1f lb".format(it)) }
-                        if (day != null && day.exercises.isNotEmpty()) add(day.exercises.joinToString { it.label })
-                    }
-                    Text("Today: " + (today.joinToString(" · ").ifEmpty { "nothing yet" }), fontSize = 13.sp)
-                }
-                item { SyncHeading("YNAB", sync.ynabAt) }
-                val y = sync.ynab
-                if (!y.connected) {
-                    item { Text("Not connected. Settings → YNAB to connect.", color = Bbh.TextDim, fontSize = 13.sp) }
-                } else {
-                    y.error?.let { item { Text(it, color = Bbh.Hazmat, fontSize = 13.sp) } }
-                    y.lastCheck?.let { c ->
-                        item { SyncFact(c.uncategorized == 0, "Uncategorized: ${c.uncategorized}") }
-                        items(y.uncategorizedItems.take(10)) { SyncDetail(it) }
-                        item { SyncFact(c.unapproved == 0, "Unapproved: ${c.unapproved}") }
-                        items(y.unapprovedItems.take(10)) { SyncDetail(it) }
-                        item { SyncFact(c.overspent == 0, "Overspent categories: ${c.overspent}") }
-                        items(y.overspentItems) { SyncDetail(it) }
-                        items(c.accounts, key = { "acct-" + it.name }) { a ->
-                            SyncFact(a.lastReconciled != null,
-                                "${a.name}: reconciled " + (a.lastReconciled?.format(DateTimeFormatter.ofPattern("MMM d")) ?: "never"))
-                        }
-                    }
-                }
-                if (autoRows.isNotEmpty()) {
-                    item {
-                        Text(if (showingToday) "AUTOMATIC QUESTS" else "AUTOMATIC QUESTS (day shown)",
-                            color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 8.dp))
-                    }
-                    items(autoRows, key = { "q-" + it.habit.id }) { row ->
-                        SyncFact(row.complete, "${row.habit.emoji} ${row.habit.name}: " +
-                            (if (row.complete) "done" else autoStatus[row.habit.id] ?: "waiting"))
-                    }
-                }
-            }
-        },
-        containerColor = Bbh.Surface1,
-    )
-}
-
-@Composable
-private fun SyncHeading(name: String, at: Long?) {
-    Text(
-        "$name · " + (at?.let { "synced " + ago(it) } ?: "not synced yet"),
-        color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp),
-    )
-}
-
-/** One item behind a count, so a number that looks wrong can be checked against YNAB. */
-@Composable
-private fun SyncDetail(text: String) {
-    Text("    " + text, color = Bbh.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun SyncFact(ok: Boolean, text: String) {
-    Text((if (ok) "✓ " else "• ") + text, color = if (ok) Bbh.Cash else Bbh.TextDim, fontSize = 13.sp)
 }
 
 internal fun ago(at: Long): String {

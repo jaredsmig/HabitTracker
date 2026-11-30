@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.app.data.sync.SyncStatus
 import com.breakingbadhabits.app.ui.components.BbhCard
 import com.breakingbadhabits.app.ui.components.Chip
 import com.breakingbadhabits.app.ui.components.MeterBar

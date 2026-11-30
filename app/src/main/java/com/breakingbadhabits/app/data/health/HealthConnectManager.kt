@@ -19,6 +19,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Meals
 import com.breakingbadhabits.core.HealthDay
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,7 @@ enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, CONNECTED
 /** Whether Health Connect can be read while the app is closed (needed for background sync). */
 enum class BackgroundAccess { UNSUPPORTED, NOT_GRANTED, GRANTED }
 
-/** One nutrition record exactly as Health Connect handed it over, for the Vitals food log. */
+/** One nutrition record exactly as Health Connect handed it over, for the food log in Settings. */
 data class FoodEntry(
     val time: java.time.LocalTime,
     val mealType: String,
@@ -45,6 +46,8 @@ data class FoodEntry(
     val kcal: Double?,
     /** Package of the app that wrote it. */
     val source: String,
+    /** The meal it was counted under ("Lunch", "Meal 2 (no label)"); see [Meals]. */
+    val countedAs: String = "",
 )
 
 /** What the last sync saw, so the Vitals screen can say exactly what happened. */
@@ -211,21 +214,21 @@ class HealthConnectManager @Inject constructor(
 
             if (has(NutritionRecord::class)) {
                 val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, instantRange)).records
-                _todayFood.value = meals
-                    .filter { it.startTime.atZone(zone).toLocalDate() == today }
-                    .sortedBy { it.startTime }
-                    .map { r ->
-                        FoodEntry(
-                            time = r.startTime.atZone(zone).toLocalTime(),
-                            mealType = mealLabel(r.mealType),
-                            name = r.name,
-                            kcal = r.energy?.inKilocalories,
-                            source = r.metadata.dataOrigin.packageName,
-                        )
-                    }
+                val todays = meals.filter { it.startTime.atZone(zone).toLocalDate() == today }.sortedBy { it.startTime }
+                val todayCount = countMeals(todays, zone)
+                _todayFood.value = todays.mapIndexed { i, r ->
+                    FoodEntry(
+                        time = r.startTime.atZone(zone).toLocalTime(),
+                        mealType = mealLabel(r.mealType) ?: "No meal label",
+                        name = r.name,
+                        kcal = r.energy?.inKilocalories,
+                        source = r.metadata.dataOrigin.packageName,
+                        countedAs = todayCount.countedAs.getOrElse(i) { "" },
+                    )
+                }
                 meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
-                    byDay[date] = current.copy(mealsLogged = countMeals(records, zone))
+                    byDay[date] = current.copy(mealsLogged = countMeals(records, zone).meals)
                 }
             }
 
@@ -273,24 +276,17 @@ class HealthConnectManager @Inject constructor(
         }
     }
 
-    /**
-     * Meals in a day. Cronometer files food under its diary groups, which arrive as meal types —
-     * so distinct meal types are the meals. Records with no meal type are counted by the hour
-     * they were eaten, so a burst of entries for one sitting counts once.
-     */
-    private fun countMeals(records: List<NutritionRecord>, zone: ZoneId): Int {
-        val typed = records.filter { it.mealType != MealType.MEAL_TYPE_UNKNOWN }.map { it.mealType }.toSet()
-        val untypedHours = records.filter { it.mealType == MealType.MEAL_TYPE_UNKNOWN }
-            .map { it.startTime.atZone(zone).hour }.toSet()
-        return typed.size + untypedHours.size
-    }
+    /** Meals in a day's records: the rule lives in core ([Meals]); this only hands it times and labels. */
+    private fun countMeals(records: List<NutritionRecord>, zone: ZoneId): Meals.Count =
+        Meals.count(records.map { Meals.Record(it.startTime.atZone(zone).toLocalTime(), mealLabel(it.mealType)) })
 
-    private fun mealLabel(type: Int): String = when (type) {
+    /** The record's meal type as a name, or null when it has none. */
+    private fun mealLabel(type: Int): String? = when (type) {
         MealType.MEAL_TYPE_BREAKFAST -> "Breakfast"
         MealType.MEAL_TYPE_LUNCH -> "Lunch"
         MealType.MEAL_TYPE_DINNER -> "Dinner"
         MealType.MEAL_TYPE_SNACK -> "Snack"
-        else -> "No meal label"
+        else -> null
     }
 
     private fun kindOf(type: Int): ExerciseKind = when (type) {

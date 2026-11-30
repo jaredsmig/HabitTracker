@@ -30,6 +30,10 @@ at a time.
 - Attributes (Chemistry, Muscle, Stamina, Discipline: the periodic-table stat tiles) are gone
   from the app: too much to maintain. Each quest still stores its old value so backups and Lab
   snapshots load; nothing reads it.
+- Sync detail (what each source sent, permissions, the raw food log) lives only in Settings →
+  Sync & connections; Today and Vitals show one "Synced 3m ago" line with a Sync button.
+- Meals are counted by meal label, and food with no label by time: records less than 45
+  minutes apart are one meal, and join a labelled meal that close (`core/Meals`).
 - Heat is relative to the day: a blank day adds 40, half missed adds 20, a skip weighs a third
   of a miss.
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
