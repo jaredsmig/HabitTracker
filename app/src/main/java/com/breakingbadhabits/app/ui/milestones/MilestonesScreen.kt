@@ -282,7 +282,7 @@ fun DueDateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate)
     }
 }
 
-/** Compact list for the Player tab and Today: a few open milestones and a way to see them all. */
+/** Compact list: a few open milestones and a way to see them all. */
 @Composable
 fun MilestonesPanel(
     all: List<MilestoneStatus>,

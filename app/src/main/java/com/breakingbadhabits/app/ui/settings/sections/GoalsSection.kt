@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.breakingbadhabits.app.data.settings.TargetStyle
+import com.breakingbadhabits.app.ui.components.NavRow
 import com.breakingbadhabits.app.ui.components.Stepper
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.milestones.DueDateDialog
@@ -45,12 +48,27 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-/** Goals & targets: the daily targets measured by the phone, and how Today draws them. */
+/**
+ * Goals & targets: milestones (goals with a deadline, on their own pages), the daily targets
+ * measured by the phone, and how Today draws them.
+ */
 @Composable
-fun GoalsSection(vm: SettingsViewModel) {
+fun GoalsSection(vm: SettingsViewModel, onMilestones: () -> Unit) {
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val history by vm.healthHistory.collectAsStateWithLifecycle()
+    val openMilestones by vm.openMilestones.collectAsStateWithLifecycle()
+
+    NavRow(
+        icon = Icons.Filled.Flag,
+        title = "Milestones",
+        summary = when (openMilestones) {
+            0 -> "None open · a goal with a deadline"
+            1 -> "1 open · add or edit goals with a deadline"
+            else -> "$openMilestones open · add or edit goals with a deadline"
+        },
+        onClick = onMilestones,
+    )
 
     SystemPanel(Modifier.fillMaxWidth(), title = "DAILY TARGETS") {
         Text("Measured by your phone, not checked off. They pay no XP and missing one costs nothing.",
@@ -69,35 +87,66 @@ fun GoalsSection(vm: SettingsViewModel) {
 }
 
 /**
- * One target: on/off and its goal. An "at least" target also picks how its goal is set: Fixed,
- * Ramp to goal, or Beat recent, showing only the fields that mode needs and a one-line preview.
+ * One target and how its goal is set: Fixed, Ramp, or Beat recent, showing only the fields that
+ * mode needs and a one-line preview. An "at least" target has an on/off switch. The calorie
+ * target picks one of Off, Show only (no goal), Fixed, Ramp down or Below your recent self.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TargetEditor(t: Target, history: Map<LocalDate, HealthDay>, vm: SettingsViewModel) {
     val today = LocalDate.now()
-    val smartOn = t.kind.canBeSmart && t.enabled
+    val down = t.kind.atMost
+    // The calorie target always shows its choices (Off is one of them); the others only when on.
+    val showModes = down || t.enabled
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Switch(checked = t.enabled, onCheckedChange = { on -> vm.updateTarget(t.kind) { it.copy(enabled = on) } })
+            if (!down) {
+                Switch(checked = t.enabled, onCheckedChange = { on -> vm.updateTarget(t.kind) { it.copy(enabled = on) } })
+            }
             Column(Modifier.weight(1f)) {
                 Text(t.kind.label, fontWeight = FontWeight.SemiBold)
-                Text(if (t.kind.atMost) "stay at or under" else "reach at least", color = Bbh.TextDim, fontSize = 11.sp)
+                Text(
+                    when {
+                        down && !t.enabled -> "off"
+                        down && t.mode == GoalMode.SHOW_ONLY -> "what you logged, no limit"
+                        down -> "stay at or under"
+                        else -> "reach at least"
+                    },
+                    color = Bbh.TextDim, fontSize = 11.sp,
+                )
             }
-            if (!smartOn || t.mode == GoalMode.FIXED) {
+            if ((t.mode == GoalMode.FIXED && t.enabled) || (!down && !t.enabled)) {
                 GoalField(t.goal, t.kind, enabled = t.enabled) { g -> vm.updateTarget(t.kind) { it.copy(goal = g) } }
             }
         }
-        if (smartOn) {
+        if (showModes) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                GoalMode.entries.forEach { m ->
-                    FilterChip(selected = t.mode == m, onClick = { vm.setGoalMode(t.kind, m) }, label = { Text(m.label) })
+                if (down) {
+                    FilterChip(
+                        selected = !t.enabled,
+                        onClick = { vm.updateTarget(t.kind) { it.copy(enabled = false) } },
+                        label = { Text("Off") },
+                    )
+                }
+                t.kind.modes.forEach { m ->
+                    FilterChip(
+                        selected = t.enabled && t.mode == m,
+                        onClick = { vm.setGoalMode(t.kind, m) },
+                        label = { Text(m.labelFor(t.kind)) },
+                    )
                 }
             }
+        }
+        if (t.enabled) {
             when (t.mode) {
                 GoalMode.FIXED -> Unit
+                GoalMode.SHOW_ONLY ->
+                    Caption("No limit. Today shows what Cronometer logged; tap it there to open Cronometer.")
                 GoalMode.RAMP -> {
-                    Caption("Climbs from where you are now to your goal, a step each Monday.")
+                    Caption(
+                        if (down) "Comes down from what you eat now to your goal, a step each Monday."
+                        else "Climbs from where you are now to your goal, a step each Monday."
+                    )
                     LabeledRow("Goal") {
                         GoalField(t.endGoal ?: t.goal, t.kind) { g -> vm.updateTarget(t.kind) { it.copy(endGoal = g) } }
                     }
@@ -131,9 +180,12 @@ private fun TargetEditor(t: Target, history: Map<LocalDate, HealthDay>, vm: Sett
                     }
                 }
                 GoalMode.BEAT_RECENT -> {
-                    Caption("Each Monday: your median of the last 14 days with data, plus a bit.")
+                    Caption(
+                        if (down) "Each Monday: your median intake of the last 14 days with food logged, minus a bit."
+                        else "Each Monday: your median of the last 14 days with data, plus a bit."
+                    )
                     Stepper(
-                        "Above your median, %", t.pct,
+                        if (down) "Below your median, %" else "Above your median, %", t.pct,
                         onMinus = { vm.updateTarget(t.kind) { it.copy(pct = (it.pct - PCT_STEP).coerceAtLeast(0)) } },
                         onPlus = { vm.updateTarget(t.kind) { it.copy(pct = (it.pct + PCT_STEP).coerceAtMost(Targets.MAX_PCT)) } },
                     )
@@ -192,7 +244,11 @@ private fun Preview(text: String) {
 
 private fun n(value: Int) = "%,d".format(value)
 
-/** "Starts at 6,200 (your recent median) → 10,000 steps by Mar 1, +475 a week." */
+/**
+ * "Starts at 6,200 (your recent median) → 10,000 steps by Mar 1, +475 a week." The calorie limit
+ * reads the same way going down: "Starts at 2,350 (your recent median) → 1,900 kcal by Mar 1,
+ * −50 a week."
+ */
 private fun rampPreview(t: Target, history: Map<LocalDate, HealthDay>, today: LocalDate): String {
     val end = t.endGoal ?: return ""
     val endDate = t.endDate ?: return ""
@@ -203,30 +259,41 @@ private fun rampPreview(t: Target, history: Map<LocalDate, HealthDay>, today: Lo
     // The baseline was the median if there was enough history before the start, else the typed goal.
     val median = Targets.recentMedian(t.kind, history, before = start)
     val from = if (median != null) "your recent median" else "your old goal; too little recent data"
-    if (baseline >= end) {
+    if (if (t.kind.atMost) baseline <= end else baseline >= end) {
         return "Your starting point (${n(baseline)}, $from) is already at ${n(end)} $unit, so the goal is ${n(end)} every day."
     }
     if (today.isAfter(endDate)) return "Reached ${n(end)} $unit on $by. It stays there."
     val first = Targets.goalFor(t, start, history)
     val perWeek = Targets.rampPerWeek(t)?.roundToInt()
-    val line = "Starts at ${n(first)} ($from) → ${n(end)} $unit by $by" +
-        (if (perWeek != null && perWeek > 0) ", +${n(perWeek)} a week." else ".")
+    val line = "Starts at ${n(first)} ($from) → ${n(end)} $unit by $by" + when {
+        perWeek != null && perWeek > 0 -> ", +${n(perWeek)} a week."
+        perWeek != null && perWeek < 0 -> ", −${n(-perWeek)} a week."
+        else -> "."
+    }
     val now = Targets.goalFor(t, today, history)
     return if (now != first) "$line This week: ${n(now)}." else line
 }
 
-/** "This week: 7,200 steps (your median 6,500 + 10%)." */
+/**
+ * "This week: 7,200 steps (your median 6,500 + 10%)." For the calorie limit: "This week:
+ * 1,890 kcal (your median 2,100 − 10%)."
+ */
 private fun beatPreview(t: Target, history: Map<LocalDate, HealthDay>, today: LocalDate): String {
     val g = Targets.goalDetail(t, today, history)
     val unit = t.kind.unit
     val median = g.median?.roundToInt()
+    val sign = if (t.kind.atMost) "−" else "+"
     return when {
         g.basis == GoalBasis.MEDIAN && median != null ->
-            "This week: ${n(g.goal)} $unit (your median ${n(median)} + ${t.pct}%). Sets itself again each Monday."
+            "This week: ${n(g.goal)} $unit (your median ${n(median)} $sign ${t.pct}%). Sets itself again each Monday."
+        g.basis == GoalBasis.FLOOR && median != null && t.kind.atMost ->
+            "This week: ${n(g.goal)} $unit, your \"never below\" (your median ${n(median)} $sign ${t.pct}% is lower)."
         g.basis == GoalBasis.FLOOR && median != null ->
-            "This week: ${n(g.goal)} $unit, your floor (your median ${n(median)} + ${t.pct}% is lower)."
+            "This week: ${n(g.goal)} $unit, your floor (your median ${n(median)} $sign ${t.pct}% is lower)."
         g.basis == GoalBasis.FLOOR ->
             "This week: ${n(g.goal)} $unit, your floor. Too little recent data for a median yet."
+        t.kind.atMost ->
+            "This week: ${n(g.goal)} $unit, your typed limit. Too little food logged for a median yet."
         else -> ""
     }
 }

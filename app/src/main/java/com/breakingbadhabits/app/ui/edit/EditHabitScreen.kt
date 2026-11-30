@@ -214,9 +214,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                 }
                 if (f.autoKind == AutoKind.DIARY) {
-                    Text("Check it off yourself once the whole day is in Cronometer. It can be checked once " +
-                        "Cronometer has sent some food with calories. A calorie limit only counts on a day it's checked. " +
-                        "(Cronometer doesn't send meal names to Health Connect, so the app doesn't guess meals.)",
+                    Text("Check it once your whole day is in Cronometer. It isn't per meal.",
                         color = Bbh.TextDim, fontSize = 13.sp)
                 }
             }

@@ -44,6 +44,20 @@ at a time.
   Targets pay no XP (see Leveling below).
 - The calorie ring shows what's left by default ("Budget"), with a red overflow arc and a red
   warning on Today past the limit; "Eaten" (fills up) stays as a Look switch.
+- Calories have explicit modes (approved): Off, Show only (no goal; the default when nothing is
+  stored, because the owner doesn't want a made-up number), Fixed, Ramp down to a goal by a date,
+  and Below your recent self (median minus a %, never below a floor of 1,200 to start). Only
+  Fixed, Ramp and Below recent are a limit: the ring, the over-limit card and the Stats limit tick
+  need one. A stored `CALORIES_MAX:x:1` stays Fixed, `:0` stays Off. The calorie median counts
+  only days with food logged and prefers days marked Food diary complete. `CaloriesAtMost` quests
+  are separate and unchanged.
+- Today's calorie ring, or the "🍽 kcal logged" tile under Show only, opens Cronometer.
+- Milestones live under Settings → Goals & targets (not the Player tab); the closest ones still
+  show on Today.
+- The old meal quest is renamed once to "Food diary complete" in the real app (a DataStore flag),
+  only when its name looks like the old one. Nothing else about it changes.
+- Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
+  sentence of each "What changed" bullet), with the full notes behind a toggle.
 - Leveling that makes sense (approved): XP means quests done, a flat 20 a quest (a share per
   unit for multi-count quests; make-ups pay the same). No streak multiplier, perfect-day bonus,
   target XP or half-XP make-ups. Milestones, the heat tax and Classic's drain stay. A level costs

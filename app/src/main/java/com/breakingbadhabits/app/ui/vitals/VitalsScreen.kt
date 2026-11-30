@@ -23,6 +23,7 @@ import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.health.HealthStatus
+import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
 import com.breakingbadhabits.app.ui.components.QuickSyncLine
@@ -33,6 +34,7 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.HealthDay
+import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
 import com.breakingbadhabits.core.TrendBar
 import com.breakingbadhabits.core.TrendPeriod
@@ -64,14 +66,18 @@ data class StatsUi(
     val average: List<Double?> = emptyList(),
     val weightChange: WeightChange? = null,
     val steps: List<TrendBar> = emptyList(),
-    val calories: List<TrendBar> = emptyList(),
+    /**
+     * Null while the calorie target is Off. With Show only the bars have no limit; a day's limit
+     * (and red over it) only appears on days the limit was set.
+     */
+    val calories: List<TrendBar>? = null,
     /** Null while that target is switched off. */
     val activeMinutes: List<TrendBar>? = null,
     val activeCalories: List<TrendBar>? = null,
     val xp: List<XpBar> = emptyList(),
 )
 
-private fun statsFor(game: GameState, period: TrendPeriod): StatsUi {
+private fun statsFor(game: GameState, period: TrendPeriod, targets: List<Target>): StatsUi {
     val ledger = game.ledger
     val today = ledger.today
     val dates = Trends.dates(today, period)
@@ -86,7 +92,7 @@ private fun statsFor(game: GameState, period: TrendPeriod): StatsUi {
         average = Trends.movingAverage(weights, dates),
         weightChange = Trends.weightChange(weights, dates),
         steps = bars(TargetKind.STEPS),
-        calories = bars(TargetKind.CALORIES_MAX),
+        calories = if (targets.any { it.kind == TargetKind.CALORIES_MAX && it.enabled }) bars(TargetKind.CALORIES_MAX) else null,
         activeMinutes = ifOn(TargetKind.ACTIVE_MINUTES),
         activeCalories = ifOn(TargetKind.ACTIVE_CALORIES),
         xp = Trends.xpBars(ledger, period),
@@ -98,6 +104,7 @@ class VitalsViewModel @Inject constructor(
     health: HealthConnectManager,
     private val syncCenter: SyncCenter,
     repo: HabitRepository,
+    settings: SettingsRepository,
 ) : ViewModel() {
     val status: StateFlow<HealthStatus> = health.status
     val sync: StateFlow<SyncStatus> =
@@ -109,7 +116,7 @@ class VitalsViewModel @Inject constructor(
     /** Week, month or three months; a month to start with. Not saved: it's how you look, not a setting. */
     private val period = MutableStateFlow(TrendPeriod.MONTH)
 
-    val stats: StateFlow<StatsUi> = combine(repo.state, period) { game, p -> statsFor(game, p) }
+    val stats: StateFlow<StatsUi> = combine(repo.state, period, settings.targets) { game, p, t -> statsFor(game, p, t) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUi())
 
     fun setPeriod(p: TrendPeriod) {
@@ -184,8 +191,10 @@ fun VitalsScreen(onOpenSync: () -> Unit, vm: VitalsViewModel = hiltViewModel()) 
             WeightChart(stats)
             TargetChart(TargetKind.STEPS, "STEPS", stats.steps, stats.period,
                 "Steps from your phone or watch show up here once Health Connect sends them.")
-            TargetChart(TargetKind.CALORIES_MAX, "CALORIES", stats.calories, stats.period,
-                "Log food in Cronometer and each day's total shows up here, against your limit.")
+            stats.calories?.let {
+                TargetChart(TargetKind.CALORIES_MAX, "CALORIES", it, stats.period,
+                    "Log food in Cronometer and each day's total shows up here, against your limit when you set one.")
+            }
             stats.activeMinutes?.let {
                 TargetChart(TargetKind.ACTIVE_MINUTES, "ACTIVE TIME", it, stats.period,
                     "Workouts from Health Connect show up here as minutes a day.")

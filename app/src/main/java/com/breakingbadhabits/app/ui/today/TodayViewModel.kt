@@ -19,6 +19,8 @@ import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.Rank
+import com.breakingbadhabits.core.Target
+import com.breakingbadhabits.core.TargetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -93,6 +96,21 @@ class TodayViewModel @Inject constructor(
 
     val calorieRing: StateFlow<CalorieRingStyle> =
         settingsRepo.calorieRing.stateIn(viewModelScope, SharingStarted.Eagerly, CalorieRingStyle.BUDGET)
+
+    /** The calorie target's settings: a limit, Show only (the food tile), or off. */
+    val calorieTarget: StateFlow<Target?> = settingsRepo.targets
+        .map { list -> list.firstOrNull { it.kind == TargetKind.CALORIES_MAX } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Whether Health Connect lets the app read food, as of the last sync. */
+    val foodAllowed: StateFlow<Boolean> = syncCenter.status
+        .map { it.report?.granted?.get("Food") == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Opens Cronometer (the Gold app or any sibling), or its website when it isn't installed. */
+    fun openCronometer() {
+        Links.open(context, Links.CRONOMETER)?.let { _linkError.trySend("Cronometer: $it") }
+    }
 
     /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */
     private var lastUndo: (suspend () -> Unit)? = null

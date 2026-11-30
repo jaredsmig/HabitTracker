@@ -60,6 +60,7 @@ import com.breakingbadhabits.app.ui.components.CalorieOverWarning
 import com.breakingbadhabits.app.ui.components.Chip
 import com.breakingbadhabits.app.ui.components.DayStatusCards
 import com.breakingbadhabits.app.ui.components.EmptyState
+import com.breakingbadhabits.app.ui.components.FoodLogged
 import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.QuickSyncLine
 import com.breakingbadhabits.app.ui.components.Reward
@@ -105,6 +106,8 @@ fun TodayScreen(
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val calorieRing by vm.calorieRing.collectAsStateWithLifecycle()
+    val calorieTarget by vm.calorieTarget.collectAsStateWithLifecycle()
+    val foodAllowed by vm.foodAllowed.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     /** The quest whose detail view is open, by id: the row itself is looked up fresh each time. */
     var detailId by remember { mutableStateOf<Long?>(null) }
@@ -198,12 +201,19 @@ fun TodayScreen(
         ) {
             ui.game?.let { game -> item { PlayerBar(game) } }
             val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
-            if (dayTargets.isNotEmpty()) item { TargetsStrip(dayTargets, targetStyle, calorieStyle = calorieRing) }
+            // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
+            // food can be read or has ever arrived.
+            val health = ui.game?.health.orEmpty()
+            val food = if (calorieTarget?.showOnly == true &&
+                (foodAllowed || health.values.any { it.foodLogged })) FoodLogged(health[ui.date]?.caloriesIn) else null
+            if (dayTargets.isNotEmpty() || food != null) item {
+                TargetsStrip(dayTargets, targetStyle, calorieStyle = calorieRing, food = food, onCalories = vm::openCronometer)
+            }
             // Past the calorie limit: a red warning right under the rings, whichever way they're drawn.
             dayTargets.calorieLimit()?.takeIf { it.over }?.let { limit ->
                 item(key = "calorie-over") { CalorieOverWarning(limit, isToday = ui.date == today) }
             }
-            // The one or two milestones closest to their date; the rest are on the Player tab.
+            // The one or two milestones closest to their date; the rest are under Settings → Goals & targets → Milestones.
             val openMilestones = ledger?.milestones.orEmpty().forDisplay()
                 .filter { it.state == MilestoneState.OPEN }.take(2)
             items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->

@@ -44,10 +44,12 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "heat" + (if (rules.shields) " and counts toward a shield" else "") + ".")
                 Section("Targets", "The rings or bars at the top: steps, calories, active time. Your phone measures " +
                     "them. They pay no XP and missing one costs nothing: they're there so you can see how the day " +
-                    "is going. Staying under calories is decided at the end of the day. A goal can be smart " +
+                    "is going. Calories start as Show only: what you logged, no limit; tap it to open Cronometer. " +
+                    "With a limit, staying under is decided at the end of the day. A goal can be smart " +
                     "(Settings → Goals): Ramp climbs from your recent median to a goal by a date, a step each " +
                     "Monday; Beat recent sets each week to your median of the last 14 days with data plus a " +
-                    "percentage, never below a floor. Each day is judged against the goal it had that day.")
+                    "percentage, never below a floor. A calorie limit does the same going down. Each day is " +
+                    "judged against the goal it had that day.")
                 Section("Heat", "The punishment for missed quests. A meter from 0 to 100, like a wanted level. " +
                     "Heat depends on how much of the day you missed, not on how many quests you have: " +
                     "missing everything due adds ${Ledger.HEAT_FOR_BLANK_DAY}, missing half adds " +
@@ -103,7 +105,8 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +
                     "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}), and wipes your heat to zero. Passing 25%, 50% and " +
                     "75% of the way pays ${Milestones.CHECKPOINT_SHARE_PERCENT}% of that each. If the date passes first, " +
-                    "you're paid for how far you got and can set a new date for the rest.")
+                    "you're paid for how far you got and can set a new date for the rest. Add and edit them in " +
+                    "Settings → Goals & targets → Milestones.")
                 Section("Purity", "The share of your quests you did over the last 7 days. Just a score.")
                 Section("Cash", "Your total XP shown as a pile of money. For fun, for now.")
             }

@@ -26,16 +26,17 @@ Everything committed here is readable by anyone, forever, including in history.
 
 - Each feature is its own branch and pull request into `main`. The PR title is the feature's
   name as it appears in the app's Lab tab, so keep it short and plain.
-- Every feature PR body has three sections, titled exactly `## What changed`,
-  `## Where to look and what to test` and `## How it works`. BBH Lab shows them as the build's
-  notes (tap the Lab banner, or **Notes** on a build in the Lab list), so write them for a phone:
-  plain words, short bullets, and say where in the app to go and what to try there. The body is
-  public like everything else, so no real figures or names in it.
+- Every PR body starts with `## Summary`: 3 to 5 one-line bullets in plain words. That is what
+  BBH Lab shows by default (tap the Lab banner, or **Notes** on a build in the Lab list). The three
+  sections follow it, titled exactly `## What changed`, `## Where to look and what to test` and
+  `## How it works`; Lab shows them under "Full notes". Write them for a phone: plain words, short
+  bullets, and say where in the app to go and what to try there. The body is public like
+  everything else, so no real figures or names in it.
 - CI builds every PR into BBH Lab; the owner tries it on the phone and merges. Merging publishes
   the production build, which the app offers as an update. See `docs/RELEASE_PROCESS.md`.
 - Never merge a PR or push to `main` unless the owner asks.
-- CI is in iteration mode (no tests, no R8) to keep runs short. See the header of
-  `.github/workflows/android.yml`.
+- CI is in iteration mode to keep runs short: the core tests run on every build, R8 is still
+  off. See the header of `.github/workflows/android.yml`.
 
 ## Building and testing
 

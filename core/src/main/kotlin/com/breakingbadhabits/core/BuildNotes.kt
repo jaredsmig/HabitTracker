@@ -15,8 +15,82 @@ package com.breakingbadhabits.core
 object BuildNotes {
     val SECTIONS = listOf("What changed", "Where to look and what to test", "How it works")
 
+    /** The short section every PR body starts with (CLAUDE.md), shown by default in Lab. */
+    const val SUMMARY = "Summary"
+
+    /** At most this many summary bullets. */
+    const val SUMMARY_MAX = 5
+
+    /** A fallback summary bullet is cut to about this many characters. */
+    const val SUMMARY_CHARS = 80
+
     /** The body as lines to render, ready for the screen. Empty when there's nothing to show. */
     fun parse(body: String?): List<NoteLine> = classify(select(clean(body.orEmpty())))
+
+    /** Both readings of a body: the short summary shown first, and the full notes behind a toggle. */
+    fun read(body: String?): ParsedNotes = ParsedNotes(summary(body), parse(body))
+
+    /**
+     * What Lab shows before "Full notes": at most [SUMMARY_MAX] one-line bullets, no headings and
+     * nothing nested. In order of preference:
+     *  1. the bullets of a `## Summary` section, as written;
+     *  2. else the top-level bullets of `## What changed`, each cut to its bold lead or first
+     *     sentence, and to about [SUMMARY_CHARS] characters with an ellipsis;
+     *  3. else the first lines of the body, cut the same way.
+     */
+    fun summary(body: String?): List<NoteLine> {
+        val text = clean(body.orEmpty())
+        val lines = text.lines()
+        section(lines, SUMMARY)?.let { part ->
+            val items = topLevelItems(part).map { NoteLine.Bullet(0, Inline.parse(checkbox(it))) }
+            if (items.isNotEmpty()) return items.take(SUMMARY_MAX)
+        }
+        section(lines, SECTIONS[0])?.let { part ->
+            val items = topLevelItems(part).map { NoteLine.Bullet(0, listOf(NoteSpan(shorten(it)))) }
+            if (items.isNotEmpty()) return items.take(SUMMARY_MAX)
+        }
+        return lines.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !RULE.matches(it) && !it.startsWith("```") }
+            .map { l -> HEADING.matchEntire(l)?.groupValues?.get(2) ?: BULLET.matchEntire(l)?.groupValues?.get(1)
+                ?: NUMBERED.matchEntire(l)?.groupValues?.get(2) ?: l }
+            .filter { it.isNotBlank() }
+            .take(SUMMARY_MAX)
+            .map { NoteLine.Bullet(0, listOf(NoteSpan(shorten(it)))) }
+            .toList()
+    }
+
+    /** The lines under a `## [title]` heading, up to the next heading of its level or above. */
+    private fun section(lines: List<String>, title: String): List<String>? {
+        val start = lines.indexOfFirst { sectionTitle(it)?.equals(title, ignoreCase = true) == true }
+        if (start < 0) return null
+        var end = start + 1
+        while (end < lines.size && !endsSection(lines[end])) end++
+        return lines.subList(start + 1, end)
+    }
+
+    /** Unindented `-`, `*`, `+` and `1.` items; nested ones and paragraphs are skipped. */
+    private fun topLevelItems(lines: List<String>): List<String> = lines.mapNotNull { raw ->
+        val line = raw.replace("\t", "    ").trimEnd()
+        if (line.isEmpty() || line[0].isWhitespace()) return@mapNotNull null
+        (BULLET.matchEntire(line)?.groupValues?.get(1) ?: NUMBERED.matchEntire(line)?.groupValues?.get(2))
+            ?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * One bullet as a short line of plain text: its bold lead if it starts with one ("**Budget
+     * ring:** the ring…" → "Budget ring"), else its first sentence, cut at a word to about
+     * [SUMMARY_CHARS] characters with "…".
+     */
+    fun shorten(item: String): String {
+        val lead = Regex("""^\*\*(.+?)\*\*""").find(item.trim())?.groupValues?.get(1)
+        val plain = Inline.parse(lead ?: item).joinToString("") { it.text }.trim().trimEnd(':').trim()
+        val sentence = if (lead != null) plain else Regex("""^(.+?[.!?])(\s|$)""").find(plain)?.groupValues?.get(1) ?: plain
+        if (sentence.length <= SUMMARY_CHARS) return sentence
+        val cut = sentence.take(SUMMARY_CHARS - 1)
+        val atWord = cut.substringBeforeLast(' ', cut).trimEnd(',', ';', ':', ' ', '·', '-', '—')
+        return (if (atWord.length >= SUMMARY_CHARS / 2) atWord else cut.trimEnd()) + "…"
+    }
 
     /** Drops HTML comments, the "Generated with" footer and whatever trails it. */
     fun clean(body: String): String {
@@ -143,6 +217,9 @@ object BuildNotes {
         else -> item
     }
 }
+
+/** A body's short summary (shown first) and its full notes (behind "Full notes"). */
+data class ParsedNotes(val summary: List<NoteLine>, val full: List<NoteLine>)
 
 /** One line of build notes, as the app draws it. [depth] 0 is the outermost list level. */
 sealed interface NoteLine {

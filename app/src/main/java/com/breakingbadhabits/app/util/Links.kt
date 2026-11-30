@@ -24,6 +24,12 @@ import com.breakingbadhabits.core.YouTubeChannel
 object Links {
     data class Parsed(val packageName: String?, val url: String?)
 
+    /**
+     * Cronometer, for the calorie ring and food tile on Today. [open] also tries the vendor's
+     * other app ids, so the free app opens too; without either, the website.
+     */
+    const val CRONOMETER = "app:com.cronometer.android.gold|https://cronometer.com"
+
     fun parse(link: String): Parsed {
         val l = link.trim()
         if (!l.startsWith("app:")) return Parsed(null, l.ifBlank { null })

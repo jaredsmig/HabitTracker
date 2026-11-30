@@ -14,7 +14,9 @@ import com.breakingbadhabits.app.data.db.toHealthDay
 import com.breakingbadhabits.app.data.db.toEntry
 import com.breakingbadhabits.app.data.db.toMilestone
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.core.BudgetCheck
+import com.breakingbadhabits.core.DiaryRename
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
@@ -127,6 +129,17 @@ class HabitRepository @Inject constructor(
     suspend fun setCount(habitId: Long, date: LocalDate, count: Int) {
         if (count <= 0) db.checkins().delete(habitId, date.toString())
         else db.checkins().upsert(CheckinEntity(habitId, date.toString(), count))
+    }
+
+    /**
+     * Once, in the real app only: a Food diary complete quest still named like the old meal quest
+     * ("Track meals", "Log food"…) becomes "Food diary complete". Only the name changes. Lab never
+     * does it: its data is a copy that dies with it, and the real app does it on its own.
+     */
+    suspend fun renameOldMealQuestOnce() {
+        if (AppChannel.isLab || settings.diaryRenameDone()) return
+        db.habits().all().map { it.toHabit() }.filter(DiaryRename::needsRename).forEach { save(DiaryRename.renamed(it)) }
+        settings.markDiaryRenameDone()
     }
 
     suspend fun save(habit: Habit): Long =

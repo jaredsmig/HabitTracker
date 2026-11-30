@@ -210,10 +210,12 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                         section = section,
                         onBack = { nav.popBackStack() },
                         onBackToMain = onBackToMain,
+                        // Milestones live under Goals & targets; Back from the list returns there.
+                        onMilestones = { nav.navigate("milestones") },
                     )
                 }
             }
-            composable("character") { CharacterScreen(onMilestones = { nav.navigate("milestones") }) }
+            composable("character") { CharacterScreen() }
             composable("milestones") {
                 MilestonesScreen(
                     onBack = { nav.popBackStack() },

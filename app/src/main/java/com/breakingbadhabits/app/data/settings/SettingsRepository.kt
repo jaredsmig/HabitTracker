@@ -79,6 +79,7 @@ class SettingsRepository @Inject constructor(
         val eveningOn = booleanPreferencesKey("reminder_evening_on")
         val eveningAt = intPreferencesKey("reminder_evening_at")
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
+        val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         val penaltyStyle = stringPreferencesKey("penalty_style")
         val pausedDays = stringSetPreferencesKey("paused_days")
         val lastSeenLevel = intPreferencesKey("last_seen_level")
@@ -183,6 +184,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun markNotificationsAsked() {
         context.dataStore.edit { it[Keys.notificationsAsked] = true }
+    }
+
+    /** Whether the old meal quest has had its one rename to "Food diary complete" (real app only). */
+    suspend fun diaryRenameDone(): Boolean = context.dataStore.data.first()[Keys.diaryRenameDone] ?: false
+
+    suspend fun markDiaryRenameDone() {
+        context.dataStore.edit { it[Keys.diaryRenameDone] = true }
     }
 
     /** Which YNAB budget to watch (id to name); null until one is chosen. Not a secret. */

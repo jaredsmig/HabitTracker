@@ -94,6 +94,7 @@ fun SettingsScreen(
     val youtube by hiltViewModel<YoutubeSettingsViewModel>().state.collectAsStateWithLifecycle()
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
+    val openMilestones by vm.openMilestones.collectAsStateWithLifecycle()
     val reminders by vm.reminders.collectAsStateWithLifecycle()
     val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
@@ -109,7 +110,7 @@ fun SettingsScreen(
             SettingsSection.entries.forEach { section ->
                 val summary = when (section) {
                     SettingsSection.SYNC -> syncSummary(ynab) + if (youtube.connected) " · YouTube on" else ""
-                    SettingsSection.GOALS -> goalsSummary(targets, targetStyle)
+                    SettingsSection.GOALS -> goalsSummary(targets, targetStyle, openMilestones)
                     SettingsSection.REMINDERS -> remindersSummary(reminders)
                     SettingsSection.RULES -> rulesSummary(penaltyStyle, pausedUntil)
                     SettingsSection.LOOK -> lookSummary(popupStyle)
@@ -147,6 +148,7 @@ fun SettingsPage(
     section: SettingsSection,
     onBack: () -> Unit,
     onBackToMain: () -> Unit,
+    onMilestones: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(section.title, onBack = onBack)
@@ -162,7 +164,7 @@ fun SettingsPage(
             ) {
                 when (section) {
                     SettingsSection.SYNC -> SyncSection(vm)
-                    SettingsSection.GOALS -> GoalsSection(vm)
+                    SettingsSection.GOALS -> GoalsSection(vm, onMilestones)
                     SettingsSection.REMINDERS -> RemindersPanel()
                     SettingsSection.RULES -> GameRulesSection(vm)
                     SettingsSection.LOOK -> LookSection(vm)
@@ -181,11 +183,16 @@ private fun syncSummary(ynab: YnabState): String = when {
     else -> "YNAB connected · checked " + (ynab.checkedAt?.let { agoText(it) } ?: "not yet")
 }
 
-private fun goalsSummary(targets: List<Target>, style: TargetStyle): String {
-    val on = targets.count { it.enabled }
-    val smart = targets.count { it.enabled && it.smart }
-    return if (on == 0) "No targets on" else "$on of ${targets.size} targets on · " +
-        (if (smart > 0) "$smart smart · " else "") + "shown as ${style.label.lowercase()}"
+private fun goalsSummary(targets: List<Target>, style: TargetStyle, openMilestones: Int): String {
+    val on = targets.count { it.judged }
+    val smart = targets.count { it.judged && it.smart }
+    val milestones = when (openMilestones) {
+        0 -> "milestones"
+        1 -> "1 open milestone"
+        else -> "$openMilestones open milestones"
+    }
+    return if (on == 0) "No targets on · $milestones" else "$on of ${targets.size} targets on · " +
+        (if (smart > 0) "$smart smart · " else "") + "shown as ${style.label.lowercase()} · $milestones"
 }
 
 private fun remindersSummary(r: ReminderSettings?): String = when {

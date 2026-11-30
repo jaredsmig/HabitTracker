@@ -177,7 +177,10 @@ internal fun TargetChart(kind: TargetKind, title: String, bars: List<TrendBar>, 
                 )
             }
             Legend {
-                if (kind.atMost) {
+                if (kind.atMost && !anyGoal) {
+                    // Show only: no limit was set on any of these days, so nothing to be under.
+                    LegendItem(normal, "Logged")
+                } else if (kind.atMost) {
                     LegendItem(success, "Under the limit")
                     LegendItem(danger, "Over the limit")
                 } else {
