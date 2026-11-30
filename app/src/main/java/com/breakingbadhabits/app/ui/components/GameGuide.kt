@@ -120,7 +120,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "75% of the way pays ${Milestones.CHECKPOINT_SHARE_PERCENT}% of that each. If the date passes first, " +
                     "you're paid for how far you got and can set a new date for the rest. Add and edit them in " +
                     "Settings → Goals & targets → Milestones.")
-                Section("Purity", "The share of your quests you did over the last 7 days. Just a score.")
+                Section("Purity", "Your daily XP % averaged over the last 7 finished days (skips and snoozes count as not done). Just a score.")
                 Section("Cash", "Your total XP shown as a pile of money. For fun, for now.")
             }
         },

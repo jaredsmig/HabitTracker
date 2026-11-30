@@ -156,10 +156,25 @@ class LedgerTest {
     }
 
     @Test fun `purity ignores today and covers the last seven days`() {
-        val h = habit(1, target = 2)
-        val l = ledger(listOf(h), listOf(Checkin(1, mon, 1)), today = mon.plusDays(1))
+        val habits = listOf(habit(1), habit(2))
+        val l = ledger(habits, listOf(Checkin(1, mon, 1)), today = mon.plusDays(1))
         assertEquals(50.0, l.purity!!, 1e-9)
-        assertNull(ledger(listOf(h)).purity)
+        assertNull(ledger(habits).purity)
+    }
+
+    @Test fun `purity is the average of each day's XP share`() {
+        val habits = listOf(habit(1), habit(2))
+        val tue = mon.plusDays(1)
+        // Monday 2 of 2, Tuesday 1 of 2: (100 + 50) / 2.
+        val checkins = listOf(Checkin(1, mon, 1), Checkin(2, mon, 1), Checkin(1, tue, 1))
+        assertEquals(75.0, ledger(habits, checkins, today = tue.plusDays(1)).purity!!, 1e-9)
+    }
+
+    @Test fun `a skip counts against purity`() {
+        val habits = listOf(habit(1), habit(2))
+        val l = Ledger.compute(habits, listOf(Checkin(1, mon, 1)), emptyMap(), mon, mon.plusDays(1),
+            marks = listOf(DayMark(2, mon, MarkKind.SKIP)))
+        assertEquals(50.0, l.purity!!, 1e-9)
     }
 
     @Test fun `clean streak counts consecutive perfect days`() {

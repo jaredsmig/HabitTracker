@@ -127,10 +127,6 @@ data class DaySummary(
      */
     val diaryComplete: Boolean? = null,
 ) {
-    // A paused day and an excused quest are both "not judged", so neither counts toward purity.
-    private val judged get() = if (paused) emptyList() else habits.filter { it.due && it.strict && !it.excused }
-    val dueUnits: Int get() = judged.sumOf { it.target }
-    val doneUnits: Int get() = judged.sumOf { it.progress }
 
     /** Everything owed was done, nothing skipped or snoozed: the day earns the perfect-day boost. */
     val perfectShare: Boolean get() = Leveling.isPerfectShare(paidShare)
@@ -241,15 +237,16 @@ class Ledger private constructor(
     }
 
     /**
-     * Purity: share of due units done over the last 7 finished days (today excluded, so the
-     * number doesn't crater every morning). Null until there is a finished day to judge.
+     * Purity: the average, over the last 7 finished days, of each day's paid share (the % its XP
+     * came from: skips and snoozes count as not done). Today is left out so the number doesn't
+     * crater every morning; pause days and days that asked nothing are left out too. Null until
+     * there is a finished day to judge.
      */
     val purity: Double?
         get() {
-            val closed = (1L..7L).mapNotNull { days[today.minusDays(it)] }.filter { it.dueUnits > 0 }
-            val due = closed.sumOf { it.dueUnits }
-            if (due == 0) return null
-            return closed.sumOf { it.doneUnits } * 100.0 / due
+            val shares = (1L..7L).mapNotNull { days[today.minusDays(it)]?.paidShare }
+            if (shares.isEmpty()) return null
+            return shares.average() * 100.0
         }
 
     /**

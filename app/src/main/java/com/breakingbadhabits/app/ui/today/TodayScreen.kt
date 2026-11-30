@@ -582,7 +582,7 @@ private fun chipsHelp(ledger: com.breakingbadhabits.core.Ledger): String = listO
     if (ledger.pendingHeat > 0) "+${ledger.pendingHeat} heat tonight: what today's open quests add at midnight if left undone." else null,
     if (ledger.tonightLoss > 0) "−${ledger.tonightLoss} XP tonight: what a day this far below " +
         "${Math.round(ledger.rules.safeShare * 100)}% done loses if left like this, unless a shield takes it." else null,
-    ledger.purity?.let { "Purity: share of quests done over the last 7 finished days." },
+    ledger.purity?.let { "Purity: your daily XP % averaged over the last 7 finished days." },
     if (ledger.cleanStreak > 0) "🔥 clean: perfect days in a row." else null,
     if (ledger.rules.shields) "🛡 shields held, and your progress toward the next one: one per ${ledger.rules.shieldRule}." else null,
 ).joinToString("\n\n")
