@@ -1,0 +1,62 @@
+package com.breakingbadhabits.app.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.Leveling
+import com.breakingbadhabits.core.Targets
+
+/** The rules of the game in plain words. Numbers come from the code, so they can't go stale. */
+@Composable
+fun GameGuideDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
+        title = { Text("How it works") },
+        containerColor = Bbh.Surface,
+        text = {
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Section("Quests", "Your habits. Tap or swipe right to check one off. Each check earns " +
+                    "${Leveling.XP_PER_UNIT} XP, plus ${Leveling.XP_HABIT_COMPLETE} for finishing the quest.")
+                Section("Levels and ranks", "XP raises your level. Levels unlock ranks, and each rank changes your avatar.")
+                Section("Streaks", "Doing the same quest on consecutive days raises what it pays, up to +50%.")
+                Section("Perfect day", "Finish every quest due that day for a +${Leveling.XP_PERFECT_DAY} XP bonus.")
+                Section("Targets", "The rings or bars at the top: steps, calories, active time. Your phone measures " +
+                    "them. Hitting one earns +${Targets.XP_PER_TARGET} XP. Missing one costs nothing. Staying under " +
+                    "calories is decided at the end of the day.")
+                Section("Heat", "The only punishment. A meter from 0 to 100, like a wanted level. " +
+                    "A quest you ignore adds ${Ledger.HEAT_PER_MISS}. A skip adds ${Ledger.HEAT_PER_SKIP}. " +
+                    "A perfect day removes ${Ledger.HEAT_COOL_PERFECT}; any work at all removes ${Ledger.HEAT_COOL_ACTIVE}. " +
+                    "Below 50 nothing happens. From 50 you earn 15% less XP, from 75 you earn 40% less, until it " +
+                    "cools. You never lose XP or levels.")
+                Section("Skip and snooze", "Swipe left fast to skip a quest (a little heat, streak paused). Drag left " +
+                    "slowly for options, including snooze: nothing lost today, but you owe it twice tomorrow.")
+                Section("Purity", "The share of your quests you did over the last 7 days. Just a score.")
+                Section("Cash", "Your total XP shown as a pile of money. For fun, for now.")
+            }
+        },
+    )
+}
+
+@Composable
+private fun Section(title: String, body: String) {
+    Column {
+        Text(title, fontWeight = FontWeight.Bold, color = Bbh.Crystal, fontSize = 14.sp)
+        Text(body, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+}

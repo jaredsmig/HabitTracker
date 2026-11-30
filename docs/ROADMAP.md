@@ -13,6 +13,9 @@ at a time.
 - Every weekly style: fixed days, fixed days + grace, N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
 - Skip (+3 heat, streak paused) and snooze (owe 2× tomorrow), Finch-style
+- Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
+  bonus XP when hit, no penalty when missed
+- Undo on the popup for a check, skip or snooze; "How it works" page in the app
 - XP popups restyled as a slide-in system card (or minimal pill, or off); thin, expandable Lab banner
 
 ## Decisions so far

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.core.Target
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -21,6 +22,9 @@ enum class PopupStyle(val label: String, val blurb: String) {
     OFF("Off", "No popups; level-ups still show"),
 }
 
+/** How daily targets are drawn on Today. A look choice: switchable in Settings. */
+enum class TargetStyle(val label: String) { RINGS("Rings"), BARS("Bars") }
+
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 @Singleton
@@ -33,6 +37,23 @@ class SettingsRepository @Inject constructor(
         val lastSeenBuild = stringPreferencesKey("last_seen_build")
         val theme = stringPreferencesKey("theme")
         val popupStyle = stringPreferencesKey("popup_style")
+        val targets = stringPreferencesKey("targets")
+        val targetStyle = stringPreferencesKey("target_style")
+    }
+
+    /** Daily targets (steps, calories, …) and their goals. */
+    val targets: Flow<List<Target>> = context.dataStore.data.map { Target.decode(it[Keys.targets]) }
+
+    suspend fun setTargets(targets: List<Target>) {
+        context.dataStore.edit { it[Keys.targets] = Target.encode(targets) }
+    }
+
+    val targetStyle: Flow<TargetStyle> = context.dataStore.data.map { prefs ->
+        TargetStyle.entries.firstOrNull { it.name == prefs[Keys.targetStyle] } ?: TargetStyle.RINGS
+    }
+
+    suspend fun setTargetStyle(style: TargetStyle) {
+        context.dataStore.edit { it[Keys.targetStyle] = style.name }
     }
 
     val popupStyle: Flow<PopupStyle> = context.dataStore.data.map { prefs ->

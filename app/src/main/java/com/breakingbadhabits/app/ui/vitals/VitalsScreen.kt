@@ -100,6 +100,7 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = vm::sync, enabled = !syncing) { Text(if (syncing) "Syncing…" else "Sync now") }
                         OutlinedButton(onClick = {
+                            // (A new data type added by an update shows as not allowed until you grant it.)
                             // All granted → the HC dialog has nothing to ask and returns at once,
                             // which looked like a dead button. Open Health Connect itself instead.
                             if (report?.granted?.values?.all { it } == true) vm.openHealthConnect(context)
@@ -184,7 +185,7 @@ private fun SyncSummary(r: SyncReport) {
     Text("Last sync $time · looked at ${r.days} days", fontFamily = SystemFont, fontSize = 12.sp, color = Bbh.TextDim)
     r.error?.let { Text("Sync failed: $it", color = Bbh.Heat, fontSize = 12.sp) }
     if (r.granted.isNotEmpty()) {
-        listOf("Steps", "Food", "Weight", "Workouts").forEach { type ->
+        listOf("Steps", "Food", "Weight", "Workouts", "Activity burn").forEach { type ->
             val allowed = r.granted[type] == true
             val days = r.found[type]
             Text(

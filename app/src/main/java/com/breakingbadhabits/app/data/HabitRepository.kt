@@ -55,12 +55,13 @@ class HabitRepository @Inject constructor(
         db.dayMarks().observeAll(),
     ) { h, c, hd, m -> Inputs(h, c, hd, m) }
 
-    val state: Flow<GameState> = combine(inputs, settings.trackingSince, today) { input, since, day ->
+    val state: Flow<GameState> = combine(inputs, settings.trackingSince, today, settings.targets) { input, since, day, targets ->
         val habits = input.habits.map { it.toHabit() }
         val health = input.health.map { it.toHealthDay() }.associateBy { it.date }
         val ledger = Ledger.compute(
             habits, input.checkins.map { it.toCheckin() }, health, since, day,
             input.marks.mapNotNull { it.toMark() },
+            targets,
         )
         GameState(habits, ledger)
     }

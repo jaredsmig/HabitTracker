@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.breakingbadhabits.app.ui.components.GameGuideDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -49,6 +54,8 @@ class CharacterViewModel @Inject constructor(repo: HabitRepository) : ViewModel(
 fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
     val game by vm.state.collectAsStateWithLifecycle()
     val ledger = game?.ledger ?: return
+    var guide by remember { mutableStateOf(false) }
+    if (guide) GameGuideDialog(onDismiss = { guide = false })
     val money = NumberFormat.getCurrencyInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
 
     Column(
@@ -59,6 +66,7 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
         Avatar(ledger.rank, size = 200.dp)
         Text(ledger.rank.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(ledger.rank.tagline, color = Bbh.TextDim, textAlign = TextAlign.Center)
+        TextButton(onClick = { guide = true }) { Text("How does this work?", color = Bbh.Crystal) }
 
         SystemPanel(Modifier.fillMaxWidth(), title = "STATUS") {
             Text("Level ${ledger.level.level}", fontWeight = FontWeight.Bold, fontSize = 18.sp)

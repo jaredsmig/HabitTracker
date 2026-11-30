@@ -7,6 +7,7 @@ import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.util.Links
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.HabitDay
@@ -34,6 +35,7 @@ data class TodayUi(
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
 sealed interface SystemEvent {
     data class Progress(val name: String, val emoji: String, val xpDelta: Long, val done: Boolean) : SystemEvent
+    data class Parked(val name: String, val emoji: String, val kind: MarkKind) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
 }
 
@@ -45,6 +47,19 @@ class TodayViewModel @Inject constructor(
 ) : ViewModel() {
     val popupStyle: StateFlow<PopupStyle> =
         settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
+
+    val targetStyle: StateFlow<TargetStyle> =
+        settings.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
+
+    /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */
+    private var lastUndo: (suspend () -> Unit)? = null
+
+    fun undo() {
+        val action = lastUndo ?: return
+        lastUndo = null
+        pending = null // the reversal needs no announcement of its own
+        viewModelScope.launch { action() }
+    }
 
     private val selected = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = selected.asStateFlow()
@@ -112,6 +127,8 @@ class TodayViewModel @Inject constructor(
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row
+        val before = row.manual
+        lastUndo = { repo.setCount(row.habit.id, date, before) }
         viewModelScope.launch { repo.setCount(row.habit.id, date, next) }
     }
 
@@ -124,6 +141,10 @@ class TodayViewModel @Inject constructor(
     /** Skip (a little heat, streak paused) or snooze (owed twice tomorrow); null undoes either. */
     fun mark(row: HabitDay, kind: MarkKind?) {
         val date = selected.value
+        if (kind != null) {
+            lastUndo = { repo.setMark(row.habit.id, date, null) }
+            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind))
+        }
         viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
     }
 

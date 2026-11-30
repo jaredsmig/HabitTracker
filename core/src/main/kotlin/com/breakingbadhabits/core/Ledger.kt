@@ -67,6 +67,7 @@ data class DaySummary(
     val xp: Long,
     val perfect: Boolean,
     val heatAtStart: Int,
+    val targets: List<TargetProgress> = emptyList(),
 ) {
     private val judged get() = habits.filter { it.due && it.strict }
     val dueUnits: Int get() = judged.sumOf { it.target }
@@ -190,6 +191,7 @@ class Ledger private constructor(
             since: LocalDate,
             today: LocalDate,
             marks: List<DayMark> = emptyList(),
+            targets: List<Target> = emptyList(),
         ): Ledger {
             val markOf = marks.associateBy { it.habitId to it.date }
             /** Snoozed occurrences owed today, and the ones being pushed to tomorrow. */
@@ -367,10 +369,14 @@ class Ledger private constructor(
 
                 val judged = rows.filter { it.due && it.strict }
                 val perfect = judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped }
-                var dayXp = rows.sumOf { it.xp } + if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
+                // Targets are bonus only: XP when hit, nothing at all when missed. Days before
+                // tracking started don't count.
+                val targetRows = if (date.isBefore(since)) emptyList() else Targets.evaluate(targets, healthDay, dayOver)
+                var dayXp = rows.sumOf { it.xp } + targetRows.sumOf { it.xp } +
+                    if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
                 dayXp = (dayXp * heatLevel.xpMultiplier).roundToLong()
                 totalXp += dayXp
-                days[date] = DaySummary(date, rows, dayXp, perfect, heat)
+                days[date] = DaySummary(date, rows, dayXp, perfect, heat, targetRows)
 
                 // Heat only moves when a day is over.
                 if (dayOver) {

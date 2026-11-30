@@ -24,7 +24,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.KeyboardType
+import com.breakingbadhabits.app.data.settings.TargetStyle
+import com.breakingbadhabits.app.ui.components.GameGuideDialog
+import com.breakingbadhabits.core.Target
+import com.breakingbadhabits.core.TargetKind
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,6 +88,19 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setPopupStyle(style) }
     }
 
+    val targets: StateFlow<List<Target>> =
+        settings.targets.stateIn(viewModelScope, SharingStarted.Eagerly, Target.defaults)
+    val targetStyle: StateFlow<TargetStyle> =
+        settings.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
+
+    fun setTargetStyle(style: TargetStyle) {
+        viewModelScope.launch { settings.setTargetStyle(style) }
+    }
+
+    fun updateTarget(kind: TargetKind, change: (Target) -> Target) {
+        viewModelScope.launch { settings.setTargets(targets.value.map { if (it.kind == kind) change(it) else it }) }
+    }
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
@@ -119,6 +142,9 @@ class SettingsViewModel @Inject constructor(
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) {
     val message by vm.message.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
+    val targets by vm.targets.collectAsStateWithLifecycle()
+    val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
+    var guide by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(vm::export)
@@ -160,6 +186,39 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             }
         }
 
+        SystemPanel(Modifier.fillMaxWidth(), title = "DAILY TARGETS") {
+            Text("Measured by your phone, not checked off. Hitting one earns bonus XP; missing one costs nothing.",
+                color = Bbh.TextDim, fontSize = 12.sp)
+            targets.forEach { t ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Switch(checked = t.enabled, onCheckedChange = { on -> vm.updateTarget(t.kind) { it.copy(enabled = on) } })
+                    Column(Modifier.weight(1f)) {
+                        Text(t.kind.label, fontWeight = FontWeight.SemiBold)
+                        Text(if (t.kind.atMost) "stay at or under" else "reach at least", color = Bbh.TextDim, fontSize = 11.sp)
+                    }
+                    // Holds its own text while you type, so "1", "10", "100" are all typable.
+                    var text by remember(t.kind) { mutableStateOf(t.goal.toString()) }
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { v ->
+                            text = v.filter(Char::isDigit).take(6)
+                            text.toIntOrNull()?.takeIf { it > 0 }?.let { g -> vm.updateTarget(t.kind) { it.copy(goal = g) } }
+                        },
+                        singleLine = true, enabled = t.enabled,
+                        suffix = { Text(t.kind.unit, fontSize = 11.sp) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.width(140.dp),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Show as", Modifier.padding(end = 4.dp))
+                TargetStyle.entries.forEach { st ->
+                    FilterChip(selected = targetStyle == st, onClick = { vm.setTargetStyle(st) }, label = { Text(st.label) })
+                }
+            }
+        }
+
         SystemPanel(Modifier.fillMaxWidth(), title = "XP POPUPS") {
             PopupStyle.entries.forEach { style ->
                 val selected = popupStyle == style
@@ -193,10 +252,13 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
         }
 
         SystemPanel(Modifier.fillMaxWidth(), title = "ABOUT") {
+            OutlinedButton(onClick = { guide = true }) { Text("How the game works") }
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", fontFamily = SystemFont, fontSize = 12.sp)
             Text("Channel: ${BuildConfig.UPDATE_CHANNEL}", fontFamily = SystemFont, fontSize = 12.sp, color = Bbh.TextDim)
         }
     }
+
+    if (guide) GameGuideDialog(onDismiss = { guide = false })
 
     pendingImport?.let { uri ->
         AlertDialog(

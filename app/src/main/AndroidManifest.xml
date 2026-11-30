@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.health.READ_NUTRITION" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
 
     <!-- BBH Lab reads the real app's progress through this, so a test build starts from where
          you actually are. Signature-level: only apps signed with this repo's key can hold it. -->

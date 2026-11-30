@@ -30,4 +30,6 @@ data class HealthDay(
     val weightLb: Double? = null,
     val exercises: Set<ExerciseKind> = emptySet(),
     val exerciseMinutes: Long = 0,
+    /** Energy burned by activity (not resting), in kcal — Samsung Health's "activity calories". */
+    val activeCalories: Double? = null,
 )

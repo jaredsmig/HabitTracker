@@ -69,6 +69,7 @@ import com.breakingbadhabits.app.ui.components.Chip
 import com.breakingbadhabits.app.ui.components.MeterBar
 import com.breakingbadhabits.app.ui.components.Reward
 import com.breakingbadhabits.app.ui.components.RewardPopup
+import com.breakingbadhabits.app.ui.components.TargetsStrip
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.HabitCodec
@@ -88,6 +89,7 @@ import java.util.Locale
 fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
+    val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
 
@@ -95,7 +97,24 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
         var n = 0L
         vm.events.collect { event ->
             when (event) {
-                is SystemEvent.Progress -> reward = Reward(++n, event.name, event.emoji, event.xpDelta, event.done)
+                is SystemEvent.Progress -> reward = Reward(
+                    id = ++n,
+                    header = when {
+                        event.xpDelta < 0 -> "UNDONE"
+                        event.done -> "QUEST CLEARED"
+                        else -> "PROGRESS"
+                    },
+                    name = event.name, emoji = event.emoji,
+                    amount = (if (event.xpDelta >= 0) "+" else "−") + kotlin.math.abs(event.xpDelta) + " XP",
+                    positive = event.xpDelta >= 0, undoable = true,
+                )
+                is SystemEvent.Parked -> reward = Reward(
+                    id = ++n,
+                    header = if (event.kind == MarkKind.SKIP) "SKIPPED" else "SNOOZED TO TOMORROW",
+                    name = event.name, emoji = event.emoji,
+                    amount = if (event.kind == MarkKind.SKIP) "+${Ledger.HEAT_PER_SKIP} heat" else null,
+                    positive = false, undoable = true,
+                )
                 is SystemEvent.LevelUp -> levelUp = event
             }
         }
@@ -106,7 +125,7 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
     }
     LaunchedEffect(reward?.id) {
         if (reward != null) {
-            delay(1800)
+            delay(3500) // long enough to reach Undo
             reward = null
         }
     }
@@ -117,6 +136,8 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ui.game?.let { game -> item { PlayerBar(game, onSettings) } }
+            val dayTargets = ui.game?.ledger?.day(ui.date)?.targets.orEmpty()
+            if (dayTargets.isNotEmpty()) item { TargetsStrip(dayTargets, targetStyle) }
             item { WeekStrip(ui.date, onSelect = vm::select) }
             item {
                 val done = ui.rows.count { it.due && it.complete }
@@ -168,7 +189,7 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                 }
             }
         }
-        RewardPopup(reward, popupStyle)
+        RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
     }
 
     levelUp?.let { event ->

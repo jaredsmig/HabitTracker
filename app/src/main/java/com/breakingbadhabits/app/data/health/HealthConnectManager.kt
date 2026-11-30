@@ -5,6 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.MealType
 import androidx.health.connect.client.records.NutritionRecord
@@ -71,6 +72,7 @@ class HealthConnectManager @Inject constructor(
         HealthPermission.getReadPermission(NutritionRecord::class),
         HealthPermission.getReadPermission(WeightRecord::class),
         HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
     )
 
     private val _status = MutableStateFlow(HealthStatus.NEEDS_PERMISSION)
@@ -135,6 +137,7 @@ class HealthConnectManager @Inject constructor(
             "Food" to (HealthPermission.getReadPermission(NutritionRecord::class) in granted),
             "Weight" to (HealthPermission.getReadPermission(WeightRecord::class) in granted),
             "Workouts" to (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted),
+            "Activity burn" to (HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted),
         )
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -153,6 +156,7 @@ class HealthConnectManager @Inject constructor(
             val metrics = buildSet<AggregateMetric<*>> {
                 if (has(StepsRecord::class)) add(StepsRecord.COUNT_TOTAL)
                 if (has(NutritionRecord::class)) add(NutritionRecord.ENERGY_TOTAL)
+                if (has(ActiveCaloriesBurnedRecord::class)) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
             }
             if (metrics.isNotEmpty()) {
                 client.aggregateGroupByPeriod(
@@ -168,6 +172,8 @@ class HealthConnectManager @Inject constructor(
                         steps = bucket.result[StepsRecord.COUNT_TOTAL],
                         caloriesIn = bucket.result[NutritionRecord.ENERGY_TOTAL]?.inKilocalories
                             ?.takeIf { it > 0.0 },
+                        activeCalories = bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
+                            ?.inKilocalories?.takeIf { it > 0.0 },
                     )
                 }
             }
@@ -224,6 +230,7 @@ class HealthConnectManager @Inject constructor(
                     "Food" to values.count { it.caloriesIn != null || it.mealsLogged > 0 },
                     "Weight" to values.count { it.weightLb != null },
                     "Workouts" to values.count { it.exercises.isNotEmpty() },
+                    "Activity burn" to values.count { it.activeCalories != null },
                 ),
             )
             true

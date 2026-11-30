@@ -51,6 +51,8 @@ data class HealthDayEntity(
     val exercises: String = "",
     val exerciseMinutes: Long = 0,
     val syncedAt: Long = 0,
+    /** Added in v3. */
+    val activeCalories: Double? = null,
 )
 
 /** A skip or snooze of one habit on one day (core: DayMark). One row per (habit, day). */

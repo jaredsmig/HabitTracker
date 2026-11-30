@@ -49,6 +49,7 @@ fun HealthDayEntity.toHealthDay() = HealthDay(
     weightLb = weightLb,
     exercises = exercises.split(',').mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n } }.toSet(),
     exerciseMinutes = exerciseMinutes,
+    activeCalories = activeCalories,
 )
 
 fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
@@ -60,6 +61,7 @@ fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
     exercises = exercises.joinToString(",") { it.name },
     exerciseMinutes = exerciseMinutes,
     syncedAt = syncedAt,
+    activeCalories = activeCalories,
 )
 
 fun DayMarkEntity.toMark(): DayMark? =
