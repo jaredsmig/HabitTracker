@@ -673,8 +673,11 @@ private fun SyncDialog(
                     y.error?.let { item { Text(it, color = Bbh.Hazmat, fontSize = 13.sp) } }
                     y.lastCheck?.let { c ->
                         item { SyncFact(c.uncategorized == 0, "Uncategorized: ${c.uncategorized}") }
+                        items(y.uncategorizedItems.take(10)) { SyncDetail(it) }
                         item { SyncFact(c.unapproved == 0, "Unapproved: ${c.unapproved}") }
+                        items(y.unapprovedItems.take(10)) { SyncDetail(it) }
                         item { SyncFact(c.overspent == 0, "Overspent categories: ${c.overspent}") }
+                        items(y.overspentItems) { SyncDetail(it) }
                         items(c.accounts, key = { "acct-" + it.name }) { a ->
                             SyncFact(a.lastReconciled != null,
                                 "${a.name}: reconciled " + (a.lastReconciled?.format(DateTimeFormatter.ofPattern("MMM d")) ?: "never"))
@@ -704,6 +707,12 @@ private fun SyncHeading(name: String, at: Long?) {
         "$name · " + (at?.let { "synced " + ago(it) } ?: "not synced yet"),
         color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp),
     )
+}
+
+/** One item behind a count, so a number that looks wrong can be checked against YNAB. */
+@Composable
+private fun SyncDetail(text: String) {
+    Text("    " + text, color = Bbh.TextDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

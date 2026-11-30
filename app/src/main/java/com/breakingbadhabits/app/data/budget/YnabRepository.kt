@@ -5,6 +5,7 @@ import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.BudgetAccount
 import com.breakingbadhabits.core.BudgetCheck
+import com.breakingbadhabits.core.YnabRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,7 @@ import okhttp3.Request
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +47,8 @@ import javax.inject.Singleton
 @Serializable private data class MonthData(val month: MonthDto = MonthDto())
 @Serializable private data class MonthDto(val categories: List<CategoryDto> = emptyList())
 @Serializable private data class CategoryDto(
+    val name: String = "",
+    @SerialName("category_group_name") val groupName: String? = null,
     /** Milliunits; below zero means overspent. */
     val balance: Long = 0,
     val hidden: Boolean = false,
@@ -53,7 +57,23 @@ import javax.inject.Singleton
 
 @Serializable private data class TransactionsEnvelope(val data: TransactionsData = TransactionsData())
 @Serializable private data class TransactionsData(val transactions: List<TransactionDto> = emptyList())
-@Serializable private data class TransactionDto(val deleted: Boolean = false)
+@Serializable private data class TransactionDto(
+    val date: String = "",
+    /** Milliunits; negative is money out. */
+    val amount: Long = 0,
+    @SerialName("payee_name") val payeeName: String? = null,
+    @SerialName("account_id") val accountId: String = "",
+    @SerialName("account_name") val accountName: String = "",
+    @SerialName("category_id") val categoryId: String? = null,
+    @SerialName("transfer_account_id") val transferAccountId: String? = null,
+    val deleted: Boolean = false,
+    val subtransactions: List<SubTransactionDto> = emptyList(),
+)
+@Serializable private data class SubTransactionDto(
+    @SerialName("category_id") val categoryId: String? = null,
+    @SerialName("transfer_account_id") val transferAccountId: String? = null,
+    val deleted: Boolean = false,
+)
 
 /** One budget account as Settings lists it. Shown on the phone only; never stored. */
 data class YnabAccount(val id: String, val name: String, val lastReconciled: LocalDate?)
@@ -68,6 +88,13 @@ data class YnabState(
     /** The chosen accounts; empty means all of them. */
     val reconcileIds: Set<String> = emptySet(),
     val lastCheck: BudgetCheck? = null,
+    /**
+     * What the counts are made of, one line each ("Nov 28 · Corner Store · -$12.40 · Checking"),
+     * so the sync panel can show exactly what YNAB reported. Held in memory only.
+     */
+    val uncategorizedItems: List<String> = emptyList(),
+    val unapprovedItems: List<String> = emptyList(),
+    val overspentItems: List<String> = emptyList(),
     val checkedAt: Long? = null,
     val error: String? = null,
     val busy: Boolean = false,
@@ -179,10 +206,11 @@ class YnabRepository @Inject constructor(
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
 
-            val all = json.decodeFromString(AccountsEnvelope.serializer(), getPlanPath(token, "/$planId/accounts"))
-                .data.accounts
+            val allOpen = json.decodeFromString(AccountsEnvelope.serializer(), getPlanPath(token, "/$planId/accounts"))
+                .data.accounts.filter { !it.closed && !it.deleted }
+            val all = allOpen
                 // Budget accounts only: tracking accounts (a house, a 401k) are rarely reconciled.
-                .filter { it.onBudget && !it.closed && !it.deleted }
+                .filter { it.onBudget }
                 .map { a ->
                     YnabAccount(a.id, a.name, a.lastReconciledAt?.let {
                         runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toLocalDate() }.getOrNull()
@@ -193,17 +221,34 @@ class YnabRepository @Inject constructor(
             val accounts = all.filter { chosen.isEmpty() || it.id in chosen }
                 .map { BudgetAccount(it.name, it.lastReconciled) }
 
-            // Overspent: any visible category below zero in the current month.
-            val overspent = json.decodeFromString(MonthEnvelope.serializer(), getPlanPath(token, "/$planId/months/current"))
-                .data.month.categories.count { it.balance < 0 && !it.hidden && !it.deleted }
+            // Overspent: a category of yours below zero this month, the way YNAB's app shows it red.
+            // YNAB's built-in categories (Uncategorized, Ready to Assign) can dip below zero too,
+            // but the app never shows them as overspent.
+            val overspentCats = json.decodeFromString(MonthEnvelope.serializer(), getPlanPath(token, "/$planId/months/current"))
+                .data.month.categories.filter { YnabRules.overspent(it.balance, it.hidden, it.deleted, it.groupName) }
+            val overspent = overspentCats.size
 
-            suspend fun count(type: String): Int =
+            suspend fun transactions(type: String): List<TransactionDto> =
                 json.decodeFromString(
                     TransactionsEnvelope.serializer(),
                     getPlanPath(token, "/$planId/transactions?type=$type"),
-                ).data.transactions.count { !it.deleted }
+                ).data.transactions.filterNot { it.deleted }
 
-            val check = BudgetCheck(count("uncategorized"), count("unapproved"), accounts, overspent)
+            // The API's "uncategorized" also returns transfers between budget accounts, splits and
+            // tracking-account entries; keep only what YNAB's app would ask you to categorize.
+            val onBudget = all.map { it.id }.toSet()
+            val uncategorized = transactions("uncategorized").filter { t ->
+                YnabRules.needsCategory(
+                    YnabRules.Tx(t.accountId, t.categoryId, t.transferAccountId, t.deleted,
+                        t.subtransactions.map { YnabRules.Sub(it.categoryId, it.transferAccountId, it.deleted) }),
+                    onBudget,
+                )
+            }
+            // Unapproved: only in accounts that are still open, as the app shows them.
+            val openIds = allOpen.map { it.id }.toSet()
+            val unapproved = transactions("unapproved").filter { it.accountId in openIds }
+
+            val check = BudgetCheck(uncategorized.size, unapproved.size, accounts, overspent)
             settings.setYnabOverspent(today, overspent)
 
             val key = today.toString()
@@ -220,7 +265,10 @@ class YnabRepository @Inject constructor(
             )
             _state.value = _state.value.copy(connected = true, planName = plan?.second.orEmpty().ifBlank { _state.value.planName },
                 accounts = all, reconcileIds = chosen,
-                lastCheck = check, checkedAt = now, busy = false, error = null)
+                lastCheck = check, checkedAt = now, busy = false, error = null,
+                uncategorizedItems = uncategorized.map(::describe),
+                unapprovedItems = unapproved.map(::describe),
+                overspentItems = overspentCats.map { "${it.name} ${money(it.balance)}" })
             true
         }.getOrElse {
             if (it is Unauthorized) vault.clear()
@@ -229,4 +277,13 @@ class YnabRepository @Inject constructor(
             false
         }
     }
+
+    private fun describe(t: TransactionDto): String {
+        val date = runCatching { LocalDate.parse(t.date).format(DateTimeFormatter.ofPattern("MMM d")) }.getOrDefault(t.date)
+        return listOf(date, t.payeeName ?: "(no payee)", money(t.amount), t.accountName)
+            .filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    private fun money(milli: Long): String =
+        (if (milli < 0) "-" else "") + "$" + "%,.2f".format(kotlin.math.abs(milli) / 1000.0)
 }
