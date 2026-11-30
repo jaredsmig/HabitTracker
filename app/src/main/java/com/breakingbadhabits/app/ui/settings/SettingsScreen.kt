@@ -65,6 +65,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.AppChannel
+import com.breakingbadhabits.app.data.update.UpdateRepository
+import com.breakingbadhabits.app.data.update.UpdateStatus
 import com.breakingbadhabits.app.BuildConfig
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
@@ -92,9 +94,20 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val store: SnapshotStore,
     private val ynabRepo: YnabRepository,
+    private val updates: UpdateRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val ynab: StateFlow<YnabState> = ynabRepo.state
+
+    val updateStatus: StateFlow<UpdateStatus> = updates.status
+
+    /** The Settings button: ask GitHub now, and bring back the banner even if you waved it off. */
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            settings.dismissUpdate(0)
+            updates.checkProduction(force = true)
+        }
+    }
 
     fun connectYnab(token: String) { viewModelScope.launch { ynabRepo.connect(token) } }
     fun checkYnab() { viewModelScope.launch { ynabRepo.sync(force = true) } }
@@ -181,6 +194,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val ynab by vm.ynab.collectAsStateWithLifecycle()
+    val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
     val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
@@ -378,6 +392,23 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             OutlinedButton(onClick = { guide = true }) { Text("How the game works") }
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", fontFamily = SystemFont, fontSize = 12.sp)
             Text("Channel: ${BuildConfig.UPDATE_CHANNEL}", fontFamily = SystemFont, fontSize = 12.sp, color = Bbh.TextDim)
+            if (AppChannel.isProduction) {
+                val latest = updateStatus.latest
+                Text(
+                    when {
+                        updateStatus.checking -> "Checking for updates…"
+                        latest == null && updateStatus.checkedAt == null -> "Not checked for updates yet"
+                        latest == null -> "Couldn't read the newest version"
+                        latest.versionCode > BuildConfig.VERSION_CODE -> "Update available: ${latest.versionName}. Use the banner at the top."
+                        else -> "Up to date (newest is ${latest.versionName})"
+                    } + (updateStatus.checkedAt?.let { " · checked " + updateAgo(it) } ?: ""),
+                    fontSize = 13.sp,
+                )
+                updateStatus.error?.let { Text(it, color = Bbh.Hazmat, fontSize = 12.sp) }
+                OutlinedButton(onClick = vm::checkForUpdates, enabled = !updateStatus.checking) {
+                    Text("Check for updates")
+                }
+            }
         }
     }
 
@@ -392,5 +423,15 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
             containerColor = Bbh.Surface,
         )
+    }
+}
+
+private fun updateAgo(at: Long): String {
+    val minutes = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min ago"
+        minutes < 24 * 60 -> "${minutes / 60} h ago"
+        else -> "${minutes / (24 * 60)} days ago"
     }
 }
