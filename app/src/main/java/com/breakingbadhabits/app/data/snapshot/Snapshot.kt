@@ -5,6 +5,8 @@ import com.breakingbadhabits.app.data.db.CheckinEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
+import com.breakingbadhabits.app.data.db.MilestoneEntity
+import com.breakingbadhabits.app.data.db.MilestoneEntryEntity
 import kotlinx.serialization.Serializable
 
 /**
@@ -25,4 +27,7 @@ data class Snapshot(
     /** Pause days as ISO dates, and the penalty style's name. Both live in settings, not Room. */
     val pausedDays: List<String> = emptyList(),
     val penaltyStyle: String? = null,
+    /** Added with database v5; older snapshots simply have none. */
+    val milestones: List<MilestoneEntity> = emptyList(),
+    val milestoneEntries: List<MilestoneEntryEntity> = emptyList(),
 )

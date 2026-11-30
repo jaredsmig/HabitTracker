@@ -52,6 +52,9 @@ import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
 import com.breakingbadhabits.app.ui.edit.EditHabitScreen
 import com.breakingbadhabits.app.ui.lab.LabScreen
+import com.breakingbadhabits.app.ui.milestones.MilestoneDetailScreen
+import com.breakingbadhabits.app.ui.milestones.MilestoneEditScreen
+import com.breakingbadhabits.app.ui.milestones.MilestonesScreen
 import com.breakingbadhabits.app.ui.settings.SettingsScreen
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.today.TodayScreen
@@ -126,7 +129,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             }
         },
         bottomBar = {
-            if (route?.startsWith("edit") != true && route != "settings") {
+            if (route?.startsWith("edit") != true && route != "settings" && route?.startsWith("milestone") != true) {
                 NavigationBar(containerColor = Bbh.Surface) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
@@ -159,10 +162,32 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         }
         NavHost(nav, startDestination = "today", modifier = Modifier.padding(padding)) {
             composable("today") {
-                TodayScreen(onEdit = { id -> nav.navigate("edit/$id") }, onSettings = { nav.navigate("settings") })
+                TodayScreen(
+                    onEdit = { id -> nav.navigate("edit/$id") },
+                    onSettings = { nav.navigate("settings") },
+                    onMilestones = { nav.navigate("milestones") },
+                )
             }
             composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
-            composable("character") { CharacterScreen() }
+            composable("character") { CharacterScreen(onMilestones = { nav.navigate("milestones") }) }
+            composable("milestones") {
+                MilestonesScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpen = { id -> nav.navigate("milestone/$id") },
+                    onNew = { nav.navigate("milestoneEdit/0") },
+                )
+            }
+            composable("milestone/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                MilestoneDetailScreen(
+                    onBack = { nav.popBackStack() },
+                    onEdit = { id -> nav.navigate("milestoneEdit/$id") },
+                    // A continued milestone replaces this page, so Back returns to the list.
+                    onOpen = { id -> nav.navigate("milestone/$id") { popUpTo("milestones") } },
+                )
+            }
+            composable("milestoneEdit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                MilestoneEditScreen(onDone = { nav.popBackStack() })
+            }
             composable("vitals") { VitalsScreen() }
             composable("lab") { LabScreen(onBackToMain = onBackToMain) }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {

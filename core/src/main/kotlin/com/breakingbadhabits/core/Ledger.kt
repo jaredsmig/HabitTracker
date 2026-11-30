@@ -81,6 +81,8 @@ data class DaySummary(
     val shieldUsed: Boolean = false,
     /** The day's redemption quest, when heat was high enough to offer one. */
     val redemption: Redemption? = null,
+    /** Milestone checkpoints and payouts that landed on this day. Their XP is part of [xp]. */
+    val milestoneEvents: List<MilestoneEvent> = emptyList(),
 ) {
     // A paused day and an excused quest are both "not judged", so neither counts toward purity.
     private val judged get() = if (paused) emptyList() else habits.filter { it.due && it.strict && !it.excused }
@@ -125,6 +127,8 @@ class Ledger private constructor(
      * shield. Today's skips are already in [heat]: a skip is a decision, so it shows at once.
      */
     val pendingHeat: Int = 0,
+    /** Where every milestone stands today. */
+    val milestones: List<MilestoneStatus> = emptyList(),
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -275,6 +279,8 @@ class Ledger private constructor(
             targets: List<Target> = emptyList(),
             rules: PenaltyRules = PenaltyRules.CLASSIC,
             paused: Set<LocalDate> = emptySet(),
+            milestones: List<Milestone> = emptyList(),
+            milestoneEntries: List<MilestoneEntry> = emptyList(),
         ): Ledger {
             val markOf = marks.associateBy { it.habitId to it.date }
             /** Snoozed occurrences owed today, and the ones being pushed to tomorrow. */
@@ -303,6 +309,7 @@ class Ledger private constructor(
             // A check-in from before tracking started (backfilling last week) still counts.
             val start = (checkins.map { it.date } + since).min().let { minOf(it, today) }
             val ordered = habits.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val milestoneTracker = MilestoneTracker(milestones, milestoneEntries, health, start, today)
             var date = start
             while (!date.isAfter(today)) {
                 val heatLevel = HeatLevel.of(heat)
@@ -534,6 +541,9 @@ class Ledger private constructor(
                     if (perfect) Leveling.XP_PERFECT_DAY.toLong() else 0L
                 dayXp = (dayXp * rules.xpMultiplier(heatLevel)).roundToLong()
                 totalXp += dayXp
+                // Milestone payouts are added after the heat tax: a long-earned reward isn't docked.
+                val milestoneDay = milestoneTracker.advance(date, rows)
+                totalXp += milestoneDay.xp
 
                 // Running hot? The day offers a way to burn some off: finish a handful of quests.
                 val heatAtStart = heat
@@ -571,7 +581,6 @@ class Ledger private constructor(
                         }
                     }
                 }
-
                 // Today isn't over, but a skip is a decision already made: its heat shows now. What
                 // the still-open quests would add at midnight is reported, not applied.
                 if (!dayOver && !pausedDay) {
@@ -583,6 +592,10 @@ class Ledger private constructor(
                     pendingHeat = if (stillOpen > 0 && rules.shields && shields > 0) 0 else stillOpen * HEAT_PER_MISS
                 }
 
+                // Reaching a milestone wipes heat clean, there and then (paused or not), after every
+                // other change to the day's heat — today's skips included.
+                if (milestoneDay.wipeHeat) heat = 0
+
                 // A forgiven day (paused or shielded) gives back the streaks it would have broken.
                 if ((pausedDay || shieldUsed) && breaks.isNotEmpty()) {
                     breaks.forEach { (id, before) ->
@@ -593,15 +606,16 @@ class Ledger private constructor(
                     }
                 }
 
-                days[date] = DaySummary(date, rows, dayXp, perfect, heatAtStart, targetRows,
-                    paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption)
+                days[date] = DaySummary(date, rows, dayXp + milestoneDay.xp, perfect, heatAtStart, targetRows,
+                    paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption,
+                    milestoneEvents = milestoneDay.events)
                 carryIn = carryOut
                 carryOut = HashMap()
                 date = date.plusDays(1)
             }
 
             return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn,
-                rules, shields, shieldProgress, monthCount, pendingHeat)
+                rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses())
         }
     }
 }

@@ -3,6 +3,9 @@ package com.breakingbadhabits.app.data.db
 import com.breakingbadhabits.core.Checkin
 import com.breakingbadhabits.core.DayMark
 import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.Milestone
+import com.breakingbadhabits.core.MilestoneEntry
+import com.breakingbadhabits.core.MilestoneMeasure
 import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HabitCodec
@@ -66,3 +69,23 @@ fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
 
 fun DayMarkEntity.toMark(): DayMark? =
     MarkKind.entries.firstOrNull { it.name == kind }?.let { DayMark(habitId, date(date), it) }
+
+/** Null for a row this build can't read (an unknown measure from a newer build): skip, don't crash. */
+fun MilestoneEntity.toMilestone(): Milestone? {
+    val kind = MilestoneMeasure.entries.firstOrNull { it.name == measure } ?: return null
+    return Milestone(
+        id = id, name = name, emoji = emoji, measure = kind,
+        startValue = startValue, targetValue = targetValue,
+        startDate = date(startDate), dueDate = date(dueDate),
+        unit = unit, habitId = habitId, rewardXp = rewardXp, extendedFrom = extendedFrom,
+    )
+}
+
+fun Milestone.toEntity() = MilestoneEntity(
+    id = id, name = name, emoji = emoji, measure = measure.name, unit = unit,
+    startValue = startValue, targetValue = targetValue,
+    startDate = startDate.toString(), dueDate = dueDate.toString(),
+    habitId = habitId, rewardXp = rewardXp, extendedFrom = extendedFrom,
+)
+
+fun MilestoneEntryEntity.toEntry() = MilestoneEntry(milestoneId, date(date), value)
