@@ -28,13 +28,14 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
         title = { Text("How it works") },
-        containerColor = Bbh.Surface,
+        containerColor = Bbh.Surface1,
         text = {
             Column(
                 Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Section("Quests", "Your habits. Tap or swipe right to check one off. Each check earns " +
+                Section("Quests", "Your habits. Tap the circle on the right, or swipe right, to check one off. Tap " +
+                    "anywhere else on a quest to open it up: its streak, the last five weeks, and every action. Each check earns " +
                     "${Leveling.XP_PER_UNIT} XP, plus ${Leveling.XP_HABIT_COMPLETE} for finishing the quest.")
                 Section("Levels and ranks", "XP raises your level. Levels unlock ranks, and each rank changes your avatar.")
                 Section("Streaks", "Doing the same quest on consecutive days raises what it pays, up to +50%.")
@@ -68,8 +69,10 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "off still pay XP.")
                 Section("Penalty style", "You are on ${rules.style.label}. Settings can switch between Forgiving " +
                     "and Classic (heavier XP tax, no shields, no redemption, no fade).")
-                Section("Skip and snooze", "Swipe left fast to skip a quest (a little heat, streak paused). Drag left " +
-                    "slowly for options, including snooze: nothing lost today, but you owe it twice tomorrow.")
+                Section("Skip and snooze", "Drag a quest left. Past the first mark it turns yellow and says Skip (a little " +
+                    "heat, streak paused): let go to skip. Keep dragging and it turns blue and says More: let go to " +
+                    "open the quest, where snooze lives (nothing lost today, but you owe it twice tomorrow). Let go " +
+                    "early and nothing happens.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +
                     "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}), and wipes your heat to zero. Passing 25%, 50% and " +

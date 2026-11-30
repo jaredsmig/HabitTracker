@@ -37,6 +37,8 @@ data class TodayUi(
     val game: GameState? = null,
     val date: LocalDate = LocalDate.now(),
     val rows: List<HabitDay> = emptyList(),
+    /** Every row for the day, finished ones included even while they're hidden: the detail view reads these. */
+    val allRows: List<HabitDay> = emptyList(),
     val hideCompleted: Boolean = false,
     /** Finished quests left out of [rows] because they're hidden. */
     val hiddenDone: Int = 0,
@@ -145,6 +147,7 @@ class TodayViewModel @Inject constructor(
             autoStatus = status,
             game = game, date = date,
             rows = if (hide) rows.filterNot { it.complete } else rows,
+            allRows = rows,
             hideCompleted = hide,
             hiddenDone = if (hide) rows.count { it.complete } else 0,
             doneCount = done,

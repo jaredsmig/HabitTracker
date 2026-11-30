@@ -11,9 +11,9 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 
 | Thing | How it works |
 |---|---|
-| **Quests** | Daily; fixed weekdays (optionally with a grace day or two to make up a miss for half XP); N days a week, any days (Darebee and Yoga are 3× a week); or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
+| **Quests** | Daily; fixed weekdays (optionally with a grace day or two to make up a miss for half XP); N days a week, any days (Darebee and Yoga are 3× a week); or "until done". Some count more than once a day (Brush teeth 0/2). Tap the circle on the right (or swipe right) to check one off; tap anywhere else on it to open its detail view: streak, the last five weeks, XP earned and every action. |
 | **Order and tidying** | Drag a quest by its handle (⋮⋮) to reorder; the order holds on every day. The eye icon hides finished quests. |
-| **Skip / snooze** | From a quest's ⋮ menu. **Skip** today: +3 heat (a miss is +8), streak paused, no XP, and the day can't be perfect. **Snooze** to tomorrow: nothing lost today, but tomorrow you owe it twice. |
+| **Skip / snooze** | Drag a quest left: past the first mark it says **Skip**, further on it says **More** (the detail view, where snooze is). Letting go early does nothing. **Skip** today: +3 heat (a miss is +8), streak paused, no XP, and the day can't be perfect. **Snooze** to tomorrow: nothing lost today, but tomorrow you owe it twice. |
 | **YNAB** | Two automatic quests. **Categorize & cover** (daily) is done when nothing is uncategorized, unapproved or overspent. **Reconcile accounts** (weekly or monthly) is done once every chosen account was reconciled since the period began. Settings → Sync & connections shows exactly what it sees and adds either quest in one tap. Read-only. Connect with a personal access token, stored encrypted on the phone and nowhere else. |
 | **Milestones** | A goal with a deadline (a weight, a number you enter, a steps or workout total, a quest count or streak). Reaching one pays 500 XP + 80 per day it ran (max 15,000) and wipes heat; 25/50/75% checkpoints pay 5% each; a passed date pays for the distance covered and can be extended. From the Player tab. |
 | **Reminders and background sync** | Two optional daily notifications, each with its own switch and time in Settings: a morning "quests available" and an evening warning that fires only while quests are still open. An hourly background sync lets Health Connect and YNAB complete quests with the app closed (Health Connect needs "background access" allowed on the Vitals tab). |
@@ -28,8 +28,8 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 
 **Settings** (the fourth tab) is a short menu, each row showing how it is set now:
 **Sync & connections** (YNAB, background sync), **Goals & targets** (daily targets, rings or bars),
-**Reminders**, **Game rules** (penalty style, pause, how the game works), **Look** (Heisenberg or
-System theme, XP popup style), **Lab builds**, **Backup** (export or import your progress as a file;
+**Reminders**, **Game rules** (penalty style, pause, how the game works), **Look** (Heisenberg, System or
+Desert theme, row density, card frames, XP popup style), **Lab builds**, **Backup** (export or import your progress as a file;
 Android's own Google backup covers the app too) and **About** (version and update check).
 
 Nothing but your taps and the Health Connect numbers is stored. XP, level, heat and streaks are all
