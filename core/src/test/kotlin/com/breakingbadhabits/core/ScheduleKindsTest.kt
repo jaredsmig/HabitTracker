@@ -98,6 +98,9 @@ class ScheduleKindsTest {
         val row = l.day(wed)!!.habits.single()
         assertEquals(tue, row.lateFor)
         assertFalse(row.strict)
+        // A make-up can be skipped, but not snoozed: grace already rolls it over.
+        assertTrue(row.canSkip)
+        assertFalse(row.canSnooze)
     }
 
     @Test fun `without grace a fixed day is judged that night`() {
