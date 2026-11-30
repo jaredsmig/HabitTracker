@@ -50,15 +50,25 @@ jobs:
       github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # versionCode is the commit count
+      # No marketplace actions anywhere in this workflow — only shell — so it runs whatever the
+      # repo's "allowed actions" policy is. The ubuntu runner already has git, gh, JDK 17 and the
+      # Android SDK.
+      - name: Checkout (full history; versionCode is the commit count)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          echo "Checked out $(git rev-parse --short HEAD)"
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
 
       - run: chmod +x ./gradlew
 
@@ -111,6 +121,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
+          git fetch -q --no-tags origin "$BASE_SHA"
           BASE="$(git merge-base "$BASE_SHA" HEAD)"
           CHANGED="$(git diff --name-only "$BASE" HEAD)"
           echo "Changed files:"; echo "$CHANGED" | sed 's/^/  /'
