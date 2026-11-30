@@ -108,6 +108,15 @@ class SkipSnoozeTest {
         assertFalse(l.day(mon)!!.perfect)
     }
 
+    @Test fun `daily quests offer skip but not snooze`() {
+        val l = ledger(listOf(habit(1)), today = mon)
+        val row = l.day(mon)!!.habits.single()
+        assertTrue(row.canSkip)
+        assertFalse(row.canSnooze)
+        val weekly = ledger(listOf(habit(2, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))), today = mon)
+        assertTrue(weekly.day(mon)!!.habits.single().canSnooze)
+    }
+
     @Test fun `doing both the next day clears everything`() {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 2)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
         assertTrue(l.day(tue)!!.habits.single().complete)

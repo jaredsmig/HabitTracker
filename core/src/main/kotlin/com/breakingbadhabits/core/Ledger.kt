@@ -71,7 +71,13 @@ data class HabitDay(
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
     val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
-    val canSnooze: Boolean get() = canSkip && !carried
+    /**
+     * Snooze moves a set-day quest to the next day. A daily quest can't be snoozed: "twice tomorrow"
+     * means nothing for something like practice, so it gets Skip only. (Old daily snoozes in the
+     * history still replay as they were.)
+     */
+    val canSnooze: Boolean get() = canSkip && !carried &&
+        (habit.schedule as? Schedule.Weekly)?.let { it.days.size < 7 } == true
 }
 
 data class DaySummary(
