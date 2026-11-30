@@ -48,8 +48,17 @@ object HabitCodec {
         AutoRule.BudgetReconciled -> "ynabrecon"
     }
 
+    /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
+    private const val HAND_TOO = "+hand"
+
+    /** The auto rule as stored, with the by-hand switch riding along (no schema change needed). */
+    fun encodeAuto(rule: AutoRule, handToo: Boolean): String =
+        encode(rule) + if (handToo && rule != AutoRule.None) HAND_TOO else ""
+
+    fun decodeHandToo(code: String): Boolean = code.trim().endsWith(HAND_TOO)
+
     fun decodeAutoRule(code: String): AutoRule {
-        val c = code.trim()
+        val c = code.trim().removeSuffix(HAND_TOO)
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged

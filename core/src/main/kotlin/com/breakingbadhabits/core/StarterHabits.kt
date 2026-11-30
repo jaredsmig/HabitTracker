@@ -53,6 +53,8 @@ object StarterHabits {
             id = 0, name = name, emoji = emoji, schedule = schedule, target = extra.target,
             stat = extra.stat, autoRule = extra.auto, createdOn = createdOn, sortOrder = i,
             link = extra.link,
+            // A workout is sometimes done without a tracker (a video at home): let a tap count too.
+            handToo = extra.auto is AutoRule.Exercise,
         )
     }
 

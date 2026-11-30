@@ -236,7 +236,7 @@ class TodayViewModel @Inject constructor(
         val date = selected.value
         if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
         // Automatic quests complete from their data, never from a tap.
-        if (row.habit.autoRule != AutoRule.None) return
+        if (!row.habit.checkableByHand) return
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row

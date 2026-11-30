@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -185,6 +186,19 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 Text("Completes once every tracked account has been reconciled since the period began: since " +
                     "Monday for once a week, since the 1st for once a month. Pick the schedule above and the " +
                     "accounts in Settings → YNAB.", color = Bbh.TextDim, fontSize = 13.sp)
+            }
+            if (f.autoKind != AutoKind.NONE) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Let me also check it off by hand")
+                        Text(
+                            if (f.handToo) "Completes from the data, or when you tap it. For days the data won't show it."
+                            else "Only the data completes it; tapping explains what it's waiting for.",
+                            color = Bbh.TextDim, fontSize = 13.sp,
+                        )
+                    }
+                    Switch(checked = f.handToo, onCheckedChange = { on -> vm.edit { it.copy(handToo = on) } })
+                }
             }
             if (f.autoKind == AutoKind.MEALS) {
                 Text("Each meal Cronometer logs counts once. Set \"Times per day\" to how many meals you want.",

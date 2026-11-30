@@ -51,6 +51,8 @@ data class EditForm(
     val autoKind: AutoKind = AutoKind.NONE,
     val autoNumber: String = "",
     val exercises: Set<ExerciseKind> = emptySet(),
+    /** An automatic quest that may also be checked off by hand. */
+    val handToo: Boolean = false,
     val link: String = "",
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
@@ -112,6 +114,7 @@ class EditHabitViewModel @Inject constructor(
                     else -> ""
                 },
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
+                handToo = h.handToo,
                 link = h.link.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
@@ -152,6 +155,7 @@ class EditHabitViewModel @Inject constructor(
             createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
             sortOrder = f.sortOrder,
             link = f.link.trim().ifBlank { null },
+            handToo = f.handToo && auto != AutoRule.None,
         )
         viewModelScope.launch {
             repo.save(habit)

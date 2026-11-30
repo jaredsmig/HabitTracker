@@ -80,6 +80,15 @@ data class Habit(
      * launch an installed app (see the app's util/Links.kt). Tapping the open button follows it.
      */
     val link: String? = null,
+    /**
+     * An automatic quest that may also be checked off by hand, for days the data doesn't show it
+     * (a yoga video Health Connect never hears about). Off by default: a synced quest is done
+     * when its data says so.
+     */
+    val handToo: Boolean = false,
 ) {
     init { require(target >= 1) { "target must be at least 1" } }
+
+    /** Whether a tap or swipe may check it off. */
+    val checkableByHand: Boolean get() = autoRule == AutoRule.None || handToo
 }

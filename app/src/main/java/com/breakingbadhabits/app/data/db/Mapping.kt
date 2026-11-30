@@ -26,6 +26,7 @@ fun HabitEntity.toHabit() = Habit(
     archived = archived,
     sortOrder = sortOrder,
     link = link,
+    handToo = HabitCodec.decodeHandToo(autoRule),
 )
 
 fun Habit.toEntity() = HabitEntity(
@@ -35,7 +36,7 @@ fun Habit.toEntity() = HabitEntity(
     schedule = HabitCodec.encode(schedule),
     target = target,
     stat = stat.name,
-    autoRule = HabitCodec.encode(autoRule),
+    autoRule = HabitCodec.encodeAuto(autoRule, handToo),
     createdOn = createdOn.toString(),
     archived = archived,
     sortOrder = sortOrder,

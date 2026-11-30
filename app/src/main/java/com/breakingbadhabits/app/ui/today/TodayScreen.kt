@@ -235,7 +235,8 @@ fun TodayScreen(
                 var actionsFor by remember { mutableStateOf(false) }
                 val future = ui.date.isAfter(LocalDate.now())
                 val parked = row.skipped || row.snoozed
-                val isAuto = row.habit.autoRule != AutoRule.None
+                // Synced quests complete from their data; only ones allowed "by hand too" can be checked.
+                val isAuto = !row.habit.checkableByHand
                 SwipeRow(
                     canCheck = !future && !parked && !row.complete && !isAuto,
                     canPark = !future && !parked && !row.complete && row.progress == 0 && row.canSkip,
@@ -810,6 +811,8 @@ private fun AutoExplainDialog(row: HabitDay, status: String?, sync: SyncStatus, 
                     color = if (row.complete) Bbh.Cash else Bbh.TextDim,
                 )
                 Text("Last $source sync: " + (at?.let(::ago) ?: "never"), color = Bbh.TextDim, fontSize = 12.sp)
+                Text("Some days the data won't show it? Edit the quest → Auto-complete → \"Let me also check it off by hand\".",
+                    color = Bbh.TextDim, fontSize = 12.sp)
             }
         },
         containerColor = Bbh.Surface,
