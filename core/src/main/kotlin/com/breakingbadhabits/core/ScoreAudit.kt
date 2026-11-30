@@ -34,11 +34,15 @@ data class DayAudit(
     val judged: Int,
     val missed: Int,
     val skipped: Int,
-    /** The share done that the day pays on, 0..1. Null when nothing was judged. */
+    /** The share done that losses are judged on, 0..1 (a skip counts a third). Null when nothing was judged. */
     val doneShare: Double?,
+    /** The share the day pays XP on, 0..1: skips and snoozes count as not done. */
+    val paidShare: Double? = doneShare,
+    /** Occurrences snoozed to the next day: not judged today, not paid today. */
+    val snoozed: Int = 0,
 
     // ---- XP
-    /** The share of a good day: `round(GOOD_DAY_XP × doneShare)`. */
+    /** The share of a good day: `round(GOOD_DAY_XP × paidShare)`. */
     val baseXp: Long,
     /** The perfect-day boost, when everything judged was done. */
     val perfectBonus: Long,

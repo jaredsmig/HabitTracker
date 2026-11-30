@@ -253,8 +253,9 @@ fun TodayScreen(
                     date = ui.date,
                     done = ui.doneCount,
                     due = ui.dueCount,
+                    parked = ui.parkedCount,
                     xp = daySummary?.xp ?: 0L,
-                    share = daySummary?.doneShare,
+                    share = daySummary?.paidShare,
                     lost = daySummary?.xpLost ?: 0L,
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
@@ -495,6 +496,7 @@ private fun DayHeader(
     date: LocalDate,
     done: Int,
     due: Int,
+    parked: Int,
     xp: Long,
     /** The share of the day done (null when nothing was judged): what [xp] is worked out from. */
     share: Double?,
@@ -508,7 +510,7 @@ private fun DayHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(dayTitle(date), style = BbhType.ScreenTitle, fontSize = 21.sp, color = Bbh.Text)
-                Text("$done of $due quests · " + (share?.let { "${Math.round(it * 100)}% done · " } ?: "") + "$xp XP",
+                Text("$done of $due quests · " + (if (parked > 0) "$parked skipped/snoozed · " else "") + (share?.let { "${Math.round(it * 100)}% done · " } ?: "") + "$xp XP",
                     style = BbhType.Caption, color = Bbh.Muted)
                 if (lost > 0) {
                     Text("−$lost XP lost to missed days that night", style = BbhType.Caption, color = Bbh.Danger,
@@ -527,7 +529,8 @@ private fun DayHeader(
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Add, "New quest", tint = Color(0xFF00222F)) }
         }
-        if (due > 0) MeterBar(done.toFloat() / due, color = Bbh.Success, height = 4.dp)
+        // The bar is the share the XP comes from, so it and the % always agree.
+        if (due > 0) MeterBar((share ?: (done.toDouble() / due)).toFloat(), color = Bbh.Success, height = 4.dp)
     }
 }
 

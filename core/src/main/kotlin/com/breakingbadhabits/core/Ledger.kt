@@ -71,7 +71,13 @@ data class HabitDay(
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
     val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
-    val canSnooze: Boolean get() = canSkip && !carried
+    /**
+     * Snooze moves a set-day quest to the next day. A daily quest can't be snoozed: "twice tomorrow"
+     * means nothing for something like practice, so it gets Skip only. (Old daily snoozes in the
+     * history still replay as they were.)
+     */
+    val canSnooze: Boolean get() = canSkip && !carried &&
+        (habit.schedule as? Schedule.Weekly)?.let { it.days.size < 7 } == true
 }
 
 data class DaySummary(
@@ -111,6 +117,11 @@ data class DaySummary(
      */
     val doneShare: Double? = null,
     /**
+     * The share that pays XP ([Leveling.paidShare]): skips and snoozes count as not done. Null
+     * when nothing was owed today. For today, as if the day ended now.
+     */
+    val paidShare: Double? = null,
+    /**
      * Whether a Food diary complete quest was checked this day (and food had arrived), or null
      * when there is no such quest. What a calorie limit was judged against.
      */
@@ -121,8 +132,8 @@ data class DaySummary(
     val dueUnits: Int get() = judged.sumOf { it.target }
     val doneUnits: Int get() = judged.sumOf { it.progress }
 
-    /** Everything judged was done: the day earns the perfect-day boost. */
-    val perfectShare: Boolean get() = Leveling.isPerfectShare(doneShare)
+    /** Everything owed was done, nothing skipped or snoozed: the day earns the perfect-day boost. */
+    val perfectShare: Boolean get() = Leveling.isPerfectShare(paidShare)
 
     /** [Leveling.STRONG_SHARE] or better done: what earns shields. */
     val strong: Boolean get() = doneShare != null && doneShare >= Leveling.STRONG_SHARE - 1e-9
@@ -446,6 +457,8 @@ class Ledger private constructor(
                 // nothing more were done; only a finished day's is applied in full.
                 var settledMisses = 0
                 var skips = 0
+                /** Occurrences snoozed to tomorrow: not judged today, and not paid today either. */
+                var snoozes = 0
                 var judgedCount = 0
                 val judgedBy = HashMap<Long, Int>()
                 /** Per quest, for sharing the day's XP out among the rows that earned it. */
@@ -599,6 +612,7 @@ class Ledger private constructor(
                                             // Only one occurrence can ride over; anything beyond it is
                                             // a miss (the UI doesn't offer snoozing a carried quest).
                                             carryOut[habit.id] = 1
+                                            snoozes++
                                             if (occurrences > 1) {
                                                 miss(habit.id, occurrences - 1)
                                                 judge(habit.id, occurrences - 1)
@@ -720,8 +734,11 @@ class Ledger private constructor(
                 // done (worked out before its count is dropped below), but is never judged.
                 val earnShare = Leveling.doneShare(judgedCount, settledMisses + honestMisses, skips)
                 // What pays XP: a skip earns nothing (it still costs only a third of a miss in losses).
-                val paidShare = Leveling.paidShare(judgedCount, settledMisses + honestMisses, skips)
-                val earnJudged = judgedCount
+                // A snooze is owed (and paid) tomorrow, so today it sits in the paid count undone:
+                // it can't lift today's share, and the day can't be perfect.
+                val paidShare = Leveling.paidShare(judgedCount + snoozes, settledMisses + honestMisses, skips + snoozes)
+                val earnJudged = judgedCount + snoozes
+                val daySnoozes = snoozes
                 val earnBy = judgedBy.toMap()
                 val earnMissed = missedBy.toMap()
                 val earnSkipped = skippedBy.toMap()
@@ -738,7 +755,7 @@ class Ledger private constructor(
                 }
 
                 val judged = rows.filter { it.due && it.strict }
-                val perfect = !pausedDay && judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped }
+                val perfect = !pausedDay && judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped } && daySnoozes == 0
                 // Targets are measures: judged hit or missed for the record, never paid. Days before
                 // tracking started don't count. A smart target's goal for the day comes from its
                 // settings and the health history, so a replay gives each day the goal it had.
@@ -871,7 +888,8 @@ class Ledger private constructor(
                     paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption,
                     milestoneEvents = milestoneDay.events,
                     heatJudged = judgedCount, heatMisses = settledMisses, heatSkips = skips,
-                    heatJudgedBy = judgedBy.toMap(), xpLost = xpLost, diaryComplete = diaryComplete, doneShare = share)
+                    heatJudgedBy = judgedBy.toMap(), xpLost = xpLost, diaryComplete = diaryComplete, doneShare = share,
+                    paidShare = if (pausedDay) null else paidShare)
                 // The audit: the numbers above, written down as they were used (see DayAudit).
                 val baseXp = if (paidShare == null) 0L else (Leveling.GOOD_DAY_XP * paidShare).roundToLong()
                 val bonus = if (Leveling.isPerfectShare(paidShare)) Leveling.PERFECT_BONUS.toLong() else 0L
@@ -888,7 +906,7 @@ class Ledger private constructor(
                     },
                     questsExcused = rows.count { it.excused },
                     judged = judgedCount, missed = settledMisses + honestMisses, skipped = skips,
-                    doneShare = share,
+                    doneShare = share, paidShare = paidShare, snoozed = daySnoozes,
                     baseXp = baseXp, perfectBonus = bonus, taxPercent = rules.taxPercent(heatLevel),
                     taxXp = baseXp + bonus - dayXp, milestoneXp = milestoneDay.xp, decayXp = xpLost,
                     xpBefore = xpBefore, xpAfter = totalXp,
