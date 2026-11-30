@@ -17,6 +17,8 @@ kotlinxSerialization = "1.7.3"
 datastore = "1.1.1"
 coroutines = "1.9.0"
 healthConnect = "1.1.0"
+# Drag-to-reorder for lazy lists. 2.4.x is the line built against Compose 1.7 (our BOM).
+reorderable = "2.4.3"
 junit = "4.13.2"
 
 [libraries]
@@ -48,6 +50,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 androidx-health-connect = { group = "androidx.health.connect", name = "connect-client", version.ref = "healthConnect" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }

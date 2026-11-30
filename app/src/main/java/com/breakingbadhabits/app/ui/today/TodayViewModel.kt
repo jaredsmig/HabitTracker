@@ -30,6 +30,12 @@ data class TodayUi(
     val game: GameState? = null,
     val date: LocalDate = LocalDate.now(),
     val rows: List<HabitDay> = emptyList(),
+    val hideCompleted: Boolean = false,
+    /** Finished quests left out of [rows] because they're hidden. */
+    val hiddenDone: Int = 0,
+    /** Counts for the header, taken before hiding anything. */
+    val doneCount: Int = 0,
+    val dueCount: Int = 0,
 )
 
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
@@ -42,14 +48,14 @@ sealed interface SystemEvent {
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     private val repo: HabitRepository,
-    settings: SettingsRepository,
+    private val settingsRepo: SettingsRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val popupStyle: StateFlow<PopupStyle> =
-        settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
+        settingsRepo.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
 
     val targetStyle: StateFlow<TargetStyle> =
-        settings.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
+        settingsRepo.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
 
     /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */
     private var lastUndo: (suspend () -> Unit)? = null
@@ -71,7 +77,18 @@ class TodayViewModel @Inject constructor(
     private var lastLevel: Int? = null
     private var pending: HabitDay? = null
 
-    val ui: StateFlow<TodayUi> = combine(repo.state, selected) { game, date ->
+    private val hideCompleted = settingsRepo.hideCompleted
+
+    fun setHideCompleted(hide: Boolean) {
+        viewModelScope.launch { settingsRepo.setHideCompleted(hide) }
+    }
+
+    /** A drag ended: put [moved] next to its new neighbours in the overall order. */
+    fun reorder(moved: Long, after: Long?, before: Long?) {
+        viewModelScope.launch { repo.reorder(moved, after, before) }
+    }
+
+    val ui: StateFlow<TodayUi> = combine(repo.state, selected, hideCompleted) { game, date, hide ->
         announce(game)
         // Still-to-do first, then skipped/snoozed, then done — each group keeps your own order
         // (sortedBy is stable).
@@ -82,7 +99,15 @@ class TodayViewModel @Inject constructor(
                 else -> 0
             }
         }
-        TodayUi(game, date, rows)
+        val done = rows.count { it.due && it.complete }
+        TodayUi(
+            game = game, date = date,
+            rows = if (hide) rows.filterNot { it.complete } else rows,
+            hideCompleted = hide,
+            hiddenDone = if (hide) rows.count { it.complete } else 0,
+            doneCount = done,
+            dueCount = rows.count { it.due && !it.skipped && !it.snoozed },
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
     private var lastGame: GameState? = null
@@ -146,10 +171,6 @@ class TodayViewModel @Inject constructor(
             _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind))
         }
         viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
-    }
-
-    fun move(row: HabitDay, up: Boolean) {
-        viewModelScope.launch { repo.move(row.habit, up) }
     }
 
     private val _linkError = Channel<String>(Channel.BUFFERED)
