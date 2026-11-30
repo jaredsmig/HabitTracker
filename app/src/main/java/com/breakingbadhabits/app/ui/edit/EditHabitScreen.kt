@@ -1,6 +1,12 @@
 package com.breakingbadhabits.app.ui.edit
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.LocalContext
+import com.breakingbadhabits.app.util.Links
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +55,8 @@ import java.util.Locale
 fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()) {
     val f by vm.form.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickApp by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     if (!f.loaded) return
 
     Column(
@@ -67,9 +75,18 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 OutlinedTextField(f.name, { v -> vm.edit { it.copy(name = v) } }, label = { Text("Name") },
                     modifier = Modifier.weight(1f), singleLine = true)
             }
-            OutlinedTextField(f.link, { v -> vm.edit { it.copy(link = v) } },
-                label = { Text("Link (optional) — website or app link") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            val isApp = f.link.startsWith("app:")
+            if (isApp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Opens app: ${Links.describe(context, f.link)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { vm.edit { it.copy(link = "") } }) { Text("Remove") }
+                }
+            } else {
+                OutlinedTextField(f.link, { v -> vm.edit { it.copy(link = v) } },
+                    label = { Text("Website (optional)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            }
+            OutlinedButton(onClick = { pickApp = true }) { Text(if (isApp) "Pick a different app…" else "Open an app instead…") }
         }
 
         SystemPanel(title = "SCHEDULE") {
@@ -157,6 +174,30 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 Text("Remove quest", color = Bbh.Heat)
             }
         }
+    }
+
+    if (pickApp) {
+        val apps = remember { Links.launchableApps(context) }
+        AlertDialog(
+            onDismissRequest = { pickApp = false },
+            title = { Text("Open which app?") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(apps, key = { it.first }) { (pkg, label) ->
+                        Text(
+                            label,
+                            Modifier.fillMaxWidth().clickable {
+                                vm.edit { it.copy(link = Links.appLink(pkg)) }
+                                pickApp = false
+                            }.padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { pickApp = false }) { Text("Cancel") } },
+            containerColor = Bbh.Surface,
+        )
     }
 
     if (confirmDelete) {

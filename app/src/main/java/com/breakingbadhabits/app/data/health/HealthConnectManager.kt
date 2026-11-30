@@ -32,6 +32,17 @@ import kotlin.reflect.KClass
 
 enum class HealthStatus { UNAVAILABLE, NEEDS_UPDATE, NEEDS_PERMISSION, CONNECTED }
 
+/** What the last sync saw, so the Vitals screen can say exactly what happened. */
+data class SyncReport(
+    val at: Long,
+    val days: Int,
+    /** Data type → granted? (Steps, Food, Weight, Workouts) */
+    val granted: Map<String, Boolean>,
+    /** Data type → number of days that had any of it. */
+    val found: Map<String, Int>,
+    val error: String? = null,
+)
+
 /**
  * Reads steps, food (Cronometer writes its diary into Health Connect as nutrition records),
  * weight and workouts, sums them per day, and stores the days in Room. Read-only: nothing is ever
@@ -57,6 +68,13 @@ class HealthConnectManager @Inject constructor(
 
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    private val _report = MutableStateFlow<SyncReport?>(null)
+    val report: StateFlow<SyncReport?> = _report.asStateFlow()
+
+    /** Opens Health Connect's own screen, where this app's access can be changed. */
+    fun settingsIntent(): android.content.Intent =
+        android.content.Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
 
     fun permissionContract() = PermissionController.createRequestPermissionResultContract()
 
@@ -86,9 +104,24 @@ class HealthConnectManager @Inject constructor(
 
     /** Pull the last [days] days (today included) into the database. */
     suspend fun sync(days: Long = 14): Boolean {
-        if (refreshStatus() != HealthStatus.CONNECTED) return false
+        val status = refreshStatus()
+        if (status != HealthStatus.CONNECTED) {
+            _report.value = SyncReport(System.currentTimeMillis(), days.toInt(), emptyMap(), emptyMap(),
+                error = when (status) {
+                    HealthStatus.NEEDS_PERMISSION -> "No permissions granted yet"
+                    HealthStatus.NEEDS_UPDATE -> "Health Connect needs an update"
+                    else -> "Health Connect isn't available"
+                })
+            return false
+        }
         val client = client() ?: return false
         val granted = runCatching { client.permissionController.getGrantedPermissions() }.getOrDefault(emptySet())
+        val grantedByType = mapOf(
+            "Steps" to (HealthPermission.getReadPermission(StepsRecord::class) in granted),
+            "Food" to (HealthPermission.getReadPermission(NutritionRecord::class) in granted),
+            "Weight" to (HealthPermission.getReadPermission(WeightRecord::class) in granted),
+            "Workouts" to (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted),
+        )
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val start = today.minusDays(days - 1)
@@ -157,9 +190,21 @@ class HealthConnectManager @Inject constructor(
             val now = Instant.now().toEpochMilli()
             db.healthDays().upsertAll(byDay.values.map { it.toEntity(now) })
             _lastError.value = null
+            val values = byDay.values
+            _report.value = SyncReport(
+                at = now, days = days.toInt(), granted = grantedByType,
+                found = mapOf(
+                    "Steps" to values.count { (it.steps ?: 0) > 0 },
+                    "Food" to values.count { it.caloriesIn != null || it.mealsLogged > 0 },
+                    "Weight" to values.count { it.weightLb != null },
+                    "Workouts" to values.count { it.exercises.isNotEmpty() },
+                ),
+            )
             true
         }.getOrElse {
-            _lastError.value = it.message ?: it.javaClass.simpleName
+            val message = it.message ?: it.javaClass.simpleName
+            _lastError.value = message
+            _report.value = SyncReport(System.currentTimeMillis(), days.toInt(), grantedByType, emptyMap(), error = message)
             false
         }
     }

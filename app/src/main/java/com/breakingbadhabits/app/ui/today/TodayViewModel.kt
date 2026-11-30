@@ -1,14 +1,13 @@
 package com.breakingbadhabits.app.ui.today
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.util.Links
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Rank
@@ -123,10 +122,11 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { repo.move(row.habit, up) }
     }
 
+    private val _linkError = Channel<String>(Channel.BUFFERED)
+    val linkErrors = _linkError.receiveAsFlow()
+
     fun openLink(row: HabitDay) {
         val link = row.habit.link ?: return
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        Links.open(context, link)?.let { _linkError.trySend("${row.habit.name}: $it") }
     }
 }

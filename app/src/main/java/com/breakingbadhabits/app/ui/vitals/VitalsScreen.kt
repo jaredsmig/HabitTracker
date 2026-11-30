@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.health.HealthStatus
+import com.breakingbadhabits.app.data.health.SyncReport
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
@@ -45,6 +46,11 @@ class VitalsViewModel @Inject constructor(
 ) : ViewModel() {
     val status: StateFlow<HealthStatus> = health.status
     val error: StateFlow<String?> = health.lastError
+    val report: StateFlow<SyncReport?> = health.report
+
+    fun openHealthConnect(context: android.content.Context) {
+        runCatching { context.startActivity(health.settingsIntent()) }
+    }
     private val _healthDays = MutableStateFlow<List<HealthDay>>(emptyList())
     val healthDays: StateFlow<List<HealthDay>> = _healthDays.asStateFlow()
 
@@ -76,6 +82,8 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
     val error by vm.error.collectAsStateWithLifecycle()
     val days by vm.healthDays.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
+    val report by vm.report.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = rememberLauncherForActivityResult(vm.permissionContract) { vm.sync() }
 
     Column(
@@ -88,7 +96,12 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
                     Text("Connected. Steps, food (Cronometer), weight and workouts sync each time you open the app.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = vm::sync, enabled = !syncing) { Text(if (syncing) "Syncing…" else "Sync now") }
-                        OutlinedButton(onClick = { launcher.launch(vm.permissions) }) { Text("Permissions") }
+                        OutlinedButton(onClick = {
+                            // All granted → the HC dialog has nothing to ask and returns at once,
+                            // which looked like a dead button. Open Health Connect itself instead.
+                            if (report?.granted?.values?.all { it } == true) vm.openHealthConnect(context)
+                            else launcher.launch(vm.permissions)
+                        }) { Text("Permissions") }
                     }
                 }
                 HealthStatus.NEEDS_PERMISSION -> {
@@ -98,7 +111,8 @@ fun VitalsScreen(vm: VitalsViewModel = hiltViewModel()) {
                 HealthStatus.NEEDS_UPDATE -> Text("Health Connect needs an update from the Play Store first.")
                 HealthStatus.UNAVAILABLE -> Text("Health Connect isn't available on this phone.")
             }
-            error?.let { Text("Last sync failed: $it", color = Bbh.Heat, fontSize = 12.sp) }
+            report?.let { r -> SyncSummary(r) }
+            if (report == null) error?.let { Text("Last sync failed: $it", color = Bbh.Heat, fontSize = 12.sp) }
             Text("In Cronometer: Settings → Health Connect → turn on nutrition export.", color = Bbh.TextDim, fontSize = 12.sp)
         }
 
@@ -135,5 +149,33 @@ private fun Big(label: String, value: String) {
     Column {
         Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Text(label, color = Bbh.TextDim, fontSize = 12.sp)
+    }
+}
+
+/** Exactly what the last sync saw: per type, whether it's allowed and how many days had data. */
+@Composable
+private fun SyncSummary(r: SyncReport) {
+    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(r.at))
+    Text("Last sync $time · looked at ${r.days} days", fontFamily = SystemFont, fontSize = 12.sp, color = Bbh.TextDim)
+    r.error?.let { Text("Sync failed: $it", color = Bbh.Heat, fontSize = 12.sp) }
+    if (r.granted.isNotEmpty()) {
+        listOf("Steps", "Food", "Weight", "Workouts").forEach { type ->
+            val allowed = r.granted[type] == true
+            val days = r.found[type]
+            Text(
+                when {
+                    !allowed -> "✗ $type: not allowed. Tap Permissions."
+                    days == null -> "· $type: allowed"
+                    days == 0 -> "○ $type: allowed, but Health Connect has none. Is the source app sharing to it?"
+                    else -> "✓ $type: found on $days day${if (days == 1) "" else "s"}"
+                },
+                fontSize = 12.sp,
+                color = when {
+                    !allowed -> Bbh.Heat
+                    days == 0 -> Bbh.Hazmat
+                    else -> Bbh.Text
+                },
+            )
+        }
     }
 }

@@ -1,5 +1,12 @@
 package com.breakingbadhabits.app.ui.today
 
+import android.widget.Toast
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +94,10 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             }
         }
     }
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        vm.linkErrors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
     LaunchedEffect(reward?.id) {
         if (reward != null) {
             delay(1800)
@@ -117,6 +128,15 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                 item { Text("Nothing due. Rest day.", color = Bbh.TextDim, modifier = Modifier.padding(16.dp)) }
             }
             items(ui.rows, key = { it.habit.id }) { row ->
+                var actionsFor by remember { mutableStateOf(false) }
+                val future = ui.date.isAfter(LocalDate.now())
+                val parked = row.skipped || row.snoozed
+                SwipeRow(
+                    canCheck = !future && !parked && !row.complete,
+                    canPark = !future && !parked && !row.complete && row.progress == 0 && row.canSkip,
+                    onCheck = { vm.tap(row) },
+                    onPark = { actionsFor = true },
+                ) {
                 HabitRow(
                     row = row,
                     future = ui.date.isAfter(LocalDate.now()),
@@ -128,6 +148,15 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                     onMark = { kind -> vm.mark(row, kind) },
                     isToday = ui.date == LocalDate.now(),
                 )
+                }
+                if (actionsFor) {
+                    ParkDialog(
+                        row = row,
+                        canSnooze = row.canSnooze && ui.date == LocalDate.now(),
+                        onPick = { kind -> actionsFor = false; vm.mark(row, kind) },
+                        onDismiss = { actionsFor = false },
+                    )
+                }
             }
         }
         RewardPopup(reward, popupStyle)
@@ -314,4 +343,83 @@ private fun HabitRow(
             }
         }
     }
+}
+
+/**
+ * Swipe right to check a quest off (+1), swipe left for skip / snooze. The row always springs
+ * back: the swipe is a gesture, not a dismissal.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeRow(
+    canCheck: Boolean,
+    canPark: Boolean,
+    onCheck: () -> Unit,
+    onPark: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    // One swipe, one action: confirmValueChange can fire more than once for a single gesture.
+    val last = remember { longArrayOf(0L) }
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            val now = System.currentTimeMillis()
+            if (value != SwipeToDismissBoxValue.Settled && now - last[0] < 600) return@rememberSwipeToDismissBoxState false
+            if (value != SwipeToDismissBoxValue.Settled) last[0] = now
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> onCheck()
+                SwipeToDismissBoxValue.EndToStart -> onPark()
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            false // spring back
+        },
+        positionalThreshold = { distance -> distance * 0.35f },
+    )
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = canCheck,
+        enableDismissFromEndToStart = canPark,
+        backgroundContent = {
+            val toRight = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val toLeft = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+            Row(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                    .background(
+                        when {
+                            toRight -> Bbh.ElementGreen
+                            toLeft -> Bbh.Hazmat.copy(alpha = .85f)
+                            else -> Color.Transparent
+                        }
+                    )
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (toLeft) Arrangement.End else Arrangement.Start,
+            ) {
+                if (toRight) Text("✓  Done", color = Color.White, fontWeight = FontWeight.Bold)
+                if (toLeft) Text("Skip / Snooze  ⏭", color = Color.Black, fontWeight = FontWeight.Bold)
+            }
+        },
+    ) { content() }
+}
+
+@Composable
+private fun ParkDialog(row: HabitDay, canSnooze: Boolean, onPick: (MarkKind) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${row.habit.emoji}  ${row.habit.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onPick(MarkKind.SKIP) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("⏭  Skip today  (+${Ledger.HEAT_PER_SKIP} heat, streak paused)")
+                }
+                if (canSnooze) {
+                    OutlinedButton(onClick = { onPick(MarkKind.SNOOZE) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("💤  Snooze to tomorrow  (owe it 2×)")
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = Bbh.Surface,
+    )
 }

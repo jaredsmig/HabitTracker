@@ -19,7 +19,7 @@ object StarterHabits {
         Triple("Brush teeth", "🪥", Schedule.Daily) to Extra(stat = Stat.DISCIPLINE, target = 2),
         Triple("Read a chapter", "📚", Schedule.Daily) to Extra(stat = Stat.CHEMISTRY),
         Triple("Duolingo", "🦉", Schedule.Daily) to
-            Extra(stat = Stat.CHEMISTRY, link = "https://www.duolingo.com/learn"),
+            Extra(stat = Stat.CHEMISTRY, link = "app:com.duolingo|https://www.duolingo.com/learn"),
         Triple("Piano practice", "🎹", Schedule.Daily) to Extra(stat = Stat.CHEMISTRY),
         Triple("Complete 22 pushups", "💪", Schedule.Daily) to Extra(stat = Stat.MUSCLE),
         Triple("Do 22 situps", "🦵", Schedule.Daily) to Extra(stat = Stat.MUSCLE),
@@ -29,9 +29,9 @@ object StarterHabits {
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.WeightLogged),
         Triple("Track meal", "😋", Schedule.Daily) to
             Extra(stat = Stat.DISCIPLINE, target = 3, auto = AutoRule.MealsLogged,
-                link = "https://cronometer.com"),
+                link = "app:com.cronometer.android|https://cronometer.com"),
         Triple("YNAB categorization", "💰", Schedule.Daily) to
-            Extra(stat = Stat.DISCIPLINE, link = "https://app.ynab.com"),
+            Extra(stat = Stat.DISCIPLINE, link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Triple("Darebee", "🏋️", Schedule.TimesPerWeek(3)) to Extra(stat = Stat.MUSCLE,
             link = "https://darebee.com"),
         Triple("Yoga", "🧘", Schedule.TimesPerWeek(3)) to

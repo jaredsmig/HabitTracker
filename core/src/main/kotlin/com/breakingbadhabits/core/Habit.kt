@@ -66,8 +66,8 @@ data class Habit(
     val archived: Boolean = false,
     val sortOrder: Int = 0,
     /**
-     * Optional place to go to do the habit — a web URL, or an app's link (e.g. a Duolingo or
-     * YNAB deep link). Tapping the habit's open button follows it.
+     * Optional place to go to do the habit: a web URL, or `app:<package>[|fallback URL]` to
+     * launch an installed app (see the app's util/Links.kt). Tapping the open button follows it.
      */
     val link: String? = null,
 ) {
