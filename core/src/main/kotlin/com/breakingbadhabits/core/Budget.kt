@@ -11,9 +11,14 @@ data class BudgetCheck(
     val uncategorized: Int,
     val unapproved: Int,
     val accounts: List<BudgetAccount>,
+    /** Categories with a negative balance this month: spending not yet covered. */
+    val overspent: Int = 0,
 ) {
-    /** Nothing waiting on you: every transaction has a category and is approved. */
-    val clean: Boolean get() = uncategorized == 0 && unapproved == 0
+    /**
+     * Nothing waiting on you: every transaction has a category and is approved, and no category
+     * is overspent this month.
+     */
+    val clean: Boolean get() = uncategorized == 0 && unapproved == 0 && overspent == 0
 
     /** The account reconciled longest ago (never-reconciled counts as longest), or null if none. */
     val stalest: BudgetAccount?

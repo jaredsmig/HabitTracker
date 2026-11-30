@@ -72,7 +72,13 @@ class GithubReleases @Inject constructor(
                 .apply { withToken() }
                 .build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("GitHub said ${response.code}")
+                if (!response.isSuccessful) {
+                    // Without a token GitHub allows 60 calls an hour per network; say so plainly.
+                    val limited = response.code == 429 ||
+                        (response.code == 403 && response.header("X-RateLimit-Remaining") == "0")
+                    error(if (limited) "GitHub's hourly limit is used up on this network; it will retry later"
+                        else "GitHub said ${response.code}")
+                }
                 response.body?.string() ?: error("Empty response")
             }
         }

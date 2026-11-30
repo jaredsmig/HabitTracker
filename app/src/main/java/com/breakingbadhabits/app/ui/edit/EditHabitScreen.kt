@@ -122,6 +122,16 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 Text("Shows up every day until the week's quota is done. Only a week that ends short counts as missed.",
                     color = Bbh.TextDim, fontSize = 13.sp)
             }
+            if (f.scheduleKind == ScheduleKind.PER_MONTH) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Times per month", Modifier.weight(1f))
+                    OutlinedButton(onClick = { vm.edit { it.copy(timesPerMonth = (it.timesPerMonth - 1).coerceAtLeast(1)) } }) { Text("−") }
+                    Text("${f.timesPerMonth}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    OutlinedButton(onClick = { vm.edit { it.copy(timesPerMonth = (it.timesPerMonth + 1).coerceAtMost(31)) } }) { Text("+") }
+                }
+                Text("Shows up every day until the month's quota is done. Only a month that ends short counts as missed.",
+                    color = Bbh.TextDim, fontSize = 13.sp)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Times per day", Modifier.weight(1f))
                 OutlinedButton(onClick = { vm.edit { it.copy(target = (it.target - 1).coerceAtLeast(1)) } }) { Text("−") }
@@ -146,13 +156,12 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         label = { Text(k.label) })
                 }
             }
-            if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES || f.autoKind == AutoKind.YNAB_RECONCILED) {
+            if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES) {
                 OutlinedTextField(
                     f.autoNumber, { v -> vm.edit { it.copy(autoNumber = v.filter(Char::isDigit).take(6)) } },
                     label = {
                         Text(when (f.autoKind) {
                             AutoKind.STEPS -> "Steps"
-                            AutoKind.YNAB_RECONCILED -> "Days"
                             else -> "Max kcal"
                         })
                     },
@@ -169,12 +178,13 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 }
             }
             if (f.autoKind == AutoKind.YNAB_CLEAN) {
-                Text("Completes when YNAB has no transactions left to categorize or approve. Connect YNAB in " +
-                    "Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
+                Text("Completes each day YNAB has nothing left to categorize or approve and no category is " +
+                    "overspent. Connect YNAB in Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
             }
             if (f.autoKind == AutoKind.YNAB_RECONCILED) {
-                Text("Completes on any day when every budget account was reconciled within that many days. " +
-                    "Connect YNAB in Settings first.", color = Bbh.TextDim, fontSize = 13.sp)
+                Text("Completes once every tracked account has been reconciled since the period began: since " +
+                    "Monday for once a week, since the 1st for once a month. Pick the schedule above and the " +
+                    "accounts in Settings → YNAB.", color = Bbh.TextDim, fontSize = 13.sp)
             }
             if (f.autoKind == AutoKind.MEALS) {
                 Text("Each meal Cronometer logs counts once. Set \"Times per day\" to how many meals you want.",

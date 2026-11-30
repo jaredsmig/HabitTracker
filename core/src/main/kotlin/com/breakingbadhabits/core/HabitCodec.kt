@@ -12,6 +12,7 @@ object HabitCodec {
         Schedule.Daily -> "daily"
         Schedule.UntilDone -> "once"
         is Schedule.TimesPerWeek -> "perweek:${schedule.times}"
+        is Schedule.TimesPerMonth -> "permonth:${schedule.times}"
         is Schedule.Weekly -> "weekly:" + schedule.days.sorted().joinToString(",") { it.name.take(3) } +
             if (schedule.graceDays > 0) "+${schedule.graceDays}" else ""
     }
@@ -20,6 +21,9 @@ object HabitCodec {
         val c = code.trim()
         return when {
             c == "once" -> Schedule.UntilDone
+            c.startsWith("permonth:") ->
+                c.removePrefix("permonth:").toIntOrNull()?.takeIf { it in 1..31 }?.let { Schedule.TimesPerMonth(it) }
+                    ?: Schedule.Daily
             c.startsWith("perweek:") ->
                 c.removePrefix("perweek:").toIntOrNull()?.takeIf { it in 1..7 }?.let { Schedule.TimesPerWeek(it) }
                     ?: Schedule.Daily
@@ -41,7 +45,7 @@ object HabitCodec {
         is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
         AutoRule.BudgetClean -> "ynabclean"
-        is AutoRule.BudgetReconciled -> "ynabrecon:${rule.withinDays}"
+        AutoRule.BudgetReconciled -> "ynabrecon"
     }
 
     fun decodeAutoRule(code: String): AutoRule {
@@ -52,7 +56,8 @@ object HabitCodec {
             "meals" -> AutoRule.MealsLogged
             "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
             "ynabclean" -> AutoRule.BudgetClean
-            "ynabrecon" -> arg.toIntOrNull()?.takeIf { it >= 0 }?.let { AutoRule.BudgetReconciled(it) } ?: AutoRule.None
+            // "ynabrecon:N" was the old "within N days" form; it now means "since this period began".
+            "ynabrecon" -> AutoRule.BudgetReconciled
             "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }
@@ -73,7 +78,8 @@ object HabitCodec {
     fun describe(schedule: Schedule): String = when (schedule) {
         Schedule.Daily -> "daily"
         Schedule.UntilDone -> "keep until complete"
-        is Schedule.TimesPerWeek -> "${schedule.times}× a week"
+        is Schedule.TimesPerWeek -> if (schedule.times == 1) "once a week" else "${schedule.times}× a week"
+        is Schedule.TimesPerMonth -> if (schedule.times == 1) "once a month" else "${schedule.times}× a month"
         is Schedule.Weekly -> (if (schedule.days.size == 7) "daily" else
             "weekly on " + schedule.days.sorted().joinToString(", ") {
                 it.name.take(1) + it.name.substring(1, 3).lowercase()

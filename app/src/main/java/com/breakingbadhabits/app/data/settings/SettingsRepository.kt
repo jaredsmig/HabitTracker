@@ -44,6 +44,8 @@ class SettingsRepository @Inject constructor(
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val ynabAccounts = stringSetPreferencesKey("ynab_reconcile_accounts")
+        val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
         val ynabPlanName = stringPreferencesKey("ynab_plan_name")
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -76,6 +78,29 @@ class SettingsRepository @Inject constructor(
 
     suspend fun resumeFromPause() {
         setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
+    }
+
+    /**
+     * YNAB account ids that must be reconciled for a reconcile quest. Empty means every open
+     * budget account. Ids only, never balances.
+     */
+    val ynabReconcileAccounts: Flow<Set<String>> = context.dataStore.data.map { it[Keys.ynabAccounts] ?: emptySet() }
+
+    suspend fun setYnabReconcileAccounts(ids: Set<String>) {
+        context.dataStore.edit { it[Keys.ynabAccounts] = ids }
+    }
+
+    /** The overspent-category count from the latest YNAB check, and the day it was taken. */
+    val ynabOverspent: Flow<Pair<LocalDate, Int>?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ynabOverspent]?.split(':')?.takeIf { it.size == 2 }?.let { (d, n) ->
+            val date = runCatching { LocalDate.parse(d) }.getOrNull()
+            val count = n.toIntOrNull()
+            if (date != null && count != null) date to count else null
+        }
+    }
+
+    suspend fun setYnabOverspent(date: LocalDate, count: Int) {
+        context.dataStore.edit { it[Keys.ynabOverspent] = "$date:$count" }
     }
 
     /** Which YNAB budget to watch (id to name); null until one is chosen. Not a secret. */

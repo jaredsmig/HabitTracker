@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,6 +30,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.breakingbadhabits.app.data.budget.PlanDto
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.update.UpdateRepository
+import com.breakingbadhabits.app.data.update.UpdateStatus
 import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.app.data.budget.YnabState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,7 +44,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.ui.components.GameGuideDialog
 import com.breakingbadhabits.app.ui.components.PauseControl
+import com.breakingbadhabits.core.AutoRule
+import com.breakingbadhabits.core.AutoSource
+import com.breakingbadhabits.core.Habit
+import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HeatLevel
+import com.breakingbadhabits.core.Schedule
+import com.breakingbadhabits.core.Stat
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.PenaltyStyle
@@ -92,9 +102,44 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val store: SnapshotStore,
     private val ynabRepo: YnabRepository,
+    private val habits: HabitRepository,
+    private val updates: UpdateRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val ynab: StateFlow<YnabState> = ynabRepo.state
+
+    /** The quests already driven by YNAB, so Settings can offer to add the missing ones. */
+    val ynabQuests: StateFlow<List<Habit>> = habits.state
+        .map { game -> game.habits.filter { it.autoRule.source == AutoSource.BUDGET } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val updateStatus: StateFlow<UpdateStatus> = updates.status
+
+    /** The Settings button: ask GitHub now, and bring back the banner even if you waved it off. */
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            settings.dismissUpdate(0)
+            updates.checkProduction(force = true)
+        }
+    }
+
+    fun setReconcileAccounts(ids: Set<String>) { viewModelScope.launch { ynabRepo.setReconcileAccounts(ids) } }
+
+    /** Add one of the two YNAB quests: categorize daily, or reconcile weekly / monthly. */
+    fun addYnabQuest(rule: AutoRule, schedule: Schedule) {
+        viewModelScope.launch {
+            val name = if (rule == AutoRule.BudgetClean) "Categorize & cover overspending" else "Reconcile accounts"
+            val emoji = if (rule == AutoRule.BudgetClean) "💰" else "🧾"
+            habits.save(
+                Habit(
+                    id = 0, name = name, emoji = emoji, schedule = schedule, stat = Stat.DISCIPLINE,
+                    autoRule = rule, createdOn = LocalDate.now(),
+                    link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com",
+                ),
+            )
+            ynabRepo.sync(force = true)
+        }
+    }
 
     fun connectYnab(token: String) { viewModelScope.launch { ynabRepo.connect(token) } }
     fun checkYnab() { viewModelScope.launch { ynabRepo.sync(force = true) } }
@@ -181,6 +226,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val ynab by vm.ynab.collectAsStateWithLifecycle()
+    val ynabQuests by vm.ynabQuests.collectAsStateWithLifecycle()
+    val updateStatus by vm.updateStatus.collectAsStateWithLifecycle()
     val penaltyStyle by vm.penaltyStyle.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
@@ -313,21 +360,23 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                         }
                     }
                 }
+                Text(
+                    "Checked " + (ynab.checkedAt?.let { agoText(it) } ?: "not yet") +
+                        ". It checks by itself when the app opens (at most every 10 minutes).",
+                    color = Bbh.TextDim, fontSize = 12.sp,
+                )
                 ynab.lastCheck?.let { check ->
-                    Text(
-                        if (check.clean) "✓ Nothing to categorize or approve"
-                        else "${check.uncategorized} uncategorized · ${check.unapproved} unapproved",
-                        color = if (check.clean) Bbh.Cash else Bbh.Hazmat, fontSize = 13.sp,
-                    )
-                    val age = check.reconcileAgeDays(LocalDate.now())
-                    check.stalest?.let { stale ->
-                        Text(
-                            when {
-                                stale.lastReconciled == null -> "\"${stale.name}\" has never been reconciled"
-                                age == 0 -> "All accounts reconciled today"
-                                else -> "Oldest reconcile: \"${stale.name}\", $age day${if (age == 1) "" else "s"} ago"
-                            },
-                            fontSize = 13.sp,
+                    Text("WHAT IT SEES", color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    YnabLine(check.uncategorized == 0, "Uncategorized transactions: ${check.uncategorized}")
+                    YnabLine(check.unapproved == 0, "Unapproved transactions: ${check.unapproved}")
+                    YnabLine(check.overspent == 0, "Overspent categories this month: ${check.overspent}")
+                    check.accounts.forEach { a ->
+                        YnabLine(
+                            a.lastReconciled != null,
+                            "\"${a.name}\" reconciled " + (a.lastReconciled?.let { d ->
+                                val days = java.time.temporal.ChronoUnit.DAYS.between(d, LocalDate.now())
+                                if (days == 0L) "today" else "$days day${if (days == 1L) "" else "s"} ago"
+                            } ?: "never"),
                         )
                     }
                 }
@@ -335,7 +384,53 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                     Button(onClick = vm::checkYnab, enabled = !ynab.busy) { Text(if (ynab.busy) "Checking…" else "Check now") }
                     OutlinedButton(onClick = vm::disconnectYnab) { Text("Disconnect") }
                 }
-                Text("To use it: edit a quest → Auto-complete → one of the YNAB options.", color = Bbh.TextDim, fontSize = 12.sp)
+
+                Text("QUESTS", color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("These complete themselves from what YNAB says; they can't be checked by hand.",
+                    color = Bbh.TextDim, fontSize = 12.sp)
+                val clean = ynabQuests.filter { it.autoRule == AutoRule.BudgetClean }
+                val recon = ynabQuests.filter { it.autoRule == AutoRule.BudgetReconciled }
+                (clean + recon).forEach { h ->
+                    Text("✓ ${h.emoji} ${h.name} · ${HabitCodec.describe(h.schedule)}", fontSize = 13.sp)
+                }
+                if (clean.isEmpty()) {
+                    Text("💰 Categorize & cover: done each day nothing is uncategorized, unapproved or overspent.",
+                        fontSize = 13.sp)
+                    OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetClean, Schedule.Daily) }) {
+                        Text("Add daily quest")
+                    }
+                }
+                if (recon.isEmpty()) {
+                    Text("🧾 Reconcile accounts: done once every tracked account is reconciled since the week " +
+                        "(or month) began.", fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled, Schedule.TimesPerWeek(1)) }) {
+                            Text("Weekly")
+                        }
+                        OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled, Schedule.TimesPerMonth(1)) }) {
+                            Text("Monthly")
+                        }
+                    }
+                }
+                Text("To change how often, edit the quest on Today.", color = Bbh.TextDim, fontSize = 12.sp)
+
+                if (ynab.accounts.isNotEmpty()) {
+                    Text("ACCOUNTS TO RECONCILE", color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Untick accounts you never reconcile (a loan, say). None ticked means all of them.",
+                        color = Bbh.TextDim, fontSize = 12.sp)
+                    ynab.accounts.forEach { a ->
+                        val on = ynab.reconcileIds.isEmpty() || a.id in ynab.reconcileIds
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = on, onCheckedChange = { tick ->
+                                val current = if (ynab.reconcileIds.isEmpty()) ynab.accounts.map { it.id }.toSet() else ynab.reconcileIds
+                                val next = if (tick) current + a.id else current - a.id
+                                // Ticking everything is the same as "all", which also picks up new accounts.
+                                vm.setReconcileAccounts(if (next.size == ynab.accounts.size) emptySet() else next)
+                            })
+                            Text(a.name, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
             ynab.error?.let { Text(it, color = Bbh.Heat, fontSize = 12.sp) }
         }
@@ -376,6 +471,23 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             OutlinedButton(onClick = { guide = true }) { Text("How the game works") }
             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", fontFamily = SystemFont, fontSize = 12.sp)
             Text("Channel: ${BuildConfig.UPDATE_CHANNEL}", fontFamily = SystemFont, fontSize = 12.sp, color = Bbh.TextDim)
+            if (AppChannel.isProduction) {
+                val latest = updateStatus.latest
+                Text(
+                    when {
+                        updateStatus.checking -> "Checking for updates…"
+                        latest == null && updateStatus.checkedAt == null -> "Not checked for updates yet"
+                        latest == null -> "Couldn't read the newest version"
+                        latest.versionCode > BuildConfig.VERSION_CODE -> "Update available: ${latest.versionName}. Use the banner at the top."
+                        else -> "Up to date (newest is ${latest.versionName})"
+                    } + (updateStatus.checkedAt?.let { " · checked " + agoText(it) } ?: ""),
+                    fontSize = 13.sp,
+                )
+                updateStatus.error?.let { Text(it, color = Bbh.Hazmat, fontSize = 12.sp) }
+                OutlinedButton(onClick = vm::checkForUpdates, enabled = !updateStatus.checking) {
+                    Text("Check for updates")
+                }
+            }
         }
     }
 
@@ -390,5 +502,20 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
             containerColor = Bbh.Surface,
         )
+    }
+}
+
+@Composable
+private fun YnabLine(ok: Boolean, text: String) {
+    Text((if (ok) "✓ " else "✗ ") + text, color = if (ok) Bbh.Cash else Bbh.Hazmat, fontSize = 13.sp)
+}
+
+private fun agoText(at: Long): String {
+    val minutes = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min ago"
+        minutes < 24 * 60 -> "${minutes / 60} h ago"
+        else -> "${minutes / (24 * 60)} days ago"
     }
 }

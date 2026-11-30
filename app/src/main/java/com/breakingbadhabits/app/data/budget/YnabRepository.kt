@@ -33,6 +33,7 @@ import javax.inject.Singleton
 @Serializable private data class AccountsEnvelope(val data: AccountsData = AccountsData())
 @Serializable private data class AccountsData(val accounts: List<AccountDto> = emptyList())
 @Serializable private data class AccountDto(
+    val id: String = "",
     val name: String = "",
     @SerialName("on_budget") val onBudget: Boolean = true,
     val closed: Boolean = false,
@@ -40,15 +41,32 @@ import javax.inject.Singleton
     @SerialName("last_reconciled_at") val lastReconciledAt: String? = null,
 )
 
+@Serializable private data class MonthEnvelope(val data: MonthData = MonthData())
+@Serializable private data class MonthData(val month: MonthDto = MonthDto())
+@Serializable private data class MonthDto(val categories: List<CategoryDto> = emptyList())
+@Serializable private data class CategoryDto(
+    /** Milliunits; below zero means overspent. */
+    val balance: Long = 0,
+    val hidden: Boolean = false,
+    val deleted: Boolean = false,
+)
+
 @Serializable private data class TransactionsEnvelope(val data: TransactionsData = TransactionsData())
 @Serializable private data class TransactionsData(val transactions: List<TransactionDto> = emptyList())
 @Serializable private data class TransactionDto(val deleted: Boolean = false)
+
+/** One budget account as Settings lists it. Shown on the phone only; never stored. */
+data class YnabAccount(val id: String, val name: String, val lastReconciled: LocalDate?)
 
 /** What Settings shows about the YNAB link. */
 data class YnabState(
     val connected: Boolean = false,
     val planName: String = "",
     val plans: List<PlanDto> = emptyList(),
+    /** Every open budget account, for choosing which ones a reconcile quest watches. */
+    val accounts: List<YnabAccount> = emptyList(),
+    /** The chosen accounts; empty means all of them. */
+    val reconcileIds: Set<String> = emptySet(),
     val lastCheck: BudgetCheck? = null,
     val checkedAt: Long? = null,
     val error: String? = null,
@@ -56,9 +74,10 @@ data class YnabState(
 )
 
 /**
- * Reads three things from YNAB and nothing else: how many transactions are uncategorized, how
- * many are unapproved, and when each budget account was last reconciled. It never writes to
- * YNAB. Each check is three small requests; YNAB allows 200 an hour, and checks are spaced out.
+ * Reads four things from YNAB and nothing else: how many transactions are uncategorized, how
+ * many are unapproved, how many categories are overspent this month, and when each budget
+ * account was last reconciled. It never writes to YNAB. Each check is four small requests;
+ * YNAB allows 200 an hour, and checks are spaced out.
  *
  * The result is folded into one row per day (see core BudgetCheck), which is what lets a quest
  * complete itself and stay complete in the history.
@@ -130,6 +149,13 @@ class YnabRepository @Inject constructor(
         sync(force = true)
     }
 
+    /** Choose which accounts a reconcile quest watches (empty = all), then re-check. */
+    suspend fun setReconcileAccounts(ids: Set<String>) {
+        settings.setYnabReconcileAccounts(ids)
+        _state.value = _state.value.copy(reconcileIds = ids)
+        sync(force = true)
+    }
+
     suspend fun disconnect() {
         vault.clear()
         settings.setYnabPlan(null)
@@ -153,15 +179,23 @@ class YnabRepository @Inject constructor(
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now(zone)
 
-            val accounts = json.decodeFromString(AccountsEnvelope.serializer(), getPlanPath(token, "/$planId/accounts"))
+            val all = json.decodeFromString(AccountsEnvelope.serializer(), getPlanPath(token, "/$planId/accounts"))
                 .data.accounts
                 // Budget accounts only: tracking accounts (a house, a 401k) are rarely reconciled.
                 .filter { it.onBudget && !it.closed && !it.deleted }
                 .map { a ->
-                    BudgetAccount(a.name, a.lastReconciledAt?.let {
+                    YnabAccount(a.id, a.name, a.lastReconciledAt?.let {
                         runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toLocalDate() }.getOrNull()
                     })
                 }
+            // Only the accounts chosen for reconciling count; none chosen means all of them.
+            val chosen = settings.ynabReconcileAccounts.first()
+            val accounts = all.filter { chosen.isEmpty() || it.id in chosen }
+                .map { BudgetAccount(it.name, it.lastReconciled) }
+
+            // Overspent: any visible category below zero in the current month.
+            val overspent = json.decodeFromString(MonthEnvelope.serializer(), getPlanPath(token, "/$planId/months/current"))
+                .data.month.categories.count { it.balance < 0 && !it.hidden && !it.deleted }
 
             suspend fun count(type: String): Int =
                 json.decodeFromString(
@@ -169,7 +203,8 @@ class YnabRepository @Inject constructor(
                     getPlanPath(token, "/$planId/transactions?type=$type"),
                 ).data.transactions.count { !it.deleted }
 
-            val check = BudgetCheck(count("uncategorized"), count("unapproved"), accounts)
+            val check = BudgetCheck(count("uncategorized"), count("unapproved"), accounts, overspent)
+            settings.setYnabOverspent(today, overspent)
 
             val key = today.toString()
             val before = db.budgetDays().get(key)
@@ -184,6 +219,7 @@ class YnabRepository @Inject constructor(
                 )
             )
             _state.value = _state.value.copy(connected = true, planName = plan?.second.orEmpty().ifBlank { _state.value.planName },
+                accounts = all, reconcileIds = chosen,
                 lastCheck = check, checkedAt = now, busy = false, error = null)
             true
         }.getOrElse {

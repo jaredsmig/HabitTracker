@@ -30,6 +30,16 @@ sealed interface Schedule {
      * Any [times] days a week (Monday–Sunday). Shows up every day until the week's quota is met;
      * only a week that ends short counts as missed.
      */
+    /**
+     * Any [times] days a calendar month. Like [TimesPerWeek], it shows up every day until the
+     * month's quota is met, and only a month that ends short counts as missed. Built for things
+     * like "reconcile accounts once a month".
+     */
+    data class TimesPerMonth(val times: Int) : Schedule {
+        init { require(times in 1..31) { "times must be 1..31" } }
+        override fun isDue(date: LocalDate) = true
+    }
+
     data class TimesPerWeek(val times: Int) : Schedule {
         init { require(times in 1..7) { "times must be 1..7" } }
         override fun isDue(date: LocalDate) = true

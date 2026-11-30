@@ -20,7 +20,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 enum class ScheduleKind(val label: String) {
-    DAILY("Daily"), WEEKLY("Certain days"), PER_WEEK("N times a week"), ONCE("Until done")
+    DAILY("Daily"), WEEKLY("Certain days"), PER_WEEK("N times a week"), PER_MONTH("N times a month"), ONCE("Until done")
 }
 enum class AutoKind(val label: String) {
     NONE("Manual only"),
@@ -29,8 +29,8 @@ enum class AutoKind(val label: String) {
     MEALS("Meals logged (Cronometer)"),
     CALORIES("Calories at most…"),
     EXERCISE("Workout of type…"),
-    YNAB_CLEAN("YNAB: nothing to categorize"),
-    YNAB_RECONCILED("YNAB: reconciled within…"),
+    YNAB_CLEAN("YNAB: categorized & covered"),
+    YNAB_RECONCILED("YNAB: accounts reconciled"),
 }
 
 data class EditForm(
@@ -44,6 +44,8 @@ data class EditForm(
     val graceDays: Int = 0,
     /** N-a-week only. */
     val timesPerWeek: Int = 3,
+    /** N-a-month only. */
+    val timesPerMonth: Int = 1,
     val target: Int = 1,
     val stat: Stat = Stat.DISCIPLINE,
     val autoKind: AutoKind = AutoKind.NONE,
@@ -56,7 +58,7 @@ data class EditForm(
     val valid: Boolean
         get() = name.isNotBlank() &&
             (scheduleKind != ScheduleKind.WEEKLY || days.isNotEmpty()) &&
-            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES && autoKind != AutoKind.YNAB_RECONCILED ||
+            (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES ||
                 (autoNumber.toIntOrNull() ?: 0) > 0) &&
             (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty())
 }
@@ -86,10 +88,12 @@ class EditHabitViewModel @Inject constructor(
                     Schedule.UntilDone -> ScheduleKind.ONCE
                     is Schedule.Weekly -> ScheduleKind.WEEKLY
                     is Schedule.TimesPerWeek -> ScheduleKind.PER_WEEK
+                    is Schedule.TimesPerMonth -> ScheduleKind.PER_MONTH
                 },
                 days = (h.schedule as? Schedule.Weekly)?.days.orEmpty(),
                 graceDays = (h.schedule as? Schedule.Weekly)?.graceDays ?: 0,
                 timesPerWeek = (h.schedule as? Schedule.TimesPerWeek)?.times ?: 3,
+                timesPerMonth = (h.schedule as? Schedule.TimesPerMonth)?.times ?: 1,
                 target = h.target,
                 stat = h.stat,
                 autoKind = when (val r = h.autoRule) {
@@ -100,12 +104,11 @@ class EditHabitViewModel @Inject constructor(
                     is AutoRule.CaloriesAtMost -> AutoKind.CALORIES
                     is AutoRule.Exercise -> AutoKind.EXERCISE
                     AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
-                    is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
+                    AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
                     is AutoRule.CaloriesAtMost -> r.maxKcal.toString()
-                    is AutoRule.BudgetReconciled -> r.withinDays.toString()
                     else -> ""
                 },
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
@@ -126,6 +129,7 @@ class EditHabitViewModel @Inject constructor(
             ScheduleKind.ONCE -> Schedule.UntilDone
             ScheduleKind.WEEKLY -> Schedule.Weekly(f.days, f.graceDays)
             ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
+            ScheduleKind.PER_MONTH -> Schedule.TimesPerMonth(f.timesPerMonth.coerceIn(1, 31))
         }
         val auto = when (f.autoKind) {
             AutoKind.NONE -> AutoRule.None
@@ -135,7 +139,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
-            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.autoNumber.toInt())
+            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled
         }
         val habit = Habit(
             id = f.id,

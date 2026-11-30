@@ -5,10 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.budget.YnabRepository
+import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.util.Links
+import com.breakingbadhabits.core.AutoRule
+import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Rank
@@ -36,6 +40,18 @@ data class TodayUi(
     /** Counts for the header, taken before hiding anything. */
     val doneCount: Int = 0,
     val dueCount: Int = 0,
+    /** Habit id → what its automatic rule sees right now ("6,212 of 8,000 steps"). */
+    val autoStatus: Map<Long, String> = emptyMap(),
+)
+
+/** When each automatic source last answered, for the line above the quest list. */
+data class SyncStatus(
+    val healthAt: Long? = null,
+    val healthError: String? = null,
+    val ynabConnected: Boolean = false,
+    val ynabAt: Long? = null,
+    val ynabError: String? = null,
+    val busy: Boolean = false,
 )
 
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
@@ -49,6 +65,8 @@ sealed interface SystemEvent {
 class TodayViewModel @Inject constructor(
     private val repo: HabitRepository,
     private val settingsRepo: SettingsRepository,
+    private val health: HealthConnectManager,
+    private val ynab: YnabRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     val popupStyle: StateFlow<PopupStyle> =
@@ -105,7 +123,14 @@ class TodayViewModel @Inject constructor(
             }
         }
         val done = rows.count { it.due && it.complete }
+        val day = game.health[date]
+        val status = rows.filter { it.habit.autoRule != AutoRule.None }.mapNotNull { row ->
+            val h = row.habit
+            val since = Ledger.periodStartFor(h.schedule, date, h.createdOn)
+            h.autoRule.status(day, row.target, since)?.let { h.id to it }
+        }.toMap()
         TodayUi(
+            autoStatus = status,
             game = game, date = date,
             rows = if (hide) rows.filterNot { it.complete } else rows,
             hideCompleted = hide,
@@ -146,6 +171,31 @@ class TodayViewModel @Inject constructor(
         lastLevel = level
     }
 
+    private val syncing = MutableStateFlow(false)
+
+    val sync: StateFlow<SyncStatus> = combine(health.report, health.lastError, ynab.state, syncing) { report, hErr, y, busy ->
+        SyncStatus(
+            healthAt = report?.at, healthError = hErr ?: report?.error,
+            ynabConnected = y.connected, ynabAt = y.checkedAt, ynabError = y.error,
+            busy = busy || y.busy,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncStatus())
+
+    /** Pull fresh data from Health Connect and YNAB now. Automatic quests update themselves from it. */
+    fun syncNow() {
+        if (syncing.value) return
+        syncing.value = true
+        viewModelScope.launch {
+            try {
+                runCatching { health.sync() }
+                runCatching { ynab.sync(force = true) }
+                repo.refreshToday()
+            } finally {
+                syncing.value = false
+            }
+        }
+    }
+
     fun select(date: LocalDate) {
         selected.value = date
     }
@@ -154,6 +204,8 @@ class TodayViewModel @Inject constructor(
     fun tap(row: HabitDay) {
         val date = selected.value
         if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
+        // Automatic quests complete from their data, never from a tap.
+        if (row.habit.autoRule != AutoRule.None) return
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row

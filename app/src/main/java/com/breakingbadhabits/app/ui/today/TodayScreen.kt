@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Settings
@@ -81,6 +82,8 @@ import com.breakingbadhabits.app.ui.components.RewardPopup
 import com.breakingbadhabits.app.ui.components.TargetsStrip
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
+import com.breakingbadhabits.core.AutoRule
+import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
@@ -99,6 +102,8 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
     val ui by vm.ui.collectAsStateWithLifecycle()
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
+    val sync by vm.sync.collectAsStateWithLifecycle()
+    var explain by remember { mutableStateOf<HabitDay?>(null) }
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
 
@@ -179,6 +184,9 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                 }
             }
             item { WeekStrip(ui.date, onSelect = vm::select) }
+            if (ui.rows.any { it.habit.autoRule != AutoRule.None }) {
+                item { SyncLine(sync, onSync = vm::syncNow) }
+            }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -207,8 +215,9 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                 var actionsFor by remember { mutableStateOf(false) }
                 val future = ui.date.isAfter(LocalDate.now())
                 val parked = row.skipped || row.snoozed
+                val isAuto = row.habit.autoRule != AutoRule.None
                 SwipeRow(
-                    canCheck = !future && !parked && !row.complete,
+                    canCheck = !future && !parked && !row.complete && !isAuto,
                     canPark = !future && !parked && !row.complete && row.progress == 0 && row.canSkip,
                     onCheck = { vm.tap(row) },
                     onSkip = { vm.mark(row, MarkKind.SKIP) },
@@ -217,7 +226,8 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
                 HabitRow(
                     row = row,
                     future = ui.date.isAfter(LocalDate.now()),
-                    onTap = { vm.tap(row) },
+                    autoStatus = ui.autoStatus[row.habit.id],
+                    onTap = { if (isAuto) explain = row else vm.tap(row) },
                     onMinus = { vm.minusOne(row) },
                     onEdit = { onEdit(row.habit.id) },
                     onLink = { vm.openLink(row) },
@@ -254,6 +264,16 @@ fun TodayScreen(onEdit: (Long) -> Unit, onSettings: () -> Unit, vm: TodayViewMod
             }
         }
         RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
+    }
+
+    explain?.let { row ->
+        AutoExplainDialog(
+            row = row,
+            status = ui.autoStatus[row.habit.id],
+            sync = sync,
+            onSync = vm::syncNow,
+            onDismiss = { explain = null },
+        )
     }
 
     levelUp?.let { event ->
@@ -308,7 +328,8 @@ private fun PlayerBar(game: GameState, onSettings: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Chip("Heat: ${heat.label}", heatColor(heat))
+                Chip("Heat ${ledger.heat} · ${heat.label}", heatColor(heat))
+                if (ledger.pendingHeat > 0) Chip("+${ledger.pendingHeat} tonight if left undone", Bbh.Hazmat)
                 ledger.purity?.let { Chip("Purity %.1f%%".format(it), Bbh.Crystal) }
                 if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak}", Bbh.Hazmat)
                 if (ledger.rules.shields && ledger.shields > 0) Chip("🛡 ${ledger.shields}", Bbh.Crystal)
@@ -362,6 +383,7 @@ private fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
 private fun HabitRow(
     row: HabitDay,
     future: Boolean,
+    autoStatus: String?,
     onTap: () -> Unit,
     onMinus: () -> Unit,
     onEdit: () -> Unit,
@@ -405,13 +427,18 @@ private fun HabitRow(
                     row.carried -> "⏩ 2× today · snoozed from yesterday"
                     row.lateFor != null -> "⏰ make-up for " +
                         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()) + " · half XP"
-                    row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this week"
+                    row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
                     else -> "↻ " + HabitCodec.describe(row.habit.schedule)
                 }
                 Text(sub, color = if (row.lateFor != null || row.carried) Bbh.Hazmat else Bbh.TextDim, fontSize = 13.sp)
                 if (row.streak > 1) Text("🔥${row.streak}", fontSize = 12.sp, color = Bbh.Hazmat)
-                if (row.autoCompleted) Chip("⚡ auto", Bbh.Crystal)
-                else if (row.habit.autoRule.describe.isNotEmpty()) Text("⚡", fontSize = 12.sp, color = Bbh.CrystalDim)
+                if (row.habit.autoRule != AutoRule.None) {
+                    Chip("⚡ auto", Bbh.Crystal)
+                }
+            }
+            if (autoStatus != null && !future) {
+                Text(autoStatus, color = if (row.complete) Bbh.Cash else Bbh.Crystal, fontSize = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (row.habit.link != null) {
@@ -440,7 +467,10 @@ private fun HabitRow(
                         onClick = { menu = false; onMark(MarkKind.SNOOZE) })
                 }
                 DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
-                if (row.manual > 0) DropdownMenuItem(text = { Text("Undo one") }, onClick = { menu = false; onMinus() })
+                // An automatic quest can't be checked by hand, but an old hand-check can still be taken back.
+                if (row.manual > 0) DropdownMenuItem(
+                    text = { Text(if (row.habit.autoRule != AutoRule.None) "Clear hand check" else "Undo one") },
+                    onClick = { menu = false; onMinus() })
                 if (row.habit.link != null) DropdownMenuItem(text = { Text("Open link") }, onClick = { menu = false; onLink() })
             }
         }
@@ -534,6 +564,75 @@ private fun ParkDialog(row: HabitDay, canSnooze: Boolean, onPick: (MarkKind) -> 
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        containerColor = Bbh.Surface,
+    )
+}
+
+/** "Synced: Health Connect 3m ago · YNAB 5m ago" with a button to pull now. */
+@Composable
+private fun SyncLine(sync: SyncStatus, onSync: () -> Unit) {
+    val parts = buildList {
+        add("Health Connect " + (sync.healthAt?.let(::ago) ?: "not synced yet"))
+        if (sync.ynabConnected) add("YNAB " + (sync.ynabAt?.let(::ago) ?: "not checked yet"))
+    }
+    val error = sync.ynabError ?: sync.healthError
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Bbh.Surface)
+            .padding(start = 10.dp, end = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("⚡ Synced: " + parts.joinToString(" · "), color = Bbh.TextDim, fontSize = 12.sp)
+            if (error != null) Text(error, color = Bbh.Hazmat, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (sync.busy) {
+            Text("syncing…", color = Bbh.Crystal, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        } else {
+            IconButton(onClick = onSync) { Icon(Icons.Filled.Refresh, "Sync now", tint = Bbh.Crystal) }
+        }
+    }
+}
+
+private fun ago(at: Long): String {
+    val minutes = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "${minutes}m ago"
+        minutes < 24 * 60 -> "${minutes / 60}h ago"
+        else -> "${minutes / (24 * 60)}d ago"
+    }
+}
+
+/** Tapping an automatic quest explains what completes it instead of checking it. */
+@Composable
+private fun AutoExplainDialog(row: HabitDay, status: String?, sync: SyncStatus, onSync: () -> Unit, onDismiss: () -> Unit) {
+    val rule = row.habit.autoRule
+    val source = if (rule.source == AutoSource.BUDGET) "YNAB" else "Health Connect"
+    val at = if (rule.source == AutoSource.BUDGET) sync.ynabAt else sync.healthAt
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        dismissButton = {
+            TextButton(onClick = { onSync() }, enabled = !sync.busy) { Text(if (sync.busy) "Syncing…" else "Sync now") }
+        },
+        title = { Text("${row.habit.emoji} ${row.habit.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("⚡ Automatic quest. It checks itself off from $source; you can't check it by hand.",
+                    color = Bbh.TextDim, fontSize = 13.sp)
+                Text(rule.explain, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Right now: " + (status ?: "no data yet"),
+                    color = if (row.complete) Bbh.Cash else Bbh.Crystal,
+                )
+                Text(
+                    if (row.complete) "✓ Done for this ${if (row.weekTarget != null) row.period else "day"}."
+                    else "Not done yet.",
+                    color = if (row.complete) Bbh.Cash else Bbh.TextDim,
+                )
+                Text("Last $source sync: " + (at?.let(::ago) ?: "never"), color = Bbh.TextDim, fontSize = 12.sp)
+            }
+        },
         containerColor = Bbh.Surface,
     )
 }

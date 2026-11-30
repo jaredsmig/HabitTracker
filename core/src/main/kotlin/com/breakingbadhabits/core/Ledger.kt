@@ -42,9 +42,11 @@ data class HabitDay(
     val strict: Boolean = true,
     /** Set when this row is a make-up for a missed due day (grace period): which day. */
     val lateFor: LocalDate? = null,
-    /** For N-a-week quests: sessions done this week, including today's if complete. */
+    /** For N-a-week (or N-a-month) quests: sessions done this period, including today's. */
     val weekDone: Int? = null,
     val weekTarget: Int? = null,
+    /** "week" or "month": the period [weekDone] counts over. */
+    val period: String = "week",
     /** Units owed today: the habit's target, doubled when yesterday's was snoozed onto it. */
     val owed: Int = habit.target,
     val skipped: Boolean = false,
@@ -117,6 +119,12 @@ class Ledger private constructor(
     val shields: Int,
     /** Perfect days counted toward the next shield. */
     val shieldProgress: Int,
+    private val monthCounts: Map<Long, Int> = emptyMap(),
+    /**
+     * Heat today's still-open quests would add at midnight if left undone, after a banked
+     * shield. Today's skips are already in [heat]: a skip is a decision, so it shows at once.
+     */
+    val pendingHeat: Int = 0,
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -135,6 +143,7 @@ class Ledger private constructor(
         days[date]?.let { return it.habits }
         val sameWeek = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) ==
             today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val sameMonth = date.withDayOfMonth(1) == today.withDayOfMonth(1)
         val carry = if (date == today.plusDays(1)) carryTomorrow else emptyMap()
         return habits
             .filter { !it.archived && !date.isBefore(it.createdOn) && (it.schedule.isDue(date) || (carry[it.id] ?: 0) > 0) }
@@ -142,14 +151,19 @@ class Ledger private constructor(
             .sortedWith(compareBy({ it.sortOrder }, { it.id }))
             .mapNotNull { h ->
                 val perWeek = h.schedule as? Schedule.TimesPerWeek
+                val perMonth = h.schedule as? Schedule.TimesPerMonth
                 val doneThisWeek = if (perWeek != null && sameWeek) weekCounts[h.id] ?: 0 else 0
+                val doneThisMonth = if (perMonth != null && sameMonth) monthCounts[h.id] ?: 0 else 0
                 if (perWeek != null && doneThisWeek >= perWeek.times) return@mapNotNull null
+                if (perMonth != null && doneThisMonth >= perMonth.times) return@mapNotNull null
                 val carried = carry[h.id] ?: 0
                 val occurrences = (if (h.schedule.isDue(date)) 1 else 0) + carried
                 HabitDay(
                     h, due = true, manual = 0, auto = 0, progress = 0, streak = streaks[h.id] ?: 0, xp = 0,
-                    strict = perWeek == null && h.schedule !is Schedule.UntilDone,
-                    weekDone = perWeek?.let { doneThisWeek }, weekTarget = perWeek?.times,
+                    strict = perWeek == null && perMonth == null && h.schedule !is Schedule.UntilDone,
+                    weekDone = perWeek?.let { doneThisWeek } ?: perMonth?.let { doneThisMonth },
+                    weekTarget = perWeek?.times ?: perMonth?.times,
+                    period = if (perMonth != null) "month" else "week",
                     owed = h.target * maxOf(1, occurrences), carried = carried > 0,
                 )
             }
@@ -209,6 +223,40 @@ class Ledger private constructor(
         }
 
         /**
+         * Sessions an N-a-month quest needs in the month containing [date], prorated the same
+         * way as [weeklyQuota] when the quest only existed for part of it.
+         */
+        internal fun monthlyQuota(times: Int, date: LocalDate, activeFrom: LocalDate, pausedDays: Int = 0): Int {
+            val first = maxOf(date.withDayOfMonth(1), activeFrom)
+            val last = date.withDayOfMonth(date.lengthOfMonth())
+            if (first.isAfter(last)) return 0
+            val available = ChronoUnit.DAYS.between(first, last) + 1 - pausedDays
+            if (available <= 0) return 0
+            return minOf(times, ceil(times * available / date.lengthOfMonth().toDouble()).toInt(), available.toInt())
+        }
+
+        /**
+         * The first day of the period [date] falls in, for a quest on [schedule]: the day itself
+         * for a daily quest, the day after the previous due day for fixed weekdays, Monday for
+         * N-a-week, the 1st for N-a-month. Never before [createdOn].
+         */
+        fun periodStartFor(schedule: Schedule, date: LocalDate, createdOn: LocalDate): LocalDate {
+            val start = when (schedule) {
+                Schedule.Daily -> date
+                is Schedule.Weekly -> {
+                    var d = date.minusDays(1)
+                    var steps = 0
+                    while (steps < 7 && !schedule.isDue(d)) { d = d.minusDays(1); steps++ }
+                    d.plusDays(1)
+                }
+                is Schedule.TimesPerWeek -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                is Schedule.TimesPerMonth -> date.withDayOfMonth(1)
+                Schedule.UntilDone -> createdOn
+            }
+            return maxOf(start, createdOn)
+        }
+
+        /**
          * Replay every day from [since] to [today].
          *
          * @param since the first day tracking counts — normally the install date — so the days
@@ -240,6 +288,9 @@ class Ledger private constructor(
             val weekCount = HashMap<Long, Int>()
             /** N-a-week quests whose data source reported on at least one day this week. */
             val weekReported = HashSet<Long>()
+            val monthCount = HashMap<Long, Int>()
+            val monthReported = HashSet<Long>()
+            var pendingHeat = 0
             var shields = 0
             var shieldProgress = 0
             /** Fixed-day quests with grace: the missed due day still open for a make-up. */
@@ -270,18 +321,26 @@ class Ledger private constructor(
                     weekCount.clear()
                     weekReported.clear()
                 }
+                if (date.dayOfMonth == 1) {
+                    monthCount.clear()
+                    monthReported.clear()
+                }
 
                 for (habit in ordered) {
                     if (date.isBefore(habit.createdOn)) continue
                     val schedule = habit.schedule
                     val tapped = (manual[habit.id to date] ?: 0).coerceAtLeast(0)
-                    val auto = if (habit.archived) 0 else habit.autoRule.progress(healthDay, habit.target)
+                    val periodStart = periodStartFor(schedule, date, habit.createdOn)
+                    val auto = if (habit.archived) 0 else habit.autoRule.progress(healthDay, habit.target, periodStart)
                     val progress = maxOf(tapped, auto).coerceAtMost(habit.target)
                     val complete = progress >= habit.target
                     val streakBefore = streaks[habit.id] ?: 0
                     val source = habit.autoRule.source
                     val arrived = source.arrived(healthDay)
-                    if (arrived) weekReported += habit.id
+                    if (arrived) {
+                        weekReported += habit.id
+                        monthReported += habit.id
+                    }
                     // An auto quest can't be failed on a day its source never spoke.
                     val excusable = rules.excuseMissingData && source != AutoSource.NONE && !arrived
 
@@ -296,6 +355,33 @@ class Ledger private constructor(
                     }
 
                     when (schedule) {
+                        is Schedule.TimesPerMonth -> {
+                            val before = monthCount[habit.id] ?: 0
+                            val open = !habit.archived && before < schedule.times
+                            val after = if (complete) before + 1 else before
+                            monthCount[habit.id] = after
+                            if (complete) streaks[habit.id] = streakBefore + 1
+                            if (open || progress > 0) {
+                                record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
+                                    strict = false, weekDone = after, weekTarget = schedule.times, period = "month"))
+                            }
+                            // Last night of the month: judge it.
+                            if (dayOver && date.dayOfMonth == date.lengthOfMonth() && !habit.archived) {
+                                val activeFrom = maxOf(habit.createdOn, start)
+                                val pausedInMonth = (0L until date.lengthOfMonth().toLong()).map { date.minusDays(it) }
+                                    .count { it in paused && !it.isBefore(activeFrom) }
+                                val quota = monthlyQuota(schedule.times, date, activeFrom, pausedInMonth)
+                                val short = (quota - after).coerceAtLeast(0)
+                                val silentMonth = rules.excuseMissingData && source != AutoSource.NONE &&
+                                    habit.id !in monthReported
+                                if (short > 0 && !silentMonth) {
+                                    settledMisses += short
+                                    breaks += habit.id to (streaks[habit.id] ?: 0)
+                                    streaks[habit.id] = 0
+                                }
+                            }
+                        }
+
                         is Schedule.TimesPerWeek -> {
                             val before = weekCount[habit.id] ?: 0
                             val open = !habit.archived && before < schedule.times
@@ -486,6 +572,17 @@ class Ledger private constructor(
                     }
                 }
 
+                // Today isn't over, but a skip is a decision already made: its heat shows now. What
+                // the still-open quests would add at midnight is reported, not applied.
+                if (!dayOver && !pausedDay) {
+                    heat = (heat + skips * HEAT_PER_SKIP).coerceIn(0, HEAT_MAX)
+                    val stillOpen = rows.count {
+                        it.due && it.strict && !it.complete && !it.skipped && !it.snoozed && it.lateFor == null &&
+                            ((it.habit.schedule as? Schedule.Weekly)?.graceDays ?: 0) == 0
+                    }
+                    pendingHeat = if (stillOpen > 0 && rules.shields && shields > 0) 0 else stillOpen * HEAT_PER_MISS
+                }
+
                 // A forgiven day (paused or shielded) gives back the streaks it would have broken.
                 if ((pausedDay || shieldUsed) && breaks.isNotEmpty()) {
                     breaks.forEach { (id, before) ->
@@ -504,7 +601,7 @@ class Ledger private constructor(
             }
 
             return Ledger(today, days, totalXp, heat, streaks, stats, weekCount, finishedOnce, carryIn,
-                rules, shields, shieldProgress)
+                rules, shields, shieldProgress, monthCount, pendingHeat)
         }
     }
 }

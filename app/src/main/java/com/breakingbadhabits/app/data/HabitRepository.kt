@@ -31,6 +31,8 @@ import javax.inject.Singleton
 data class GameState(
     val habits: List<Habit>,
     val ledger: Ledger,
+    /** Each day's measured facts (Health Connect plus YNAB), for explaining automatic quests. */
+    val health: Map<LocalDate, HealthDay> = emptyMap(),
 )
 
 @Singleton
@@ -73,14 +75,18 @@ class HabitRepository @Inject constructor(
         settings.trackingSince, settings.targets, settings.penaltyStyle, settings.pausedDays,
     ) { since, targets, style, paused -> Play(since, targets, PenaltyRules.of(style), paused) }
 
-    val state: Flow<GameState> = combine(inputs, play, today) { input, play, day ->
+    val state: Flow<GameState> = combine(inputs, play, today, settings.ynabOverspent) { input, play, day, overspent ->
         val habits = input.habits.map { it.toHabit() }
         val health = input.health.map { it.toHealthDay() }.associateBy { it.date }.toMutableMap()
         // YNAB's per-day facts ride on the same per-day record the auto rules read.
         input.budget.forEach { b ->
             val date = runCatching { LocalDate.parse(b.date) }.getOrNull() ?: return@forEach
-            health[date] = (health[date] ?: HealthDay(date))
-                .copy(budgetClean = b.clean, reconcileAgeDays = b.reconcileAgeDays, budgetChecked = true)
+            health[date] = (health[date] ?: HealthDay(date)).copy(
+                budgetClean = b.clean, reconcileAgeDays = b.reconcileAgeDays, budgetChecked = true,
+                budgetUncategorized = b.uncategorized, budgetUnapproved = b.unapproved,
+                budgetOverspent = overspent?.takeIf { it.first == date }?.second,
+                budgetCheckedAt = b.checkedAt,
+            )
         }
         val ledger = Ledger.compute(
             habits, input.checkins.map { it.toCheckin() }, health, play.since, day,
@@ -89,7 +95,7 @@ class HabitRepository @Inject constructor(
             play.rules,
             play.paused,
         )
-        GameState(habits, ledger)
+        GameState(habits, ledger, health)
     }
 
     val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }
