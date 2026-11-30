@@ -183,6 +183,8 @@ class Ledger private constructor(
      * on a pause day, or with nothing judged.
      */
     val tonightLoss: Long = 0,
+    /** Every replayed day's score, step by step, oldest first ([DayAudit]). Display only. */
+    val audit: List<DayAudit> = emptyList(),
 ) {
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
@@ -410,6 +412,7 @@ class Ledger private constructor(
             /** Fixed-day quests with grace: the missed due day still open for a make-up. */
             val pendingLate = HashMap<Long, LocalDate>()
             val days = LinkedHashMap<LocalDate, DaySummary>()
+            val audits = ArrayList<DayAudit>()
             var heat = 0
             var totalXp = 0L
 
@@ -425,6 +428,9 @@ class Ledger private constructor(
             var date = start
             while (!date.isAfter(today)) {
                 val heatLevel = HeatLevel.of(heat)
+                // For the audit: where the day started.
+                val xpBefore = totalXp
+                val shieldsBefore = shields
                 val healthDay = health[date]
                 // What the quests' rules see: the day's data, plus whether the food diary was
                 // checked complete (a hand check on another quest), which a calorie limit needs.
@@ -866,6 +872,43 @@ class Ledger private constructor(
                     milestoneEvents = milestoneDay.events,
                     heatJudged = judgedCount, heatMisses = settledMisses, heatSkips = skips,
                     heatJudgedBy = judgedBy.toMap(), xpLost = xpLost, diaryComplete = diaryComplete, doneShare = share)
+                // The audit: the numbers above, written down as they were used (see DayAudit).
+                val baseXp = if (earnShare == null) 0L else (Leveling.GOOD_DAY_XP * earnShare).roundToLong()
+                val bonus = if (Leveling.isPerfectShare(earnShare)) Leveling.PERFECT_BONUS.toLong() else 0L
+                val moved = !pausedDay && dayOver
+                audits += DayAudit(
+                    date = date, finished = dayOver, paused = pausedDay,
+                    questsDue = rows.count { it.due },
+                    questsDone = rows.count { it.due && it.complete },
+                    questsSkipped = rows.count { it.skipped },
+                    questsSnoozed = rows.count { it.snoozed },
+                    questsMissed = if (!dayOver || pausedDay) 0 else rows.count {
+                        it.due && !it.complete && !it.skipped && !it.snoozed && !it.excused &&
+                            (it.strict || it.honestMiss)
+                    },
+                    questsExcused = rows.count { it.excused },
+                    judged = judgedCount, missed = settledMisses + honestMisses, skipped = skips,
+                    doneShare = share,
+                    baseXp = baseXp, perfectBonus = bonus, taxPercent = rules.taxPercent(heatLevel),
+                    taxXp = baseXp + bonus - dayXp, milestoneXp = milestoneDay.xp, decayXp = xpLost,
+                    xpBefore = xpBefore, xpAfter = totalXp,
+                    levelBefore = Leveling.progressFor(xpBefore).level, levelAfter = Leveling.progressFor(totalXp).level,
+                    heatBefore = heatAtStart,
+                    heatAdded = when {
+                        pausedDay -> 0
+                        !dayOver -> skipHeat
+                        shieldUsed -> skipHeat
+                        else -> dayHeat
+                    },
+                    heatSaved = if (shieldUsed) dayHeat - skipHeat else 0,
+                    heatCooled = if (moved) cooling else 0,
+                    heatWiped = milestoneDay.wipeHeat,
+                    heatAfter = heat,
+                    shieldsBefore = shieldsBefore,
+                    shieldEarned = shields > shieldsBefore - (if (shieldUsed) 1 else 0),
+                    shieldUsed = shieldUsed,
+                    shieldsAfter = shields,
+                )
                 carryIn = carryOut
                 carryOut = HashMap()
                 date = date.plusDays(1)
@@ -873,7 +916,7 @@ class Ledger private constructor(
 
             return Ledger(today, days, totalXp, heat, streaks, weekCount, finishedOnce, carryIn,
                 rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses(),
-                tonightHeat, tonightLoss)
+                tonightHeat, tonightLoss, audits)
         }
     }
 }

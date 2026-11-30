@@ -1,6 +1,7 @@
 package com.breakingbadhabits.app.ui.character
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,6 +94,10 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
     if (guide) GameGuideDialog(rules = ledger.rules, onDismiss = { guide = false })
+    // The score audit: every day's math, opened by tapping XP, level, heat or purity.
+    var audit by remember { mutableStateOf(false) }
+    if (audit) ScoreAuditSheet(ledger, onDismiss = { audit = false })
+    val openAudit: () -> Unit = { audit = true }
     val money = NumberFormat.getCurrencyInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
 
     Column(
@@ -119,25 +124,32 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
         }
 
         SystemPanel(Modifier.fillMaxWidth(), title = "STATUS") {
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                    .clickable(onClickLabel = "Show the score audit", onClick = openAudit),
+                verticalAlignment = Alignment.Bottom,
+            ) {
                 Text("Level ${ledger.level.level}", style = BbhType.Title, modifier = Modifier.weight(1f))
                 Text("${ledger.level.xpIntoLevel} / ${ledger.level.xpForLevel} XP", style = BbhType.Caption, color = Bbh.Muted)
             }
             MeterBar(ledger.level.fraction)
+            AuditLink(openAudit)
             ledger.rank.next?.let {
                 Text("Next rank: ${it.title} at level ${it.minLevel}", color = Bbh.Hazmat, style = BbhType.BodySmall)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                StatTile(NumberFormat.getIntegerInstance().format(ledger.totalXp), "Total XP", Modifier.weight(1f),
+                StatTile(NumberFormat.getIntegerInstance().format(ledger.totalXp), "Total XP ›",
+                    Modifier.weight(1f).clip(RoundedCornerShape(Radius.md))
+                        .clickable(onClickLabel = "Show the score audit", onClick = openAudit),
                     color = Bbh.Primary)
                 StatTile(money.format(ledger.cash), "Cash stacked", Modifier.weight(1f), color = Bbh.Cash)
                 StatTile("${ledger.cleanStreak}", "Clean days", Modifier.weight(1f), color = Bbh.Rust)
             }
         }
 
-        XpPanel(ledger, game?.habits.orEmpty())
+        XpPanel(ledger, game?.habits.orEmpty(), onAudit = openAudit)
 
-        HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume)
+        HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume, onAudit = openAudit)
 
         SystemPanel(Modifier.fillMaxWidth(), title = "THE LADDER") {
             Rank.entries.forEach { r ->
@@ -165,7 +177,7 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
  * how far the next level is, today's XP so far, the heat tax, and what tonight would cost.
  */
 @Composable
-private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<Habit>) {
+private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<Habit>, onAudit: () -> Unit) {
     val rules = ledger.rules
     // Today's tax comes from the heat the day started at, the same as the replay uses.
     val todayHeat = HeatLevel.of(ledger.day(ledger.today)?.heatAtStart ?: ledger.heat)
@@ -192,7 +204,10 @@ private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<H
             color = Bbh.Cash, fontWeight = FontWeight.SemiBold, infoTitle = "How a day pays",
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            StatTile("+" + count.format(todayXp), "XP today", Modifier.weight(1f), color = Bbh.Primary)
+            StatTile("+" + count.format(todayXp), "XP today ›",
+                Modifier.weight(1f).clip(RoundedCornerShape(Radius.md))
+                    .clickable(onClickLabel = "Show the score audit", onClick = onAudit),
+                color = Bbh.Primary)
             StatTile(share?.let { "${Math.round(it * 100)}%" } ?: "—", "Done today", Modifier.weight(1f), color = Bbh.Crystal)
             StatTile(count.format(ledger.level.xpToGo), "XP to level $next", Modifier.weight(1f), color = Bbh.Hazmat)
         }
@@ -225,13 +240,23 @@ private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<H
 }
 
 @Composable
-private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDate) -> Unit, onResume: () -> Unit) {
+private fun HeatPanel(
+    ledger: Ledger,
+    pausedUntil: LocalDate?,
+    onPause: (LocalDate) -> Unit,
+    onResume: () -> Unit,
+    onAudit: () -> Unit,
+) {
     val level = ledger.heatLevel
     val rules = ledger.rules
     SystemPanel(Modifier.fillMaxWidth(), title = "HEAT", accent = heatColor(level)) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                .clickable(onClickLabel = "Show the score audit", onClick = onAudit),
+            verticalAlignment = Alignment.Bottom,
+        ) {
             Text(level.label, style = BbhType.Title, color = heatColor(level), modifier = Modifier.weight(1f))
-            Text("${ledger.heat} / 100", style = BbhType.Caption, color = Bbh.Muted)
+            Text("${ledger.heat} / 100 ›", style = BbhType.Caption, color = Bbh.Muted)
         }
         MeterBar(ledger.heat / 100f, color = heatColor(level))
         LabelWithInfo(
@@ -266,8 +291,23 @@ private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDa
                     "off ${rules.redemptionCool} extra.",
             )
         }
-        ledger.purity?.let { Text("Purity (last 7 days): %.1f%%".format(it), color = Bbh.Crystal) }
+        ledger.purity?.let {
+            Text("Purity (last 7 days): %.1f%% ›".format(it), color = Bbh.Crystal,
+                modifier = Modifier.clip(RoundedCornerShape(Radius.sm))
+                    .clickable(onClickLabel = "Show the score audit", onClick = onAudit))
+        }
         HintLine("Difficulty: ${rules.difficulty.title}", "Change it in Settings → Game rules.")
         PauseControl(pausedUntil, onPause, onResume)
     }
+}
+
+/** "See the math, day by day ›": the plain way into the score audit, for anyone who doesn't tap numbers. */
+@Composable
+private fun AuditLink(onClick: () -> Unit) {
+    Text(
+        "See the math, day by day ›",
+        style = BbhType.BodySmall, color = Bbh.Primary, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClick = onClick)
+            .padding(vertical = Space.xxs),
+    )
 }
