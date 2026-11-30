@@ -29,9 +29,10 @@ class SkipSnoozeTest {
         // The day's one quest skipped: a third of the 40 a missed day costs.
         assertEquals(13, l.heat)
         assertTrue(l.day(mon)!!.habits.single().skipped)
-        // In the day's share a skip counts two thirds done (a third of a miss, as for heat).
+        // For losses a skip counts two thirds done (a third of a miss, as for heat)...
         assertEquals(2.0 / 3, l.day(mon)!!.doneShare!!, 1e-9)
-        assertEquals(Leveling.dayXp(2.0 / 3), l.day(mon)!!.xp)
+        // ...but it earns no XP, so skipping can't be farmed.
+        assertEquals(0L, l.day(mon)!!.xp)
         assertEquals(0L, l.day(mon)!!.habits.single().xp)
     }
 

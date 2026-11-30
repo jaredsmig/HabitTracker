@@ -8,8 +8,10 @@ import kotlin.math.roundToLong
  * XP and levels. The same in every [Difficulty]: a tier only changes what a bad day costs.
  *
  * **A day pays for the share of it you did, not the number of quests.** A day earns
- * `GOOD_DAY_XP × doneShare`, where `doneShare = (judged − misses − skips / 3) ÷ judged`: the same
- * count, in occurrences, that relative heat uses ([Ledger.heatFor]). Ten quests all done and fifty
+ * `GOOD_DAY_XP × paidShare`, where `paidShare = (judged − misses − skips) ÷ judged`: a skip earns
+ * nothing. Losses are judged more gently: `doneShare = (judged − misses − skips / 3) ÷ judged`, the
+ * same count, in occurrences, that relative heat uses ([Ledger.heatFor]), so a skip costs a third
+ * of a miss in heat, decay and strong days but can't be farmed for XP. Ten quests all done and fifty
  * quests all done both earn [GOOD_DAY_XP], so adding quests never raises what a day pays. A day
  * with nothing judged earns nothing and loses nothing. Heat taxes what a day earns
  * ([PenaltyRules.xpMultiplier]); milestones pay their own one-off reward on top.
@@ -46,6 +48,12 @@ object Leveling {
         if (judged <= 0) return null
         val missed = misses + skips.toDouble() / Ledger.SKIPS_PER_MISS
         return ((judged - missed) / judged).coerceIn(0.0, 1.0)
+    }
+
+    /** The share of a day that pays XP: a skip counts as not done. Null when nothing was judged. */
+    fun paidShare(judged: Int, misses: Int, skips: Int): Double? {
+        if (judged <= 0) return null
+        return ((judged - misses - skips).toDouble() / judged).coerceIn(0.0, 1.0)
     }
 
     /** Whether a day with [doneShare] done earns the perfect-day boost. */
