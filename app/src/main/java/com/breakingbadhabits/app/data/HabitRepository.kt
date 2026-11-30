@@ -14,6 +14,7 @@ import com.breakingbadhabits.app.data.db.toHealthDay
 import com.breakingbadhabits.app.data.db.toEntry
 import com.breakingbadhabits.app.data.db.toMilestone
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.core.BudgetCheck
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
@@ -97,6 +98,7 @@ class HabitRepository @Inject constructor(
                 budgetUncategorized = b.uncategorized, budgetUnapproved = b.unapproved,
                 budgetOverspent = overspent?.takeIf { it.first == date }?.second,
                 budgetCheckedAt = b.checkedAt,
+                reconciledOn = BudgetCheck.decodeReconciled(b.reconciled),
             )
         }
         val ledger = Ledger.compute(

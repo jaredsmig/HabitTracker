@@ -85,8 +85,6 @@ data class YnabState(
     val plans: List<PlanDto> = emptyList(),
     /** Every open budget account, for choosing which ones a reconcile quest watches. */
     val accounts: List<YnabAccount> = emptyList(),
-    /** The chosen accounts; empty means all of them. */
-    val reconcileIds: Set<String> = emptySet(),
     val lastCheck: BudgetCheck? = null,
     /**
      * What the counts are made of, one line each ("Nov 28 · Corner Store · -$12.40 · Checking"),
@@ -176,13 +174,6 @@ class YnabRepository @Inject constructor(
         sync(force = true)
     }
 
-    /** Choose which accounts a reconcile quest watches (empty = all), then re-check. */
-    suspend fun setReconcileAccounts(ids: Set<String>) {
-        settings.setYnabReconcileAccounts(ids)
-        _state.value = _state.value.copy(reconcileIds = ids)
-        sync(force = true)
-    }
-
     suspend fun disconnect() {
         vault.clear()
         settings.setYnabPlan(null)
@@ -216,10 +207,10 @@ class YnabRepository @Inject constructor(
                         runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toLocalDate() }.getOrNull()
                     })
                 }
-            // Only the accounts chosen for reconciling count; none chosen means all of them.
-            val chosen = settings.ynabReconcileAccounts.first()
-            val accounts = all.filter { chosen.isEmpty() || it.id in chosen }
-                .map { BudgetAccount(it.name, it.lastReconciled) }
+            // Every budget account's reconcile date is recorded; each reconcile quest picks the
+            // accounts it watches (one, a group, or all).
+            val accounts = all.map { BudgetAccount(it.name, it.lastReconciled) }
+            val reconciledNow = all.associate { it.id to it.lastReconciled }
 
             // Overspent: a category of yours below zero this month, the way YNAB's app shows it red.
             // YNAB's built-in categories (Uncategorized, Ready to Assign) can dip below zero too,
@@ -261,10 +252,13 @@ class YnabRepository @Inject constructor(
                     uncategorized = check.uncategorized,
                     unapproved = check.unapproved,
                     checkedAt = now,
+                    reconciled = BudgetCheck.encodeReconciled(
+                        BudgetCheck.mergeReconciled(BudgetCheck.decodeReconciled(before?.reconciled), reconciledNow)
+                    ),
                 )
             )
             _state.value = _state.value.copy(connected = true, planName = plan?.second.orEmpty().ifBlank { _state.value.planName },
-                accounts = all, reconcileIds = chosen,
+                accounts = all,
                 lastCheck = check, checkedAt = now, busy = false, error = null,
                 uncategorizedItems = uncategorized.map(::describe),
                 unapprovedItems = unapproved.map(::describe),

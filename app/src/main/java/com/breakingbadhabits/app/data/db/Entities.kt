@@ -81,6 +81,11 @@ data class BudgetDayEntity(
     val uncategorized: Int = 0,
     val unapproved: Int = 0,
     val checkedAt: Long = 0,
+    /**
+     * Each budget account's last reconcile date, by account id (see core
+     * BudgetCheck.encodeReconciled). Ids only, never names or balances. Null on older rows.
+     */
+    val reconciled: String? = null,
 )
 
 /**

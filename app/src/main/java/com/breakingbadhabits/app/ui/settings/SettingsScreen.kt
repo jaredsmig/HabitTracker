@@ -123,7 +123,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setReconcileAccounts(ids: Set<String>) { viewModelScope.launch { ynabRepo.setReconcileAccounts(ids) } }
 
     /** Add one of the two YNAB quests: categorize daily, or reconcile weekly / monthly. */
     fun addYnabQuest(rule: AutoRule, schedule: Schedule) {
@@ -389,9 +388,11 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                 Text("These complete themselves from what YNAB says; they can't be checked by hand.",
                     color = Bbh.TextDim, fontSize = 12.sp)
                 val clean = ynabQuests.filter { it.autoRule == AutoRule.BudgetClean }
-                val recon = ynabQuests.filter { it.autoRule == AutoRule.BudgetReconciled }
+                val recon = ynabQuests.filter { it.autoRule is AutoRule.BudgetReconciled }
                 (clean + recon).forEach { h ->
-                    Text("✓ ${h.emoji} ${h.name} · ${HabitCodec.describe(h.schedule)}", fontSize = 13.sp)
+                    Text("✓ ${h.emoji} ${h.name} · ${HabitCodec.describe(h.schedule)}" +
+                        (if (h.autoRule is AutoRule.BudgetReconciled) " · " + h.autoRule.describe.removePrefix("Auto: ") else ""),
+                        fontSize = 13.sp)
                 }
                 if (clean.isEmpty()) {
                     Text("💰 Categorize & cover: done each day nothing is uncategorized, unapproved or overspent.",
@@ -400,37 +401,21 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                         Text("Add daily quest")
                     }
                 }
-                if (recon.isEmpty()) {
-                    Text("🧾 Reconcile accounts: done once every tracked account is reconciled since the week " +
-                        "(or month) began.", fontSize = 13.sp)
+                run {
+                    Text("🧾 Reconcile accounts: done once its accounts are all reconciled since the week (or month) " +
+                        "began. Add one per account or group, and pick the accounts in each quest's editor.",
+                        fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled, Schedule.TimesPerWeek(1)) }) {
+                        OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled(), Schedule.TimesPerWeek(1)) }) {
                             Text("Weekly")
                         }
-                        OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled, Schedule.TimesPerMonth(1)) }) {
+                        OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetReconciled(), Schedule.TimesPerMonth(1)) }) {
                             Text("Monthly")
                         }
                     }
                 }
-                Text("To change how often, edit the quest on Today.", color = Bbh.TextDim, fontSize = 12.sp)
+                Text("To change how often or which accounts, edit the quest on Today.", color = Bbh.TextDim, fontSize = 12.sp)
 
-                if (ynab.accounts.isNotEmpty()) {
-                    Text("ACCOUNTS TO RECONCILE", color = Bbh.Crystal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Untick accounts you never reconcile (a loan, say). None ticked means all of them.",
-                        color = Bbh.TextDim, fontSize = 12.sp)
-                    ynab.accounts.forEach { a ->
-                        val on = ynab.reconcileIds.isEmpty() || a.id in ynab.reconcileIds
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = on, onCheckedChange = { tick ->
-                                val current = if (ynab.reconcileIds.isEmpty()) ynab.accounts.map { it.id }.toSet() else ynab.reconcileIds
-                                val next = if (tick) current + a.id else current - a.id
-                                // Ticking everything is the same as "all", which also picks up new accounts.
-                                vm.setReconcileAccounts(if (next.size == ynab.accounts.size) emptySet() else next)
-                            })
-                            Text(a.name, fontSize = 13.sp)
-                        }
-                    }
-                }
             }
             ynab.error?.let { Text(it, color = Bbh.Heat, fontSize = 12.sp) }
         }

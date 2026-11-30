@@ -34,7 +34,7 @@ object StarterHabits {
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetClean,
                 link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Triple("Reconcile accounts", "🧾", Schedule.TimesPerWeek(1)) to
-            Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetReconciled,
+            Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetReconciled(),
                 link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Triple("Darebee", "🏋️", Schedule.TimesPerWeek(3)) to Extra(stat = Stat.MUSCLE,
             link = "https://darebee.com"),

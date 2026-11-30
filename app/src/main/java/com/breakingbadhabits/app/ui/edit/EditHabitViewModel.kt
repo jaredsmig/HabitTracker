@@ -4,6 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.budget.YnabAccount
+import com.breakingbadhabits.app.data.budget.YnabRepository
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Habit
@@ -53,6 +58,8 @@ data class EditForm(
     val exercises: Set<ExerciseKind> = emptySet(),
     /** An automatic quest that may also be checked off by hand. */
     val handToo: Boolean = false,
+    /** Reconcile quests only: YNAB account ids it watches; empty means all accounts. */
+    val reconAccounts: Set<String> = emptySet(),
     val link: String = "",
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
@@ -68,8 +75,21 @@ data class EditForm(
 @HiltViewModel
 class EditHabitViewModel @Inject constructor(
     private val repo: HabitRepository,
+    private val ynab: YnabRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** YNAB budget accounts to pick from for a reconcile quest (names stay on the phone). */
+    val ynabAccounts: StateFlow<List<YnabAccount>> =
+        ynab.state.map { it.accounts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val ynabConnected: StateFlow<Boolean> =
+        ynab.state.map { it.connected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The account list comes from a YNAB check; ask for one if none has happened yet. */
+    fun loadYnabAccounts() {
+        if (ynab.state.value.accounts.isEmpty()) viewModelScope.launch { ynab.sync() }
+    }
+
     private val id: Long = handle.get<Long>("id") ?: 0L
     private val _form = MutableStateFlow(EditForm(loaded = id == 0L))
     val form: StateFlow<EditForm> = _form.asStateFlow()
@@ -106,7 +126,7 @@ class EditHabitViewModel @Inject constructor(
                     is AutoRule.CaloriesAtMost -> AutoKind.CALORIES
                     is AutoRule.Exercise -> AutoKind.EXERCISE
                     AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
-                    AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
+                    is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
@@ -115,6 +135,7 @@ class EditHabitViewModel @Inject constructor(
                 },
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
                 handToo = h.handToo,
+                reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 link = h.link.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
@@ -142,7 +163,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
-            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled
+            AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
         }
         val habit = Habit(
             id = f.id,
