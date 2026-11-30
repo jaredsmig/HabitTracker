@@ -26,6 +26,9 @@ at a time.
 - Backup: Android auto-backup + manual export file; no cloud backend for now.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
+- On Today only the check circle checks a quest off; tapping the rest of the row opens its
+  detail view. Swipes act by distance with visible stages (left: Skip, then More; right: Done),
+  never by speed.
 - Penalties default to Forgiving (shields, redemption quest, pause, no penalty when a source sent no data); Classic stays available as a Settings switch.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android
