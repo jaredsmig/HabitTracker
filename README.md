@@ -19,6 +19,7 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 | **XP** | 10 per unit, +15 for finishing a quest, +50 for a perfect day. Streaks add up to +50%. |
 | **Levels & ranks** | Mr. White → Desert Cook → Heisenberg Rising → Heisenberg (the hat, ~2 weeks in) → The Superlab → Empire Business → The One Who Knocks → Say My Name (~5 months). |
 | **Heat** | Each missed quest adds heat; perfect days burn it off. Running hot taxes your XP (−15%, then −40% when Wanted). Progress is never taken away. A miss is judged at day's end, when a grace period runs out, or on Sunday night for N-a-week quests. |
+| **Forgiving heat** | The default penalty style: a lighter XP tax (10% Hot, 25% Wanted), heat fades by 2 a day, every 3 perfect days earn a shield (hold 2) that takes a day of misses, a redemption quest burns 20 extra heat when you're at 50 or more, and an auto quest isn't held against you on a day its source sent nothing. **Pause** (Player tab or Settings) stops all judging while you're sick or away. Settings can switch back to Classic, the original rules. |
 | **Purity** | Share of quests done over the last 7 days. |
 | **Attributes** | Chemistry, Muscle, Stamina, Discipline — each quest trains one. |
 | **Auto-complete** | A quest can complete itself from Health Connect: steps ≥ N, any weigh-in, meals logged, calories ≤ N, or a workout type. |

@@ -28,34 +28,52 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.breakingbadhabits.app.data.GameState
 import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.ui.components.Avatar
 import com.breakingbadhabits.app.ui.components.ElementTile
 import com.breakingbadhabits.app.ui.components.MeterBar
+import com.breakingbadhabits.app.ui.components.PauseControl
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
 import com.breakingbadhabits.core.Ledger
+import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Rank
 import com.breakingbadhabits.core.Stat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
+import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
-class CharacterViewModel @Inject constructor(repo: HabitRepository) : ViewModel() {
+class CharacterViewModel @Inject constructor(
+    repo: HabitRepository,
+    private val settings: SettingsRepository,
+) : ViewModel() {
     val state: StateFlow<GameState?> = repo.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The last day of the pause running today, or null when not paused. */
+    val pausedUntil: StateFlow<LocalDate?> = settings.pausedDays
+        .map { Pause.until(it, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun pause(until: LocalDate) { viewModelScope.launch { settings.pauseUntil(until) } }
+    fun resume() { viewModelScope.launch { settings.resumeFromPause() } }
 }
 
 @Composable
 fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
     val game by vm.state.collectAsStateWithLifecycle()
     val ledger = game?.ledger ?: return
+    val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
-    if (guide) GameGuideDialog(onDismiss = { guide = false })
+    if (guide) GameGuideDialog(rules = ledger.rules, onDismiss = { guide = false })
     val money = NumberFormat.getCurrencyInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
 
     Column(
@@ -91,7 +109,7 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
             }
         }
 
-        HeatPanel(ledger)
+        HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume)
 
         SystemPanel(Modifier.fillMaxWidth(), title = "THE LADDER") {
             Rank.entries.forEach { r ->
@@ -116,14 +134,38 @@ private fun StatBlock(label: String, value: String) {
 }
 
 @Composable
-private fun HeatPanel(ledger: Ledger) {
+private fun HeatPanel(ledger: Ledger, pausedUntil: LocalDate?, onPause: (LocalDate) -> Unit, onResume: () -> Unit) {
     val level = ledger.heatLevel
+    val rules = ledger.rules
     SystemPanel(Modifier.fillMaxWidth(), title = "HEAT", accent = heatColor(level)) {
         Text("${level.label} · ${ledger.heat}/100", fontWeight = FontWeight.Bold, color = heatColor(level))
         MeterBar(ledger.heat / 100f, color = heatColor(level))
-        Text(level.blurb, color = Bbh.TextDim, fontSize = 13.sp)
-        Text("Each missed quest adds ${Ledger.HEAT_PER_MISS}. A perfect day burns off ${Ledger.HEAT_COOL_PERFECT}; any work burns off ${Ledger.HEAT_COOL_ACTIVE}.",
-            color = Bbh.TextDim, fontSize = 12.sp)
+        Text(rules.blurb(level), color = Bbh.TextDim, fontSize = 13.sp)
+        Text(
+            "Each missed quest adds ${Ledger.HEAT_PER_MISS}, a skip ${Ledger.HEAT_PER_SKIP}. A perfect day burns off " +
+                "${Ledger.HEAT_COOL_PERFECT}; any work burns off ${Ledger.HEAT_COOL_ACTIVE}." +
+                if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
+            color = Bbh.TextDim, fontSize = 12.sp,
+        )
+        if (rules.shields) {
+            Text("🛡 Shields: ${ledger.shields} of ${rules.maxShields}", fontWeight = FontWeight.Bold, color = Bbh.Crystal)
+            Text(
+                "A shield takes a day of missed quests for you: no heat, no broken streaks. " +
+                    if (ledger.shields >= rules.maxShields) "You are holding the most you can."
+                    else "Next one in ${rules.perfectDaysPerShield - ledger.shieldProgress} perfect " +
+                        "day${if (rules.perfectDaysPerShield - ledger.shieldProgress == 1) "" else "s"}.",
+                color = Bbh.TextDim, fontSize = 12.sp,
+            )
+        }
+        if (rules.redemption) {
+            Text(
+                "At ${rules.redemptionFromHeat} heat or more, finishing ${rules.redemptionQuests} quests in a day burns " +
+                    "off ${rules.redemptionCool} extra.",
+                color = Bbh.TextDim, fontSize = 12.sp,
+            )
+        }
         ledger.purity?.let { Text("Purity (last 7 days): %.1f%%".format(it), color = Bbh.Crystal) }
+        Text("Penalty style: ${rules.style.label}. Change it in Settings.", color = Bbh.TextDim, fontSize = 12.sp)
+        PauseControl(pausedUntil, onPause, onResume)
     }
 }

@@ -22,4 +22,7 @@ data class Snapshot(
     val marks: List<DayMarkEntity> = emptyList(),
     /** Added in v4. Per-day results only: the YNAB token itself is never in a snapshot. */
     val budgetDays: List<BudgetDayEntity> = emptyList(),
+    /** Pause days as ISO dates, and the penalty style's name. Both live in settings, not Room. */
+    val pausedDays: List<String> = emptyList(),
+    val penaltyStyle: String? = null,
 )

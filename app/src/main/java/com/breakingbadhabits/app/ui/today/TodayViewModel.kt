@@ -83,6 +83,11 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { settingsRepo.setHideCompleted(hide) }
     }
 
+    /** End a pause from the banner on Today. */
+    fun resumeFromPause() {
+        viewModelScope.launch { settingsRepo.resumeFromPause() }
+    }
+
     /** A drag ended: put [moved] next to its new neighbours in the overall order. */
     fun reorder(moved: Long, after: Long?, before: Long?) {
         viewModelScope.launch { repo.reorder(moved, after, before) }
