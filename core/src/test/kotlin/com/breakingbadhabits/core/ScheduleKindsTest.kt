@@ -112,9 +112,14 @@ class ScheduleKindsTest {
     }
 
     @Test fun `codec round trips the new schedules`() {
-        listOf(Schedule.TimesPerWeek(3), tueGrace, Schedule.Weekly(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), 2))
+        listOf(Schedule.TimesPerWeek(3), Schedule.Weekly(setOf(DayOfWeek.TUESDAY)),
+            Schedule.Weekly(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), Schedule.UNTIL_NEXT_TIME))
             .forEach { assertEquals(it, HabitCodec.decodeSchedule(HabitCodec.encode(it))) }
         assertEquals("weekly:TUE+1", HabitCodec.encode(tueGrace))
+        // An old +1 / +2 window is read back as the full slide ("can slide until next time").
+        assertEquals(Schedule.Weekly(setOf(DayOfWeek.TUESDAY), Schedule.UNTIL_NEXT_TIME),
+            HabitCodec.decodeSchedule("weekly:TUE+1"))
+        assertEquals(Schedule.Weekly(setOf(DayOfWeek.TUESDAY)), HabitCodec.decodeSchedule("weekly:TUE"))
         assertEquals("3× a week", HabitCodec.describe(Schedule.TimesPerWeek(3)))
         assertEquals("weekly on Tue · can slide", HabitCodec.describe(tueGrace))
         assertEquals("weekly on Tue · can slide",

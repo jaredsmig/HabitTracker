@@ -29,7 +29,9 @@ object HabitCodec {
                     ?: Schedule.Daily
             c.startsWith("weekly:") -> {
                 val body = c.removePrefix("weekly:")
-                val grace = body.substringAfter('+', "0").toIntOrNull()?.coerceIn(0, 6) ?: 0
+                // Any grace at all means "can slide until next time": the old +1 / +2 day windows
+                // are read as the full slide, so a quest behaves the way its editor shows it.
+                val grace = if ((body.substringAfter('+', "0").toIntOrNull() ?: 0) > 0) Schedule.UNTIL_NEXT_TIME else 0
                 val days = body.substringBefore('+').split(',').mapNotNull { day(it) }.toSet()
                 if (days.isEmpty()) Schedule.Daily else Schedule.Weekly(days, grace)
             }
