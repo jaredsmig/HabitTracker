@@ -14,7 +14,7 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 | **Quests** | Daily; fixed weekdays (optionally with a grace day or two to make up a miss for half XP); N days a week, any days (Darebee and Yoga are 3× a week); or "until done". Some count more than once a day (Brush teeth 0/2). Tap to check off. |
 | **Order and tidying** | Drag a quest by its handle (⋮⋮) to reorder; the order holds on every day. The eye icon hides finished quests. |
 | **Skip / snooze** | From a quest's ⋮ menu. **Skip** today: +3 heat (a miss is +8), streak paused, no XP, and the day can't be perfect. **Snooze** to tomorrow: nothing lost today, but tomorrow you owe it twice. |
-| **YNAB** | Two automatic quests. **Categorize & cover** (daily) is done when nothing is uncategorized, unapproved or overspent. **Reconcile accounts** (weekly or monthly) is done once every chosen account was reconciled since the period began. Settings → YNAB shows exactly what it sees and adds either quest in one tap. Read-only. Connect with a personal access token, stored encrypted on the phone and nowhere else. |
+| **YNAB** | Two automatic quests. **Categorize & cover** (daily) is done when nothing is uncategorized, unapproved or overspent. **Reconcile accounts** (weekly or monthly) is done once every chosen account was reconciled since the period began. Settings → Sync & connections shows exactly what it sees and adds either quest in one tap. Read-only. Connect with a personal access token, stored encrypted on the phone and nowhere else. |
 | **Milestones** | A goal with a deadline (a weight, a number you enter, a steps or workout total, a quest count or streak). Reaching one pays 500 XP + 80 per day it ran (max 15,000) and wipes heat; 25/50/75% checkpoints pay 5% each; a passed date pays for the distance covered and can be extended. From the Player tab. |
 | **Reminders and background sync** | Two optional daily notifications, each with its own switch and time in Settings: a morning "quests available" and an evening warning that fires only while quests are still open. An hourly background sync lets Health Connect and YNAB complete quests with the app closed (Health Connect needs "background access" allowed on the Vitals tab). |
 | **Targets** | Measured, not checked off: steps, staying under a calorie limit, active minutes, activity calories (the Samsung Health rings). Shown as rings or bars at the top of Today, filled from Health Connect. Hitting one earns +30 XP; missing one costs nothing. Goals and on/off are in Settings. |
@@ -26,8 +26,11 @@ Health Connect fills in what it can: steps, food logged in **Cronometer**, weigh
 | **Attributes** | Chemistry, Muscle, Stamina, Discipline — each quest trains one. |
 | **Auto-complete** | A quest can complete itself from Health Connect: steps ≥ N, any weigh-in, meals logged, calories ≤ N, or a workout type. |
 
-**Settings** (gear on Today): switch the look between **Heisenberg** and **System** themes, and
-set daily targets and show them as rings or bars, pick the XP popup style (system card, minimal, off; each has Undo), and export or import your progress as a file. Android's own Google backup covers the app too.
+**Settings** (the fourth tab) is a short menu, each row showing how it is set now:
+**Sync & connections** (YNAB, background sync), **Goals & targets** (daily targets, rings or bars),
+**Reminders**, **Game rules** (penalty style, pause, how the game works), **Look** (Heisenberg or
+System theme, XP popup style), **Lab builds**, **Backup** (export or import your progress as a file;
+Android's own Google backup covers the app too) and **About** (version and update check).
 
 Nothing but your taps and the Health Connect numbers is stored. XP, level, heat and streaks are all
 recomputed from that history, so editing a past day re-derives everything. The rules live in
@@ -37,7 +40,7 @@ recomputed from that history, so editing a past day re-derives everything. The r
 
 1. I open a pull request. CI builds it into **BBH Lab**, a second app with a hazard-striped
    "TEST LAB" banner.
-2. In the real app, open the **Lab** tab, pick the feature by name, and tap **Try it**. BBH Lab
+2. In the real app, open **Settings → Lab builds**, pick the feature by name, and tap **Try it**. BBH Lab
    starts from a copy of your real progress, held in memory, so nothing you do there is saved.
    **← Back to main** in the banner returns you to the real app.
 3. Like it? **Review & merge** opens the PR. Merging publishes the production build, and the real

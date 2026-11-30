@@ -56,7 +56,7 @@ jobs:
           BODY="$MARKER
           $STATUS
 
-          The \`preview-pr-$PR\` build is deleted and no longer listed in the Lab tab. Nothing to uninstall.
+          The \`preview-pr-$PR\` build is deleted and no longer listed in Settings → Lab builds. Nothing to uninstall.
 
           <sub>Posted by the PR preview cleanup workflow.</sub>"
           EXISTING="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \

@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -105,7 +104,6 @@ import java.util.Locale
 @Composable
 fun TodayScreen(
     onEdit: (Long) -> Unit,
-    onSettings: () -> Unit,
     onMilestones: () -> Unit,
     vm: TodayViewModel = hiltViewModel(),
 ) {
@@ -187,7 +185,7 @@ fun TodayScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ui.game?.let { game -> item { PlayerBar(game, onSettings) } }
+            ui.game?.let { game -> item { PlayerBar(game) } }
             val dayTargets = ui.game?.ledger?.day(ui.date)?.targets.orEmpty()
             if (dayTargets.isNotEmpty()) item { TargetsStrip(dayTargets, targetStyle) }
             // The one or two milestones closest to their date; the rest are on the Player tab.
@@ -376,7 +374,7 @@ private fun dayTitle(date: LocalDate): String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlayerBar(game: GameState, onSettings: () -> Unit) {
+private fun PlayerBar(game: GameState) {
     val ledger = game.ledger
     val heat = ledger.heatLevel
     Row(
@@ -401,7 +399,6 @@ private fun PlayerBar(game: GameState, onSettings: () -> Unit) {
                 if (ledger.rules.shields && ledger.shields > 0) Chip("🛡 ${ledger.shields}", Bbh.Crystal)
             }
         }
-        IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = Bbh.TextDim) }
     }
 }
 

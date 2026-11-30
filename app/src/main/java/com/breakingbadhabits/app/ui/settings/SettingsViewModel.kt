@@ -1,0 +1,173 @@
+package com.breakingbadhabits.app.ui.settings
+
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.budget.PlanDto
+import com.breakingbadhabits.app.data.budget.YnabRepository
+import com.breakingbadhabits.app.data.budget.YnabState
+import com.breakingbadhabits.app.data.settings.PopupStyle
+import com.breakingbadhabits.app.data.settings.ReminderSettings
+import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.data.settings.TargetStyle
+import com.breakingbadhabits.app.data.snapshot.SnapshotStore
+import com.breakingbadhabits.app.data.update.UpdateRepository
+import com.breakingbadhabits.app.data.update.UpdateStatus
+import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.core.AutoRule
+import com.breakingbadhabits.core.AutoSource
+import com.breakingbadhabits.core.Habit
+import com.breakingbadhabits.core.Pause
+import com.breakingbadhabits.core.PenaltyStyle
+import com.breakingbadhabits.core.Schedule
+import com.breakingbadhabits.core.Stat
+import com.breakingbadhabits.core.Target
+import com.breakingbadhabits.core.TargetKind
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import javax.inject.Inject
+
+/**
+ * Everything Settings shows and changes. The hub and each of its pages get their own instance,
+ * but every value lives in a repository, so they always agree.
+ */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settings: SettingsRepository,
+    private val store: SnapshotStore,
+    private val ynabRepo: YnabRepository,
+    private val habits: HabitRepository,
+    private val updates: UpdateRepository,
+    @ApplicationContext private val context: Context,
+) : ViewModel() {
+    val ynab: StateFlow<YnabState> = ynabRepo.state
+
+    /** The quests already driven by YNAB, so Settings can offer to add the missing ones. */
+    val ynabQuests: StateFlow<List<Habit>> = habits.state
+        .map { game -> game.habits.filter { it.autoRule.source == AutoSource.BUDGET } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val updateStatus: StateFlow<UpdateStatus> = updates.status
+
+    /** The Settings button: ask GitHub now, and bring back the banner even if you waved it off. */
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            settings.dismissUpdate(0)
+            updates.checkProduction(force = true)
+        }
+    }
+
+    fun setReconcileAccounts(ids: Set<String>) { viewModelScope.launch { ynabRepo.setReconcileAccounts(ids) } }
+
+    /** Add one of the two YNAB quests: categorize daily, or reconcile weekly / monthly. */
+    fun addYnabQuest(rule: AutoRule, schedule: Schedule) {
+        viewModelScope.launch {
+            val name = if (rule == AutoRule.BudgetClean) "Categorize & cover overspending" else "Reconcile accounts"
+            val emoji = if (rule == AutoRule.BudgetClean) "💰" else "🧾"
+            habits.save(
+                Habit(
+                    id = 0, name = name, emoji = emoji, schedule = schedule, stat = Stat.DISCIPLINE,
+                    autoRule = rule, createdOn = LocalDate.now(),
+                    link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com",
+                ),
+            )
+            ynabRepo.sync(force = true)
+        }
+    }
+
+    fun connectYnab(token: String) { viewModelScope.launch { ynabRepo.connect(token) } }
+    fun checkYnab() { viewModelScope.launch { ynabRepo.sync(force = true) } }
+    fun chooseYnabPlan(plan: PlanDto) { viewModelScope.launch { ynabRepo.choosePlan(plan) } }
+    fun disconnectYnab() { viewModelScope.launch { ynabRepo.disconnect() } }
+
+    val penaltyStyle: StateFlow<PenaltyStyle> =
+        settings.penaltyStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PenaltyStyle.FORGIVING)
+
+    fun setPenaltyStyle(style: PenaltyStyle) {
+        viewModelScope.launch { settings.setPenaltyStyle(style) }
+    }
+
+    /** The last day of the pause running today, or null when not paused. */
+    val pausedUntil: StateFlow<LocalDate?> = settings.pausedDays
+        .map { Pause.until(it, LocalDate.now()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun pause(until: LocalDate) { viewModelScope.launch { settings.pauseUntil(until) } }
+    fun resume() { viewModelScope.launch { settings.resumeFromPause() } }
+
+    /**
+     * Read-only here, for the hub's one-line summary. The Reminders page changes them through
+     * RemindersViewModel, which also re-queues the notifications.
+     */
+    val reminders: StateFlow<ReminderSettings?> =
+        settings.reminders.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val popupStyle: StateFlow<PopupStyle> =
+        settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
+
+    fun setPopupStyle(style: PopupStyle) {
+        viewModelScope.launch { settings.setPopupStyle(style) }
+    }
+
+    val targets: StateFlow<List<Target>> =
+        settings.targets.stateIn(viewModelScope, SharingStarted.Eagerly, Target.defaults)
+    val targetStyle: StateFlow<TargetStyle> =
+        settings.targetStyle.stateIn(viewModelScope, SharingStarted.Eagerly, TargetStyle.RINGS)
+
+    fun setTargetStyle(style: TargetStyle) {
+        viewModelScope.launch { settings.setTargetStyle(style) }
+    }
+
+    fun updateTarget(kind: TargetKind, change: (Target) -> Target) {
+        viewModelScope.launch { settings.setTargets(targets.value.map { if (it.kind == kind) change(it) else it }) }
+    }
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    fun setTheme(theme: AppTheme) {
+        Bbh.theme = theme
+        viewModelScope.launch { settings.setTheme(theme) }
+    }
+
+    fun backupFileName() = "breaking-bad-habits-${LocalDate.now()}.json"
+
+    fun export(uri: Uri) {
+        viewModelScope.launch {
+            _message.value = runCatching {
+                val text = store.encode(store.build())
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                }
+                "Progress exported."
+            }.getOrElse { "Export failed: ${it.message}" }
+        }
+    }
+
+    fun import(uri: Uri) {
+        viewModelScope.launch {
+            _message.value = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                }
+                val snap = store.decode(text)
+                require(snap.habits.isNotEmpty()) { "that file has no quests in it" }
+                store.replaceAll(snap)
+                "Imported ${snap.habits.size} quests and ${snap.checkins.size} check-ins."
+            }.getOrElse { "Import failed: ${it.message}" }
+        }
+    }
+}

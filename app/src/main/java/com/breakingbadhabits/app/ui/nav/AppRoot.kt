@@ -13,7 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,11 +51,12 @@ import com.breakingbadhabits.app.MainViewModel
 import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
 import com.breakingbadhabits.app.ui.edit.EditHabitScreen
-import com.breakingbadhabits.app.ui.lab.LabScreen
 import com.breakingbadhabits.app.ui.milestones.MilestoneDetailScreen
 import com.breakingbadhabits.app.ui.milestones.MilestoneEditScreen
 import com.breakingbadhabits.app.ui.milestones.MilestonesScreen
+import com.breakingbadhabits.app.ui.settings.SettingsPage
 import com.breakingbadhabits.app.ui.settings.SettingsScreen
+import com.breakingbadhabits.app.ui.settings.SettingsSection
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.today.TodayScreen
 import com.breakingbadhabits.app.ui.vitals.VitalsScreen
@@ -66,7 +67,7 @@ private val tabs = listOf(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
     Tab("vitals", "Vitals", Icons.Filled.FavoriteBorder),
-    Tab("lab", "Lab", Icons.Filled.Science),
+    Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
 @Composable
@@ -101,6 +102,13 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         restoreState = true
     }
 
+    // Lab builds live under the Settings tab: switch to it, then open the Lab page on top, so
+    // Back from there lands on the Settings menu.
+    fun openLabBuilds() {
+        go("settings")
+        nav.navigate(SettingsSection.LAB.route) { launchSingleTop = true }
+    }
+
     Scaffold(
         containerColor = Bbh.Background,
         topBar = {
@@ -110,7 +118,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     pr = AppChannel.labPr,
                     seed = seed ?: com.breakingbadhabits.app.data.snapshot.LabSeed.REAL_PROGRESS,
                     onBackToMain = onBackToMain,
-                    onSwitchBuild = { go("lab") },
+                    onSwitchBuild = { openLabBuilds() },
                     updateAvailable = labUpdate,
                 )
             } else if (offer != null) {
@@ -129,14 +137,15 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             }
         },
         bottomBar = {
-            if (route?.startsWith("edit") != true && route != "settings" && route?.startsWith("milestone") != true) {
+            // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
+            if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true) {
                 NavigationBar(containerColor = Bbh.Surface) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { go(tab.route) },
                             icon = {
-                                if (tab.route == "lab" && (unseen > 0 || labUpdate)) {
+                                if (tab.route == "settings" && (unseen > 0 || labUpdate)) {
                                     BadgedBox(badge = { Badge { Text(if (labUpdate) "↑" else "$unseen") } }) { Icon(tab.icon, tab.label) }
                                 } else Icon(tab.icon, tab.label)
                             },
@@ -164,11 +173,30 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("today") {
                 TodayScreen(
                     onEdit = { id -> nav.navigate("edit/$id") },
-                    onSettings = { nav.navigate("settings") },
                     onMilestones = { nav.navigate("milestones") },
                 )
             }
-            composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
+            composable("settings") {
+                SettingsScreen(unseenBuilds = unseen, labUpdate = labUpdate, onOpen = { nav.navigate(it.route) })
+            }
+            SettingsSection.entries.forEach { section ->
+                composable(section.route) {
+                    SettingsPage(
+                        section = section,
+                        onBack = { nav.popBackStack() },
+                        onBackToMain = onBackToMain,
+                        // Not go(): that would keep this page as the Settings tab's saved place,
+                        // and the tab would reopen here instead of on its menu.
+                        onOpenVitals = {
+                            nav.navigate("vitals") {
+                                popUpTo(nav.graph.findStartDestination().id)
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                    )
+                }
+            }
             composable("character") { CharacterScreen(onMilestones = { nav.navigate("milestones") }) }
             composable("milestones") {
                 MilestonesScreen(
@@ -189,7 +217,6 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 MilestoneEditScreen(onDone = { nav.popBackStack() })
             }
             composable("vitals") { VitalsScreen() }
-            composable("lab") { LabScreen(onBackToMain = onBackToMain) }
             composable("edit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 EditHabitScreen(onDone = { nav.popBackStack() })
             }

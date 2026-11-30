@@ -34,7 +34,7 @@ at a time.
 ## How features arrive from here
 
 PR #1 is the foundation and now takes fixes only. Once it's merged, every feature below is its
-own pull request, listed by name in the Lab tab, tried in BBH Lab, and merged when approved.
+own pull request, listed by name under Settings → Lab builds, tried in BBH Lab, and merged when approved.
 
 ## Next (rough order, open to change)
 

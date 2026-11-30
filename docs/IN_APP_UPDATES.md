@@ -1,7 +1,7 @@
 # In-app updates and the Lab list
 
 The repo is **public**, so the app reads its own releases straight from the GitHub API with no
-token: the update banner in the real app and the feature list in the Lab tab both just work.
+token: the update banner in the real app and the feature list in Settings → Lab builds both just work.
 
 Nothing personal is published. Your quests, check-ins and health data live only in the app's
 database on your phone (and in your Google backup / export files). The repo holds code, and the
