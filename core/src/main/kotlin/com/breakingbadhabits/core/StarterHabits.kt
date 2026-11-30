@@ -20,7 +20,8 @@ object StarterHabits {
         Triple("Read a chapter", "📚", Schedule.Daily) to Extra(stat = Stat.CHEMISTRY),
         Triple("Duolingo", "🦉", Schedule.Daily) to
             Extra(stat = Stat.CHEMISTRY, link = "app:com.duolingo|https://www.duolingo.com/learn"),
-        Triple("Piano practice", "🎹", Schedule.Daily) to Extra(stat = Stat.CHEMISTRY),
+        Triple("Piano practice", "🎹", Schedule.Daily) to
+            Extra(stat = Stat.CHEMISTRY, link = KnownLinks.PIANOTE),
         Triple("Complete 22 pushups", "💪", Schedule.Daily) to Extra(stat = Stat.MUSCLE),
         Triple("Do 22 situps", "🦵", Schedule.Daily) to Extra(stat = Stat.MUSCLE),
         Triple("Walk around a park in my neighborhood", "🏞️", Schedule.Daily) to
@@ -39,7 +40,8 @@ object StarterHabits {
         Triple("Darebee", "🏋️", Schedule.TimesPerWeek(3)) to Extra(stat = Stat.MUSCLE,
             link = "https://darebee.com"),
         Triple("Yoga", "🧘", Schedule.TimesPerWeek(3)) to
-            Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.YOGA))),
+            Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.YOGA)),
+                link = KnownLinks.YOGA_WITH_ADRIENE),
         Triple("Pilates", "🤸", weekly(MONDAY)) to
             Extra(stat = Stat.STAMINA, auto = AutoRule.Exercise(setOf(ExerciseKind.PILATES))),
         Triple("ASL", "🤟", weekly(THURSDAY)) to Extra(stat = Stat.CHEMISTRY),

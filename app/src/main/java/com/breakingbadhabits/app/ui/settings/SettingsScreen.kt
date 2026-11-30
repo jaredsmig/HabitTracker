@@ -54,6 +54,7 @@ import com.breakingbadhabits.app.ui.settings.sections.GameRulesSection
 import com.breakingbadhabits.app.ui.settings.sections.GoalsSection
 import com.breakingbadhabits.app.ui.settings.sections.LookSection
 import com.breakingbadhabits.app.ui.settings.sections.SyncSection
+import com.breakingbadhabits.app.ui.settings.sections.YoutubeSettingsViewModel
 import com.breakingbadhabits.app.ui.components.NavRow
 import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.theme.Bbh
@@ -90,6 +91,7 @@ fun SettingsScreen(
     vm: SettingsViewModel = hiltViewModel(),
 ) {
     val ynab by vm.ynab.collectAsStateWithLifecycle()
+    val youtube by hiltViewModel<YoutubeSettingsViewModel>().state.collectAsStateWithLifecycle()
     val targets by vm.targets.collectAsStateWithLifecycle()
     val targetStyle by vm.targetStyle.collectAsStateWithLifecycle()
     val reminders by vm.reminders.collectAsStateWithLifecycle()
@@ -106,7 +108,7 @@ fun SettingsScreen(
         ) {
             SettingsSection.entries.forEach { section ->
                 val summary = when (section) {
-                    SettingsSection.SYNC -> syncSummary(ynab)
+                    SettingsSection.SYNC -> syncSummary(ynab) + if (youtube.connected) " · YouTube on" else ""
                     SettingsSection.GOALS -> goalsSummary(targets, targetStyle)
                     SettingsSection.REMINDERS -> remindersSummary(reminders)
                     SettingsSection.RULES -> rulesSummary(penaltyStyle, pausedUntil)

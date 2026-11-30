@@ -82,18 +82,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     OutlinedTextField(f.name, { v -> vm.edit { it.copy(name = v) } }, label = { Text("Name") },
                         modifier = Modifier.weight(1f), singleLine = true)
                 }
-                val isApp = f.link.startsWith("app:")
-                if (isApp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Opens app: ${Links.describe(context, f.link)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        TextButton(onClick = { vm.edit { it.copy(link = "") } }) { Text("Remove") }
-                    }
-                } else {
-                    OutlinedTextField(f.link, { v -> vm.edit { it.copy(link = v) } },
-                        label = { Text("Website (optional)") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                }
-                OutlinedButton(onClick = { pickApp = true }) { Text(if (isApp) "Pick a different app…" else "Open an app instead…") }
+                LinkPicker(f, vm, onPickInstalledApp = { pickApp = true })
             }
 
             SystemPanel(title = "SCHEDULE") {
@@ -255,7 +244,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         Text(
                             label,
                             Modifier.fillMaxWidth().clickable {
-                                vm.edit { it.copy(link = Links.appLink(pkg)) }
+                                vm.edit { it.copy(linkKind = LinkKind.APP, appLink = Links.appLink(pkg)) }
                                 pickApp = false
                             }.padding(vertical = 12.dp),
                         )

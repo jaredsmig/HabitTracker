@@ -76,6 +76,7 @@ import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
+import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.MilestoneEventKind
@@ -107,6 +108,16 @@ fun TodayScreen(
     val sync by vm.sync.collectAsStateWithLifecycle()
     /** The quest whose detail view is open, by id: the row itself is looked up fresh each time. */
     var detailId by remember { mutableStateOf<Long?>(null) }
+    /** The quest whose video picker is open: its link is a `yt:` channel, not a page to open. */
+    var pickerId by remember { mutableStateOf<Long?>(null) }
+    fun openLink(row: HabitDay) {
+        if (LinkSpec.decode(row.habit.link) is LinkSpec.VideoPicker) {
+            detailId = null
+            pickerId = row.habit.id
+        } else {
+            vm.openLink(row)
+        }
+    }
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
     var levelLost by remember { mutableStateOf<SystemEvent.LevelLost?>(null) }
@@ -265,7 +276,7 @@ fun TodayScreen(
                             lifted = isDragging,
                             onOpen = { detailId = row.habit.id },
                             onCheck = { vm.tap(row) },
-                            onLink = { vm.openLink(row) },
+                            onLink = { openLink(row) },
                             handle = {
                                 // Its own strip at the row's start, so reordering never lands on a tap target.
                                 Box(
@@ -311,9 +322,20 @@ fun TodayScreen(
             onMinus = { vm.minusOne(detailRow) },
             onMark = { kind -> vm.mark(detailRow, kind) },
             onEdit = { onEdit(detailRow.habit.id) },
-            onLink = { vm.openLink(detailRow) },
+            onLink = { openLink(detailRow) },
             onSync = vm::syncNow,
             onHistory = { onQuestHistory(detailRow.habit.id) },
+        )
+    }
+
+    val pickerHabit = pickerId?.let { id -> ui.allRows.firstOrNull { it.habit.id == id }?.habit }
+    val pickerSpec = LinkSpec.decode(pickerHabit?.link) as? LinkSpec.VideoPicker
+    if (pickerHabit != null && pickerSpec != null) {
+        VideoPickerSheet(
+            habit = pickerHabit,
+            spec = pickerSpec,
+            onDismiss = { pickerId = null },
+            onError = { Toast.makeText(context, "${pickerHabit.name}: $it", Toast.LENGTH_LONG).show() },
         )
     }
 

@@ -59,6 +59,11 @@ at a time.
 - No spending: every GitHub product has a $0 budget; the repo is public so Actions is free.
 - YNAB is read-only, via a personal access token kept encrypted on the phone (Android
   Keystore). The token is never in the database, a Lab snapshot, an export file or the repo.
+- Quest links can be a YouTube video picker (`yt:@channel|length` in the quest's link). It uses a
+  YouTube Data API key the owner pastes in Settings, kept in the same vault as the YNAB token. The
+  channel's video list is public, so it's cached in a file and refreshed at most weekly; recent
+  picks (public video ids) sit in plain DataStore.
+- Pianote opens Musora's app (`com.drumeo`): Pianote's own Android app left the Play Store in 2024.
 
 ## How features arrive from here
 
