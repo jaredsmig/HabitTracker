@@ -89,6 +89,8 @@ fun QuestDetailSheet(
     onEdit: () -> Unit,
     onLink: () -> Unit,
     onSync: () -> Unit,
+    /** Opens the quest's full history page; the link is hidden when null. */
+    onHistory: (() -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -194,6 +196,9 @@ fun QuestDetailSheet(
             if (ledger != null) {
                 SystemPanel(Modifier.fillMaxWidth(), title = "LAST 5 WEEKS") {
                     HistoryGrid(ledger, habit.id, date)
+                    if (onHistory != null) {
+                        TextButton(onClick = { close(onHistory) }) { Text("See full history →", color = Bbh.Primary) }
+                    }
                 }
             }
             Text("XP earned is before any heat tax.", style = BbhType.Caption, color = Bbh.Muted)
@@ -316,8 +321,8 @@ private fun HistoryGrid(ledger: Ledger, habitId: Long, shown: LocalDate) {
     }
 }
 
-/** Background and text colour of one calendar day. */
-private fun stateColors(state: QuestDayState): Pair<Color, Color> = when (state) {
+/** Background and text colour of one calendar day. Shared with the full history page. */
+internal fun stateColors(state: QuestDayState): Pair<Color, Color> = when (state) {
     QuestDayState.DONE -> Bbh.Success to Color(0xFF0B1A0D)
     QuestDayState.PARTIAL -> Bbh.Success.copy(alpha = .35f) to Bbh.Text
     QuestDayState.MISSED -> Bbh.Danger.copy(alpha = .75f) to Color.White

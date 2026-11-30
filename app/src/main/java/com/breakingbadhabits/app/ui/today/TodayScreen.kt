@@ -94,6 +94,8 @@ fun TodayScreen(
     onMilestones: () -> Unit,
     /** Opens Settings → Sync & connections, where everything about syncing lives. */
     onOpenSync: () -> Unit,
+    /** Opens a quest's full history page (from its detail view). */
+    onQuestHistory: (Long) -> Unit = {},
     vm: TodayViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -303,6 +305,7 @@ fun TodayScreen(
             onEdit = { onEdit(detailRow.habit.id) },
             onLink = { vm.openLink(detailRow) },
             onSync = vm::syncNow,
+            onHistory = { onQuestHistory(detailRow.habit.id) },
         )
     }
 

@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
@@ -51,6 +51,7 @@ import com.breakingbadhabits.app.MainViewModel
 import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
 import com.breakingbadhabits.app.ui.edit.EditHabitScreen
+import com.breakingbadhabits.app.ui.history.QuestHistoryScreen
 import com.breakingbadhabits.app.ui.milestones.MilestoneDetailScreen
 import com.breakingbadhabits.app.ui.milestones.MilestoneEditScreen
 import com.breakingbadhabits.app.ui.milestones.MilestonesScreen
@@ -69,7 +70,8 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOf(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
-    Tab("vitals", "Vitals", Icons.Filled.FavoriteBorder),
+    // Shown as Stats; the route keeps its old name.
+    Tab("vitals", "Stats", Icons.Filled.BarChart),
     Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
@@ -112,7 +114,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         nav.navigate(SettingsSection.LAB.route) { launchSingleTop = true }
     }
 
-    // Everything about syncing lives in Settings → Sync & connections; Today and Vitals link there.
+    // Everything about syncing lives in Settings → Sync & connections; Today and Stats link there.
     fun openSyncSettings() {
         go("settings")
         nav.navigate(SettingsSection.SYNC.route) { launchSingleTop = true }
@@ -151,7 +153,8 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         },
         bottomBar = {
             // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
-            if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true) {
+            if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true &&
+                route?.startsWith("questHistory") != true) {
                 Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
                 NavigationBar(containerColor = Bbh.Surface1, tonalElevation = 0.dp) {
@@ -192,7 +195,11 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     onEdit = { id -> nav.navigate("edit/$id") },
                     onMilestones = { nav.navigate("milestones") },
                     onOpenSync = { openSyncSettings() },
+                    onQuestHistory = { id -> nav.navigate("questHistory/$id") },
                 )
+            }
+            composable("questHistory/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+                QuestHistoryScreen(onBack = { nav.popBackStack() })
             }
             composable("settings") {
                 SettingsScreen(unseenBuilds = unseen, labUpdate = labUpdate, onOpen = { nav.navigate(it.route) })
