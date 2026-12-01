@@ -56,14 +56,21 @@ object HabitCodec {
     /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
     private const val HAND_TOO = "+hand"
 
-    /** The auto rule as stored, with the by-hand switch riding along (no schema change needed). */
-    fun encodeAuto(rule: AutoRule, handToo: Boolean): String =
-        encode(rule) + if (handToo && rule != AutoRule.None) HAND_TOO else ""
+    private const val APP_GATE = "+app"
 
-    fun decodeHandToo(code: String): Boolean = code.trim().endsWith(HAND_TOO)
+    /**
+     * The auto rule as stored, with the by-hand switch and the app gate ([Habit.appGate]) riding
+     * along (no schema change needed): `steps:8000+hand+app`.
+     */
+    fun encodeAuto(rule: AutoRule, handToo: Boolean, appGate: Boolean = false): String =
+        encode(rule) + (if (handToo && rule != AutoRule.None) HAND_TOO else "") + (if (appGate) APP_GATE else "")
+
+    fun decodeHandToo(code: String): Boolean = code.trim().removeSuffix(APP_GATE).endsWith(HAND_TOO)
+
+    fun decodeAppGate(code: String): Boolean = code.trim().endsWith(APP_GATE)
 
     fun decodeAutoRule(code: String): AutoRule {
-        val c = code.trim().removeSuffix(HAND_TOO)
+        val c = code.trim().removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged

@@ -39,6 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.breakingbadhabits.core.Targets
+import com.breakingbadhabits.core.AppGate
+import com.breakingbadhabits.app.util.AppUsage
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
@@ -493,6 +495,22 @@ class TodayViewModel @Inject constructor(
             _linkError.trySend("${row.habit.name}: no food with calories from Cronometer for this day yet. Log it " +
                 "in Cronometer, open Cronometer so it exports, then Sync.")
             return
+        }
+        // "Open the app first": no check until the quest's app was opened that day; a brief visit
+        // still checks off, with a heads-up.
+        val gateApp = row.habit.gateApp
+        if (gateApp != null && row.progress < row.target) {
+            val ms = AppUsage.foregroundMs(context, Links.installedIds(context, gateApp), date)
+            val app = row.habit.link?.let { Links.describe(context, it) } ?: "the app"
+            when (AppGate.check(ms)) {
+                AppGate.Verdict.NOT_OPENED -> {
+                    _linkError.trySend("${row.habit.name}: open $app first. It hasn't been opened today.")
+                    return
+                }
+                AppGate.Verdict.SHORT ->
+                    _linkError.trySend("${row.habit.name}: checked off. Heads up: only ${(ms ?: 0) / 1000}s in $app today.")
+                AppGate.Verdict.OK -> Unit
+            }
         }
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.

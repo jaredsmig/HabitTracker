@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Hands a downloaded APK to Android's installer (updates, and Lab builds). Nothing installs
@@ -15,6 +16,11 @@
     <!-- Lets the hourly background sync read the types above while the app is closed. Optional:
          without it, syncing happens only when the app is opened. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+
+    <!-- How long another app was open today, for a quest's "open the app first" switch. Granted
+         by hand in Android's Usage access settings; nothing is stored or sent. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Daily quest reminders (Android 13+ asks the owner before any notification shows). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

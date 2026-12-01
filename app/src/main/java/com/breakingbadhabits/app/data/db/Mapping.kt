@@ -35,6 +35,7 @@ private fun HabitEntity.toHabit(rule: AutoRule) = Habit(
     sortOrder = sortOrder,
     link = link,
     handToo = HabitCodec.decodeHandToo(autoRule),
+    appGate = HabitCodec.decodeAppGate(autoRule),
 )
 
 fun Habit.toEntity() = HabitEntity(
@@ -44,7 +45,7 @@ fun Habit.toEntity() = HabitEntity(
     schedule = HabitCodec.encode(schedule),
     target = target,
     stat = stat.name,
-    autoRule = HabitCodec.encodeAuto(autoRule, handToo),
+    autoRule = HabitCodec.encodeAuto(autoRule, handToo, appGate),
     createdOn = createdOn.toString(),
     archived = archived,
     sortOrder = sortOrder,
