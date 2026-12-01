@@ -38,6 +38,7 @@ class SnapshotStore @Inject constructor(
         routineExercises = db.lift().allRoutineExercises(),
         workouts = db.lift().allWorkouts(),
         workoutSets = db.lift().allSets(),
+        manualOrder = settings.manualOrder.first(),
     )
 
     /** Replace everything with [snap]. All or nothing. */
@@ -77,6 +78,7 @@ class SnapshotStore @Inject constructor(
         (Difficulty.of(snap.difficulty) ?: snap.penaltyStyle?.let { Difficulty.fromPenaltyStyle(it) })
             ?.let { settings.setDifficulty(it) }
         snap.targets?.let { settings.setTargets(Target.decode(it)) }
+        snap.manualOrder?.let { settings.setManualOrder(it) }
     }
 
     fun encode(snap: Snapshot): String = SnapshotProvider.json.encodeToString(Snapshot.serializer(), snap)

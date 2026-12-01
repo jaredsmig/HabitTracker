@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,13 +32,14 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.theme.paletteFor
 
 /**
- * Look: theme, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
+ * Look: theme, quest order on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
  * depends on any of them, and every choice applies at once.
  */
 @Composable
 fun LookSection(vm: SettingsViewModel) {
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val calorieRing by vm.calorieRing.collectAsStateWithLifecycle()
+    val manualOrder by vm.manualOrder.collectAsStateWithLifecycle()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "THEME") {
         AppTheme.entries.forEach { theme ->
@@ -59,6 +61,21 @@ fun LookSection(vm: SettingsViewModel) {
                     }
                 },
             )
+        }
+    }
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "QUEST ORDER ON TODAY",
+        info = "By usual time: the quests you still have to do are sorted by the time you usually check " +
+            "them off (the middle time of your last 30 days, once there are 3). Quests with no times yet " +
+            "come next in your own order, and automatic quests go last. Drag a quest on Today and your " +
+            "own order is kept from then on, until you reset it here or on Today.",
+    ) {
+        if (manualOrder) {
+            Text("Your own order: the one you dragged on Today.", style = BbhType.Body)
+            OutlinedButton(onClick = vm::resetOrder) { Text("Reset to usual-time order") }
+        } else {
+            Text("By usual time. Drag a quest on Today to set your own order instead.", style = BbhType.Body)
         }
     }
 

@@ -100,6 +100,12 @@ data class HabitDay(
 
     /** Snoozed (flexible) or moved to tomorrow (deadline): off today's board, at no cost. */
     val putAway: Boolean get() = snoozed && !snoozeCosts && habit.schedule !is Schedule.UntilDone
+
+    /**
+     * Moved to tomorrow (a deadline quest), not snoozed. A flexible quest's or an N-a-week /
+     * N-a-month quest's put-away is a snooze: it costs nothing and isn't due tomorrow.
+     */
+    val moved: Boolean get() = putAway && !flexible && !periodQuest
 }
 
 data class DaySummary(

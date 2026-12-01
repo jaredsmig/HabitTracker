@@ -36,6 +36,12 @@ data class CheckinEntity(
     val habitId: Long,
     val date: String,
     val count: Int,
+    /**
+     * Added in v8: the local time of day of the last tap, in minutes after midnight (the tap
+     * that reached the target, when it did). Only for the usual-time order on Today and "usually
+     * around …"; the game never reads it. Null on older rows and when a past day was edited.
+     */
+    val doneAtMinute: Int? = null,
 )
 
 /** One day of Health Connect data, summed up at sync time. */

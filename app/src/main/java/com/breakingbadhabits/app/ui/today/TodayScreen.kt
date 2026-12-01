@@ -269,6 +269,14 @@ fun TodayScreen(
                     onAllQuests = onAllQuests,
                 )
             }
+            // Your own dragged order is on: a way back to the usual-time order, right by the list.
+            if (ui.manualOrder && editing == null) {
+                item(key = "reset-order") {
+                    TextButton(onClick = vm::resetOrder) {
+                        Text("↺ Reset to usual-time order", style = BbhType.Caption, color = Bbh.Primary)
+                    }
+                }
+            }
             if (local.isEmpty()) {
                 item {
                     when {
@@ -387,6 +395,7 @@ fun TodayScreen(
             onLink = { openLink(detailRow) },
             onSync = vm::syncNow,
             onHistory = { onQuestHistory(detailRow.habit.id) },
+            usualMinute = ui.game?.usualTimes?.get(detailRow.habit.id),
         )
     }
 

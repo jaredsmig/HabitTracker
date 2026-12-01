@@ -55,6 +55,7 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.core.UsualTime
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.AutoSource
 import com.breakingbadhabits.core.HabitCodec
@@ -94,6 +95,8 @@ fun QuestDetailSheet(
     onSync: () -> Unit,
     /** Opens the quest's full history page; the link is hidden when null. */
     onHistory: (() -> Unit)? = null,
+    /** When it's usually checked off (minutes after midnight, core UsualTime); null till known. */
+    usualMinute: Int? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -134,6 +137,10 @@ fun QuestDetailSheet(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Chip("↻ " + HabitCodec.describe(habit.schedule), Bbh.Muted)
                         if (auto) Chip("⚡ auto", Bbh.Primary)
+                    }
+                    if (usualMinute != null) {
+                        Text("🕖 usually around " + UsualTime.format(usualMinute), style = BbhType.BodySmall,
+                            color = Bbh.Muted)
                     }
                 }
             }
@@ -255,7 +262,7 @@ fun QuestDetailSheet(
                     OutlinedButton(onClick = { onMark(null) }) {
                         Text(when {
                             row.skipped -> "Undo skip"
-                            row.putAway && !row.flexible -> "Undo move"
+                            row.moved -> "Undo move"
                             else -> "Undo snooze"
                         })
                     }
@@ -375,8 +382,8 @@ private fun dayLabel(date: LocalDate): String =
 private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = when {
     future -> "Not here yet."
     row.skipped -> "Skipped · +$skipHeat heat, streak paused."
-    row.snoozed && row.flexible -> "Snoozed: hidden till tomorrow, no cost."
-    row.snoozed && row.putAway -> "Moved to tomorrow. Due then."
+    row.snoozed && (row.flexible || row.periodQuest) -> "Snoozed: hidden till tomorrow, no cost."
+    row.moved -> "Moved to tomorrow. Due then."
     row.snoozed -> "Snoozed to tomorrow. You'll owe it twice."
     row.complete && row.autoCompleted -> "Done, by its data."
     row.complete -> "Done."

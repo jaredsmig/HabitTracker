@@ -102,6 +102,12 @@ at a time.
   channel's video list is public, so it's cached in a file and refreshed at most weekly; recent
   picks (public video ids) sit in plain DataStore.
 - Pianote opens Musora's app (`com.drumeo`): Pianote's own Android app left the Play Store in 2024.
+- Today's order: open quests go by the time you usually check them off (median of the last 30
+  days of hand check-ins, at least 3; before 4am counts as the night before), then quests with no
+  times yet in your own order, then automatic quests. A drag keeps your own order (sortOrder plus a
+  "manual order" setting) until it's reset in Settings → Look or on Today. Each check-in keeps the
+  time of day of its last tap (`doneAtMinute`, database v8); the game never reads it. Automatic
+  quests get no times.
 
 ## How features arrive from here
 
