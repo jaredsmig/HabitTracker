@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Snooze
@@ -340,7 +341,30 @@ object SwipeStages {
     val maxRight = 160.dp
 }
 
-private enum class Stage { NONE, DONE, SKIP, SNOOZE }
+private enum class Stage { NONE, DONE, SKIP, SNOOZE, UNDO }
+
+/**
+ * Taking an action back by swiping the way it was made: right on a quest checked off by hand
+ * clears the check, left on a skipped, snoozed or moved quest puts it back on today's list.
+ */
+data class SwipeUndo(
+    /** True when the undo is a right swipe (un-check); false for a left one (un-skip, un-snooze). */
+    val right: Boolean,
+    /** What the strip says, e.g. "Undo skip". */
+    val label: String,
+    /** The smaller line under it. */
+    val sub: String,
+)
+
+/** The undo a row offers, if any. Only where the matching detail-view button would show. */
+fun swipeUndoFor(row: HabitDay, future: Boolean): SwipeUndo? = when {
+    future -> null
+    row.skipped -> SwipeUndo(right = false, "Undo skip", "back on the list")
+    row.snoozed -> SwipeUndo(right = false, if (row.moved) "Undo move" else "Undo snooze", "back on today")
+    row.complete && row.manual > 0 && row.habit.checkableByHand ->
+        SwipeUndo(right = true, "Undo", "not done")
+    else -> null
+}
 
 /**
  * Swipe a quest row by distance, never speed. The revealed strip always says what letting go
@@ -352,6 +376,9 @@ private enum class Stage { NONE, DONE, SKIP, SNOOZE }
  *  - left past [SwipeStages.snooze]: 💤 Snooze (blue), only where snoozing is allowed
  * Quests that can't be skipped have no left swipe at all. Letting go short of the first stage
  * does nothing, and the row always springs back. The detail view is a tap away, not a swipe.
+ *
+ * [undo] takes an action back by swiping the same way it was made, past the first stage: right
+ * on a quest checked off, left on a skipped or snoozed one (↩, neutral grey).
  */
 @Composable
 fun SwipeRow(
@@ -366,6 +393,8 @@ fun SwipeRow(
     /** "week" or "month" for a quest counted over a period (it pays when the period is judged). */
     period: String? = null,
     preview: (suspend () -> SwipePreview?)? = null,
+    undo: SwipeUndo? = null,
+    onUndo: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val offset = remember { Animatable(0f) }
@@ -390,8 +419,14 @@ fun SwipeRow(
     val doCheck by rememberUpdatedState(onCheck)
     val doSkip by rememberUpdatedState(onSkip)
     val doSnooze by rememberUpdatedState(onSnooze)
+    val back by rememberUpdatedState(undo)
+    val doUndo by rememberUpdatedState(onUndo)
+    val undoRight = undo?.right == true
+    val undoLeft = undo?.right == false
 
     fun stageAt(x: Float): Stage = when {
+        back?.right == true && x >= doneAt -> Stage.UNDO
+        back?.right == false && x <= -skipAt -> Stage.UNDO
         x >= doneAt && check -> Stage.DONE
         x <= -snoozeFrom && snooze -> Stage.SNOOZE
         x <= -skipAt && skip -> Stage.SKIP
@@ -413,6 +448,7 @@ fun SwipeRow(
                         Stage.DONE -> doCheck()
                         Stage.SKIP -> doSkip()
                         Stage.SNOOZE -> doSnooze()
+                        Stage.UNDO -> doUndo()
                         Stage.NONE -> Unit
                     }
                     stage = Stage.NONE
@@ -424,16 +460,19 @@ fun SwipeRow(
                 },
                 onHorizontalDrag = { change, dx ->
                     val x = offset.value
-                    val lastAt = if (snooze) snoozeFrom else skipAt
+                    val undoing = back
+                    val lastAt = if (snooze && undoing == null) snoozeFrom else skipAt
                     // Past the last stage the row drags heavy, so it's clear there's nothing further.
                     val resist = if ((x <= -lastAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
                     val minX = when {
+                        undoing?.right == false -> -maxLeftSkip
                         !skip && !snooze -> 0f
                         // Snooze needs the wider strip for its label, even when it's the only stage.
                         snooze -> -maxLeftSnooze
                         else -> -maxLeftSkip
                     }
-                    val next = (x + dx * resist).coerceIn(minX, if (check) maxRight else 0f)
+                    val maxX = if (check || undoing?.right == true) maxRight else 0f
+                    val next = (x + dx * resist).coerceIn(minX, maxX)
                     val s = stageAt(next)
                     if (s != stage) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -450,7 +489,8 @@ fun SwipeRow(
         // Short of the first stage, the strip previews it in muted colours.
         val shown = when {
             current != Stage.NONE -> current
-            x > 0f -> Stage.DONE
+            x > 0f -> if (undoRight) Stage.UNDO else Stage.DONE
+            undoLeft -> Stage.UNDO
             skip -> Stage.SKIP
             else -> Stage.SNOOZE
         }
@@ -460,6 +500,7 @@ fun SwipeRow(
                 Stage.DONE -> Bbh.Success
                 Stage.SKIP -> Bbh.Warning
                 Stage.SNOOZE -> Bbh.Primary
+                Stage.UNDO -> Bbh.Surface3
             },
             tween(Motion.quick), label = "swipeBg",
         )
@@ -468,6 +509,7 @@ fun SwipeRow(
             Stage.DONE -> Color(0xFF0B1A0D)
             Stage.SKIP -> Color.Black
             Stage.SNOOZE -> Color(0xFF00222F)
+            Stage.UNDO -> Bbh.Text
         }
         if (x != 0f) {
             val revealed = with(density) { abs(x).toDp() }
@@ -477,7 +519,10 @@ fun SwipeRow(
                         .fillMaxHeight().width(revealed).clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    StageLabel(stageText(shown, worth, skipHeat, period), ink, revealed)
+                    val words = if (shown == Stage.UNDO && undo != null) {
+                        StageText(Icons.AutoMirrored.Filled.Undo, undo.label, undo.sub)
+                    } else stageText(shown, worth, skipHeat, period)
+                    StageLabel(words, ink, revealed)
                 }
             }
         }
@@ -515,15 +560,14 @@ private fun stageText(stage: Stage, worth: SwipePreview?, skipHeat: Int, period:
         StageText(Icons.Filled.SkipNext, "+$heat heat", "skip · 0 XP")
     }
     Stage.SNOOZE -> {
+        // Short, like skip, so it shows as soon as the snooze mark is reached.
         val p = worth?.snooze
-        val sub = when {
-            p == null -> null
-            p.heatNow > 0 -> "+${p.heatNow} heat"
-            else -> "back tomorrow · no heat"
+        when {
+            p == null -> StageText(Icons.Filled.Snooze, "Snooze", null)
+            else -> StageText(Icons.Filled.Snooze, if (p.heatNow > 0) "+${p.heatNow} heat" else "0 heat", "snooze · 0 XP")
         }
-        StageText(Icons.Filled.Snooze, "Snooze", sub)
     }
-    Stage.NONE -> StageText(null, "", null)
+    Stage.NONE, Stage.UNDO -> StageText(null, "", null)
 }
 
 /**

@@ -94,7 +94,9 @@ at a time.
   the top of Stats: tap a day for its read-only Day summary, then "Edit this day's check-ins".
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
   detail view. Swipes act by distance with visible stages (left: Skip, then Snooze; right:
-  Done), never by speed. The detail view opens by tapping, never by swiping.
+  Done), never by speed. The detail view opens by tapping, never by swiping. Swiping the same
+  way again takes an action back: right un-checks a quest checked by hand, left un-skips or
+  un-snoozes.
 - Difficulty (approved) replaces the penalty style: 🧪 Chemistry Teacher (¼ level lost on a blank
   day, safe at 60%, forgiving heat, shields: hold 2, start 1, 5 strong of the last 7), ⚗️ The Cook
   (default; ⅓, safe at 75%, forgiving heat, 1 shield for 7 strong days in a row), 🎩 The One Who

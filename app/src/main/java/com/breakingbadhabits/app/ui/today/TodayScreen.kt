@@ -332,6 +332,9 @@ fun TodayScreen(
                         onCheck = { vm.tap(row) },
                         onSkip = { vm.mark(row, MarkKind.SKIP) },
                         onSnooze = { vm.mark(row, MarkKind.SNOOZE) },
+                        // Swipe the same way again to take it back.
+                        undo = swipeUndoFor(row, future),
+                        onUndo = { if (row.skipped || row.snoozed) vm.mark(row, null) else vm.uncheck(row) },
                     ) {
                         QuestRow(
                             row = row,
