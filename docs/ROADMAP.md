@@ -123,7 +123,9 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
 
 ## Next (rough order, open to change)
 
-0. **Milestones** (in the "Milestones" PR): decided as big XP + heat wiped on reaching it,
+0. **Milestones** (in the "Milestones" PR): decided as XP + heat wiped on reaching it (resized
+   Dec 2026 by the owner: a small boost of 2 to 4 good days, 200 + 2 a day up to 400, and
+   checkpoints pay no XP; older saved rewards are read at the new cap),
    partial credit + extend when the date passes, automatic 25/50/75% checkpoints with a pace
    line, and weight, hand-entered, Health Connect total and quest count/streak measures.
 1. **Reminders**: a daily "[SYSTEM] quests available" notification, plus a nudge when heat is rising.

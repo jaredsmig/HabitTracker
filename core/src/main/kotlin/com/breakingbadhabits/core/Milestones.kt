@@ -108,30 +108,33 @@ data class MilestoneStatus(
 }
 
 object Milestones {
-    const val PAYOUT_BASE = 500L
-    const val PAYOUT_PER_DAY = 80L
-    const val PAYOUT_MAX = 15_000L
-    /** Each checkpoint pays this share of the full reward. */
-    const val CHECKPOINT_SHARE_PERCENT = 5
+    const val PAYOUT_BASE = 200L
+    const val PAYOUT_PER_DAY = 2L
+    const val PAYOUT_MAX = 400L
+    /** Passing these is noted on Today, but pays nothing: the reward waits for the goal. */
     val CHECKPOINTS = listOf(25, 50, 75)
 
     /**
-     * The reward for reaching a milestone: 500 XP plus 80 for every day it runs, up to 15,000.
-     * A month-long milestone is worth about a good week of quests; longer ones are worth more.
+     * The reward for reaching a milestone: a small boost of 2 to 4 good days. 200 XP plus 2 for
+     * every day it runs, up to 400 (decided by the owner: the old 500 + 80 a day, up to 15,000,
+     * made one goal worth weeks of quests).
      */
     fun payoutFor(start: LocalDate, due: LocalDate): Long {
         val days = ChronoUnit.DAYS.between(start, due).coerceAtLeast(1)
         return (PAYOUT_BASE + PAYOUT_PER_DAY * days).coerceAtMost(PAYOUT_MAX)
     }
 
-    fun checkpointXp(m: Milestone): Long = (m.rewardXp * CHECKPOINT_SHARE_PERCENT / 100).coerceAtLeast(1)
+    /**
+     * A stored reward under today's cap. Rewards are saved when a milestone is made, so ones made
+     * under the old, bigger numbers are cut down when read: the replay then pays the new amount.
+     */
+    fun capReward(stored: Long): Long = stored.coerceIn(1, PAYOUT_MAX)
 
     /**
      * What a missed milestone pays when its date passes: the share of the reward matching how
-     * far you got, less what the checkpoints already paid. Never negative.
+     * far you got. Never negative.
      */
-    fun partialXp(m: Milestone, best: Double, checkpointsPaid: Int): Long =
-        ((best * m.rewardXp).roundToLong() - checkpointsPaid * checkpointXp(m)).coerceAtLeast(0)
+    fun partialXp(m: Milestone, best: Double): Long = (best * m.rewardXp).roundToLong().coerceAtLeast(0)
 
     /**
      * A new milestone for the rest of one whose date passed: it starts where that one ended and
@@ -242,7 +245,7 @@ internal class MilestoneTracker(
 
         for (pct in Milestones.CHECKPOINTS) {
             if (run.best >= pct / 100.0 && run.paid.add(pct)) {
-                pay(MilestoneEventKind.CHECKPOINT, pct, Milestones.checkpointXp(m))
+                pay(MilestoneEventKind.CHECKPOINT, pct, 0)
             }
         }
         if (run.best >= 1.0) {
@@ -253,7 +256,7 @@ internal class MilestoneTracker(
             run.missed = true
             pay(
                 MilestoneEventKind.PARTIAL, floor(run.best * 100).toInt(),
-                Milestones.partialXp(m, run.best, run.paid.size),
+                Milestones.partialXp(m, run.best),
             )
         }
     }

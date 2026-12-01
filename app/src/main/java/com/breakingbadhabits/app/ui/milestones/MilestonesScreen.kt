@@ -48,7 +48,6 @@ import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.core.MilestoneMeasure
 import com.breakingbadhabits.core.MilestoneState
 import com.breakingbadhabits.core.MilestoneStatus
-import com.breakingbadhabits.core.Milestones
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -175,12 +174,12 @@ fun MilestoneDetailScreen(
         SystemPanel(
             Modifier.fillMaxWidth(), title = "REWARD",
             info = "Reaching it pays +${"%,d".format(m.rewardXp)} XP and wipes your heat to zero. Checkpoints at " +
-                "25%, 50% and 75% pay +${"%,d".format(Milestones.checkpointXp(m))} XP each. If the date passes " +
+                "25%, 50% and 75% are noted on Today but pay nothing. If the date passes " +
                 "first, you're paid for how far you got and can set a new date for the rest.",
         ) {
             Text("Reaching it: +${"%,d".format(m.rewardXp)} XP, heat to zero", fontWeight = FontWeight.SemiBold)
             Text(
-                "+${"%,d".format(Milestones.checkpointXp(m))} XP at 25%, 50%, 75%" +
+                "Checkpoints at 25%, 50%, 75% (no XP)" +
                     if (status.checkpoints.isEmpty()) "" else " · passed ${status.checkpoints.sorted().joinToString { "$it%" }}",
                 fontSize = 13.sp,
             )

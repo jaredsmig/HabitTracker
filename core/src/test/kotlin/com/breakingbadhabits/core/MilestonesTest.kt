@@ -32,11 +32,17 @@ class MilestonesTest {
 
     // ------------------------------------------------------------------ the numbers
 
-    @Test fun `payout grows with length and is capped`() {
-        assertEquals(500L + 80 * 30, Milestones.payoutFor(day0, d(30)))
-        assertEquals(500L + 80 * 90, Milestones.payoutFor(day0, d(90)))
-        assertEquals(Milestones.PAYOUT_MAX, Milestones.payoutFor(day0, d(1000)))
-        assertEquals(500L + 80, Milestones.payoutFor(day0, day0)) // never less than one day's worth
+    @Test fun `payout is a small boost, 2 to 4 good days, growing a little with length`() {
+        assertEquals(260L, Milestones.payoutFor(day0, d(30)))
+        assertEquals(380L, Milestones.payoutFor(day0, d(90)))
+        assertEquals(400L, Milestones.payoutFor(day0, d(1000)))
+        assertEquals(202L, Milestones.payoutFor(day0, day0)) // never less than one day's worth
+    }
+
+    @Test fun `a reward saved under the old, bigger numbers is cut to the cap`() {
+        assertEquals(400L, Milestones.capReward(8_100))
+        assertEquals(300L, Milestones.capReward(300))
+        assertEquals(1L, Milestones.capReward(0))
     }
 
     @Test fun `progress works toward a lower or a higher target`() {
@@ -60,13 +66,14 @@ class MilestonesTest {
     @Test fun `each checkpoint pays once, on the day it is first crossed`() {
         val m = weightGoal()
         val l = ledger(listOf(m), today = d(12), health = weights(3L to 195.0, 6L to 189.0, 9L to 196.0, 11L to 189.0))
-        val cp = Milestones.checkpointXp(m)
         assertEquals(listOf(25), l.day(d(3))!!.milestoneEvents.map { it.percent })
         assertEquals(listOf(50), l.day(d(6))!!.milestoneEvents.map { it.percent })
         // Sliding back and crossing 50% again pays nothing more.
         assertTrue(l.day(d(9))!!.milestoneEvents.isEmpty())
         assertTrue(l.day(d(11))!!.milestoneEvents.isEmpty())
-        assertEquals(2 * cp, l.totalXp)
+        // Checkpoints are a note, not a payout.
+        assertTrue(l.day(d(3))!!.milestoneEvents.all { it.xp == 0L })
+        assertEquals(0L, l.totalXp)
         val s = l.milestones.single()
         assertEquals(setOf(25, 50), s.checkpoints)
         assertEquals(MilestoneState.OPEN, s.state)
@@ -93,7 +100,7 @@ class MilestonesTest {
         val s = l.milestones.single()
         assertEquals(MilestoneState.REACHED, s.state)
         assertEquals(d(10), s.reachedOn)
-        assertEquals(m.rewardXp + 3 * Milestones.checkpointXp(m), s.xpEarned)
+        assertEquals(m.rewardXp, s.xpEarned)
         // Blank days lose XP once there is some to lose; the payout itself is not docked.
         assertEquals(s.xpEarned - l.days.values.sumOf { it.xpLost }, l.totalXp)
     }
@@ -108,16 +115,16 @@ class MilestonesTest {
         val m = weightGoal()
         val l = ledger(listOf(m), today = d(20), health = weights(5L to 180.0, 8L to 190.0, 12L to 179.0))
         assertEquals(MilestoneState.REACHED, l.milestones.single().state)
-        assertEquals(m.rewardXp + 3 * Milestones.checkpointXp(m), l.totalXp)
+        assertEquals(m.rewardXp, l.totalXp)
     }
 
     @Test fun `milestone xp is not docked by heat`() {
         val m = weightGoal()
         val habits = (1L..10L).map { Habit(it, "h$it", "•", Schedule.Daily, createdOn = day0) }
-        // Ten misses a day: Wanted by day 2. The checkpoint on day 3 still pays in full.
-        val l = ledger(listOf(m), today = d(4), health = weights(3L to 195.0), habits = habits)
+        // Ten misses a day: Wanted by day 2. Reaching it on day 3 still pays in full.
+        val l = ledger(listOf(m), today = d(4), health = weights(3L to 179.0), habits = habits)
         assertEquals(HeatLevel.WANTED, HeatLevel.of(l.day(d(3))!!.heatAtStart))
-        assertEquals(Milestones.checkpointXp(m), l.day(d(3))!!.xp)
+        assertEquals(m.rewardXp, l.day(d(3))!!.xp)
     }
 
     // ------------------------------------------------------------------ missing the date
@@ -129,7 +136,7 @@ class MilestonesTest {
         assertEquals(MilestoneState.MISSED, s.state)
         val partial = l.day(d(10))!!.milestoneEvents.single { it.kind == MilestoneEventKind.PARTIAL }
         assertEquals(60, partial.percent)
-        // 60% of the reward in all: two checkpoints plus the rest.
+        // 60% of the reward (the checkpoints paid nothing).
         assertEquals(Math.round(0.6 * m.rewardXp), s.xpEarned)
         assertEquals(0, l.heat)
     }
@@ -145,8 +152,7 @@ class MilestonesTest {
         val m = weightGoal(due = d(5))
         val l = ledger(listOf(m), today = d(9))
         assertEquals(0L, l.totalXp)
-        // Can't happen in the replay, but the floor holds even if checkpoints outran progress.
-        assertEquals(0L, Milestones.partialXp(m, best = 0.10, checkpointsPaid = 3))
+        assertEquals(0L, Milestones.partialXp(m, best = 0.0))
     }
 
     @Test fun `an extension starts where the first ended and is worth what was left`() {
