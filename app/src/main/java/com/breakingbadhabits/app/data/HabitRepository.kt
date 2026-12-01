@@ -28,6 +28,7 @@ import com.breakingbadhabits.core.Milestone
 import com.breakingbadhabits.core.MilestoneEntry
 import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.Reorder
+import com.breakingbadhabits.core.Replay
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.UsualTime
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +51,8 @@ data class GameState(
      * the last 30 days (core UsualTime). Missing until a quest has 3 timed check-ins.
      */
     val usualTimes: Map<Long, Int> = emptyMap(),
+    /** What the ledger was replayed from: lets a swipe preview "what if" without touching data. */
+    val replay: Replay? = null,
 )
 
 @Singleton
@@ -131,7 +134,7 @@ class HabitRepository @Inject constructor(
         input.lifts.forEach { (date, l) ->
             health[date] = (health[date] ?: HealthDay(date)).copy(liftWorkouts = l.workouts, liftRoutines = l.routines)
         }
-        val ledger = Ledger.compute(
+        val replay = Replay(
             habits, input.checkins.map { it.toCheckin() }, health, play.since, day,
             input.marks.mapNotNull { it.toMark() },
             play.targets,
@@ -140,6 +143,7 @@ class HabitRepository @Inject constructor(
             milestones,
             milestoneEntries,
         )
+        val ledger = replay.run()
         val usual = input.checkins.filter { it.doneAtMinute != null }.groupBy { it.habitId }
             .mapNotNull { (id, rows) ->
                 val samples = rows.mapNotNull { c ->
@@ -147,7 +151,7 @@ class HabitRepository @Inject constructor(
                 }
                 UsualTime.recent(samples, day)?.let { id to it }
             }.toMap()
-        GameState(habits, ledger, health, usual)
+        GameState(habits, ledger, health, usual, replay)
     }
 
     val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }

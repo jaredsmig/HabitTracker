@@ -40,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import com.breakingbadhabits.core.SwipePreview
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -97,6 +100,8 @@ fun QuestDetailSheet(
     onHistory: (() -> Unit)? = null,
     /** When it's usually checked off (minutes after midnight, core UsualTime); null till known. */
     usualMinute: Int? = null,
+    /** What each action would do (core WhatIf), worked out off the main thread; null hides it. */
+    preview: (suspend (canCheck: Boolean, canSkip: Boolean, canSnooze: Boolean) -> SwipePreview?)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -248,6 +253,11 @@ fun QuestDetailSheet(
             val canSkip = canPark && row.canSkip
             val canSnooze = canPark && row.canSnooze && isToday
             val canMove = canSkip && row.canMove && isToday
+            val canCheck = byHand && !row.complete
+            val worth by produceState<SwipePreview?>(null, row, canCheck, canSkip, canSnooze) {
+                value = preview?.invoke(canCheck, canSkip, canSnooze)
+            }
+            worth?.let { ActionWorth(it, period = row.period.takeIf { row.periodQuest }) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (canSkip) {
                     OutlinedButton(onClick = { close { onMark(MarkKind.SKIP) } }) { Text("⏭  Skip today") }
@@ -284,16 +294,13 @@ fun QuestDetailSheet(
                 }
             }
             if (row.canSkip) {
-                Text(
-                    "Skip: +$skipHeat heat, the streak pauses, and no XP today; the day can't be perfect. " + when {
-                        row.flexible -> "This quest can slide until its next day: leaving it costs nothing until " +
-                            "then, and Snooze just hides it till tomorrow. Not done by then: one miss."
-                        row.canMove -> "Must be done today. Move to tomorrow is for when the day itself moves " +
-                            "(a holiday): no cost today, and tomorrow it's due."
-                        else -> ""
-                    },
-                    style = BbhType.Caption, color = Bbh.Muted,
-                )
+                when {
+                    row.flexible -> Text("Can slide to its next day. Not done by then: one miss.",
+                        style = BbhType.Caption, color = Bbh.Muted)
+                    row.canMove -> Text("Due today. Move to tomorrow is for when the day itself moves.",
+                        style = BbhType.Caption, color = Bbh.Muted)
+                    else -> Unit
+                }
             } else {
                 if (row.periodQuest) {
                     HintLine("Snooze only", "This one counts sessions over the ${row.period}: a day without it costs " +
@@ -304,6 +311,43 @@ fun QuestDetailSheet(
                 }
             }
         }
+    }
+}
+
+/** What each action is worth, one short line each: "✓ Done   +13 XP · −5 heat tonight". */
+@Composable
+private fun ActionWorth(worth: SwipePreview, period: String?) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(Bbh.Surface2)
+            .padding(horizontal = Space.md, vertical = Space.sm),
+        verticalArrangement = Arrangement.spacedBy(Space.xxs),
+    ) {
+        worth.done?.let { p ->
+            val what = when {
+                p.partial -> "${p.progress} / ${p.target} · XP at ${p.target}/${p.target}"
+                p.xp > 0 -> listOfNotNull(
+                    "+${p.xp} XP",
+                    "perfect day".takeIf { p.perfect },
+                    "${p.heatTonight} heat tonight".replace("-", "−").takeIf { p.heatTonight < 0 },
+                ).joinToString(" · ")
+                period != null -> "pays at the $period's end"
+                else -> "no XP change"
+            }
+            WorthLine("✓ Done", what, Bbh.Success)
+        }
+        worth.skip?.let { WorthLine("⏭ Skip", "+${it.heatNow} heat · 0 XP · streak paused", Bbh.Warning) }
+        worth.snooze?.let {
+            WorthLine("💤 Snooze", if (it.heatNow > 0) "+${it.heatNow} heat" else "back tomorrow · no heat", Bbh.Primary)
+        }
+    }
+}
+
+@Composable
+private fun WorthLine(action: String, what: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(action, style = BbhType.BodySmall, color = color, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.width(92.dp))
+        Text(what, style = BbhType.BodySmall, color = Bbh.Text)
     }
 }
 

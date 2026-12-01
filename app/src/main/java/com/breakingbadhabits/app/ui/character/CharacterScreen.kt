@@ -52,6 +52,7 @@ import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.SystemFont
 import com.breakingbadhabits.app.ui.today.heatColor
+import com.breakingbadhabits.core.DayWorth
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Ledger
@@ -98,6 +99,9 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
     var audit by remember { mutableStateOf(false) }
     if (audit) ScoreAuditSheet(ledger, onDismiss = { audit = false })
     val openAudit: () -> Unit = { audit = true }
+    var why by remember { mutableStateOf(false) }
+    if (why) ScoreWhySheet(ledger, onDismiss = { why = false })
+    val openWhy: () -> Unit = { why = true }
     val money = NumberFormat.getCurrencyInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
 
     Column(
@@ -147,9 +151,9 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
             }
         }
 
-        XpPanel(ledger, game?.habits.orEmpty(), onAudit = openAudit)
+        XpPanel(ledger, game?.habits.orEmpty(), onAudit = openAudit, onWhy = openWhy)
 
-        HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume, onAudit = openAudit)
+        HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume, onAudit = openAudit, onWhy = openWhy)
 
         SystemPanel(Modifier.fillMaxWidth(), title = "THE LADDER") {
             Rank.entries.forEach { r ->
@@ -177,7 +181,7 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
  * how far the next level is, today's XP so far, the heat tax, and what tonight would cost.
  */
 @Composable
-private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<Habit>, onAudit: () -> Unit) {
+private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<Habit>, onAudit: () -> Unit, onWhy: () -> Unit) {
     val rules = ledger.rules
     // Today's tax comes from the heat the day started at, the same as the replay uses.
     val todayHeat = HeatLevel.of(ledger.day(ledger.today)?.heatAtStart ?: ledger.heat)
@@ -195,14 +199,19 @@ private fun XpPanel(ledger: Ledger, @Suppress("UNUSED_PARAMETER") habits: List<H
             Spacer(Modifier.width(Space.sm))
             Text("for a good day: everything due, done", style = BbhType.Body, color = Bbh.Text)
         }
-        LabelWithInfo(
-            "Perfect day: +${Leveling.PERFECT_BONUS}",
-            "A day pays its share done: 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good day is " +
-                "${Leveling.GOOD_DAY_XP}, so adding quests never earns more. A skip earns no XP. The " +
-                "perfect-day +${Leveling.PERFECT_BONUS} is the only bonus; targets are measures, and milestones pay " +
-                "their own one-off reward.",
-            color = Bbh.Cash, fontWeight = FontWeight.SemiBold, infoTitle = "How a day pays",
-        )
+        Text("Perfect day: +${Leveling.PERFECT_BONUS}", color = Bbh.Cash, fontWeight = FontWeight.SemiBold)
+        // Today's 100, cut into one slice per quest that counts: why each check pays what it does.
+        ledger.audit.lastOrNull { it.date == ledger.today }?.let { DayWorth.of(it) }?.let { w ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                    .clickable(onClickLabel = "How today scores", onClick = onWhy),
+                verticalArrangement = Arrangement.spacedBy(Space.xxs),
+            ) {
+                Slices(w.paidCount, w.paidDone, Bbh.Success)
+                Text("Today: ${w.paidCount} quests split the ${Leveling.GOOD_DAY_XP} · " +
+                    "${DayWorth.number(w.xpEach)} XP each ›", style = BbhType.Caption, color = Bbh.Muted)
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             StatTile("+" + count.format(todayXp), "XP today ›",
                 Modifier.weight(1f).clip(RoundedCornerShape(Radius.md))
@@ -246,6 +255,7 @@ private fun HeatPanel(
     onPause: (LocalDate) -> Unit,
     onResume: () -> Unit,
     onAudit: () -> Unit,
+    onWhy: () -> Unit,
 ) {
     val level = ledger.heatLevel
     val rules = ledger.rules
@@ -259,13 +269,20 @@ private fun HeatPanel(
             Text("${ledger.heat} / 100 ›", style = BbhType.Caption, color = Bbh.Muted)
         }
         MeterBar(ledger.heat / 100f, color = heatColor(level))
-        LabelWithInfo(
-            rules.blurb(level),
-            "A day with everything missed adds ${Ledger.HEAT_FOR_BLANK_DAY}; half missed adds " +
-                "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. A skip costs a third of a miss. A perfect day burns off " +
-                "${Ledger.HEAT_COOL_PERFECT}; any work burns off ${Ledger.HEAT_COOL_ACTIVE}." +
-                if (rules.dailyDecay > 0) " It also fades by ${rules.dailyDecay} a day on its own." else "",
-            style = BbhType.BodySmall, infoTitle = "How heat moves",
+        Text(rules.blurb(level), style = BbhType.BodySmall, color = Bbh.Text)
+        // The numbers, not a paragraph: a blank day, and today's miss and skip.
+        val worth = ledger.audit.lastOrNull { it.date == ledger.today }?.let { DayWorth.of(it) }
+        Text(
+            "Blank day +${Ledger.HEAT_FOR_BLANK_DAY}" + (worth?.takeIf { it.judged > 0 }?.let {
+                " · today a miss +${DayWorth.number(it.heatPerMiss)}, a skip +${DayWorth.number(it.heatPerSkip)}"
+            } ?: "") + " ›",
+            style = BbhType.Caption, color = Bbh.Muted,
+            modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClickLabel = "How today scores", onClick = onWhy),
+        )
+        Text(
+            "Cools: perfect day −${Ledger.HEAT_COOL_PERFECT} · any work −${Ledger.HEAT_COOL_ACTIVE}" +
+                if (rules.dailyDecay > 0) " · −${rules.dailyDecay} a night" else "",
+            style = BbhType.Caption, color = Bbh.Success,
         )
         // The one way to lose progress, set apart: weak days.
         LabelWithInfo(

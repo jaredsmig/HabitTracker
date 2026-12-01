@@ -72,6 +72,11 @@ at a time.
 - Lift is built but hidden behind a flag until the owner wants it (`Features.LIFT_ENABLED`). The
   tables, the migration and the backup fields stay; a quest already using "Workout logged in Lift"
   still loads and completes.
+- Numbers over paragraphs: swiping a quest shows what letting go is worth (+13 XP, +3 heat,
+  snooze's cost), from a replay with that one change (core `WhatIf`), so it matches the popup.
+  "How today scores" (tap the numbers line under Today's date, or the player bar's ⓘ) shows the
+  day's 100 XP cut into one slice per quest, the heat a miss or skip adds today, and why a full
+  day is 100: a level is counted in full days.
 - Less text: screens show a short label and at most one short helper line; the longer "why" and
   "how" sit behind a small ⓘ that opens on tap. Errors stay visible. The Game guide keeps its full
   text.

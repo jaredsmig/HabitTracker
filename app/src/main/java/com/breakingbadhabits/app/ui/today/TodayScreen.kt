@@ -98,7 +98,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-import com.breakingbadhabits.app.ui.components.InfoTip
+import com.breakingbadhabits.app.ui.character.ScoreWhySheet
+import androidx.compose.material.icons.outlined.Info
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -146,6 +147,7 @@ fun TodayScreen(
     var perfectDay by remember { mutableStateOf<SystemEvent.PerfectDay?>(null) }
     var shieldUsed by remember { mutableStateOf<SystemEvent.ShieldUsed?>(null) }
     var milestoneHits by remember { mutableStateOf<List<MilestoneEvent>>(emptyList()) }
+    var whyOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         var n = 0L
@@ -232,7 +234,7 @@ fun TodayScreen(
                     )
                 }
             } else {
-                ui.game?.let { game -> item { PlayerBar(game) } }
+                ui.game?.let { game -> item { PlayerBar(game, onWhy = { whyOpen = true }) } }
             }
             val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
             // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
@@ -279,6 +281,7 @@ fun TodayScreen(
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
                     onAdd = { onEdit(0) },
                     onAllQuests = onAllQuests,
+                    onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                 )
             }
             // Your own dragged order is on: a way back to the usual-time order, right by the list.
@@ -315,12 +318,17 @@ fun TodayScreen(
             items(local, key = { it.habit.id }) { row ->
                 ReorderableItem(reorderState, key = row.habit.id) { isDragging ->
                     val skipHeat = skipHeatFor(ledger, row, ui.date)
+                    val canCheck = !future && !row.skipped && !row.snoozed && !row.complete && row.habit.checkableByHand
+                    val canSkip = canPark(row, future) && row.canSkip
+                    // Snoozing is for today only, and never for a quest already carried from yesterday.
+                    val canSnooze = canPark(row, future) && row.canSnooze && ui.date == today
                     SwipeRow(
-                        canCheck = !future && !row.skipped && !row.snoozed && !row.complete && row.habit.checkableByHand,
-                        canSkip = canPark(row, future) && row.canSkip,
-                        // Snoozing is for today only, and never for a quest already carried from yesterday.
-                        canSnooze = canPark(row, future) && row.canSnooze && ui.date == today,
+                        canCheck = canCheck,
+                        canSkip = canSkip,
+                        canSnooze = canSnooze,
                         skipHeat = skipHeat,
+                        period = row.period.takeIf { row.periodQuest },
+                        preview = { vm.preview(row, canCheck, canSkip, canSnooze) },
                         onCheck = { vm.tap(row) },
                         onSkip = { vm.mark(row, MarkKind.SKIP) },
                         onSnooze = { vm.mark(row, MarkKind.SNOOZE) },
@@ -385,6 +393,9 @@ fun TodayScreen(
     }
 
     val game = ui.game
+    if (whyOpen && game != null) {
+        ScoreWhySheet(game.ledger, ui.date, onDismiss = { whyOpen = false })
+    }
     if (upcomingOpen && game != null) {
         val tomorrow = game.ledger.today.plusDays(1)
         val delta = remember(game) { game.ledger.upcomingDelta(tomorrow, game.habits) }
@@ -417,6 +428,7 @@ fun TodayScreen(
             onSync = vm::syncNow,
             onHistory = { onQuestHistory(detailRow.habit.id) },
             usualMinute = ui.game?.usualTimes?.get(detailRow.habit.id),
+            preview = { c, k, z -> vm.preview(detailRow, c, k, z) },
         )
     }
 
@@ -591,12 +603,19 @@ private fun DayHeader(
     onToggleHide: () -> Unit,
     onAdd: () -> Unit,
     onAllQuests: (() -> Unit)? = null,
+    /** Opens "How today scores" (the numbers line under the title is the way in). */
+    onWhy: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(top = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier.weight(1f).then(
+                    if (onWhy != null) Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClickLabel = "How today scores", onClick = onWhy)
+                    else Modifier,
+                ),
+            ) {
                 Text(dayTitle(date), style = BbhType.ScreenTitle, fontSize = 21.sp, color = Bbh.Text)
-                Text("$done of $due quests · " + (if (parked > 0) "$parked skipped/snoozed · " else "") + (share?.let { "${Math.round(it * 100)}% done · " } ?: "") + "$xp XP",
+                Text("$done of $due quests · " + (if (parked > 0) "$parked skipped/snoozed · " else "") + (share?.let { "${Math.round(it * 100)}% done · " } ?: "") + "$xp XP" + if (onWhy != null) " ⓘ" else "",
                     style = BbhType.Caption, color = Bbh.Muted)
                 if (lost > 0) {
                     Text("−$lost XP lost to missed days that night", style = BbhType.Caption, color = Bbh.Danger,
@@ -627,7 +646,7 @@ private fun DayHeader(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlayerBar(game: GameState) {
+private fun PlayerBar(game: GameState, onWhy: () -> Unit) {
     val ledger = game.ledger
     val heat = ledger.heatLevel
     BbhCard(Modifier.fillMaxWidth(), contentPadding = Space.md) {
@@ -662,21 +681,15 @@ private fun PlayerBar(game: GameState) {
             ledger.purity?.let { Chip("Purity %.1f%%".format(it), Bbh.Crystal) }
             if (ledger.cleanStreak > 0) Chip("🔥 ${ledger.cleanStreak} clean", Bbh.Rust)
             ledger.rules.shieldChip(ledger.shields, ledger.shieldProgress)?.let { Chip(it, Bbh.Crystal) }
-            InfoTip(chipsHelp(ledger), Modifier.align(Alignment.CenterVertically), title = "What these mean")
+            // The why lives in one sheet with the numbers, not a paragraph in a popup.
+            Box(
+                Modifier.align(Alignment.CenterVertically).size(Space.touch - Space.sm).clip(CircleShape)
+                    .clickable(onClickLabel = "How today scores", onClick = onWhy),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Info, "How today scores", tint = Bbh.Muted, modifier = Modifier.size(16.dp)) }
         }
     }
 }
-
-/** The longer story behind the player bar's chips, for its ⓘ. Only the chips on show are explained. */
-private fun chipsHelp(ledger: com.breakingbadhabits.core.Ledger): String = listOfNotNull(
-    "Heat ${ledger.heat} of 100: ${ledger.rules.blurb(ledger.heatLevel)}",
-    if (ledger.pendingHeat > 0) "+${ledger.pendingHeat} heat tonight: what today's open quests add at midnight if left undone." else null,
-    if (ledger.tonightLoss > 0) "−${ledger.tonightLoss} XP tonight: what a day this far below " +
-        "${Math.round(ledger.rules.safeShare * 100)}% done loses if left like this, unless a shield takes it." else null,
-    ledger.purity?.let { "Purity: your daily XP % averaged over the last 7 finished days." },
-    if (ledger.cleanStreak > 0) "🔥 clean: perfect days in a row." else null,
-    if (ledger.rules.shields) "🛡 shields held, and your progress toward the next one: one per ${ledger.rules.shieldRule}." else null,
-).joinToString("\n\n")
 
 fun heatColor(heat: HeatLevel): Color = when (heat) {
     HeatLevel.COLD -> Bbh.Crystal
