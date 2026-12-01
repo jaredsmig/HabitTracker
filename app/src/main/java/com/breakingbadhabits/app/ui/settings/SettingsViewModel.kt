@@ -156,6 +156,15 @@ class SettingsViewModel @Inject constructor(
     val popupStyle: StateFlow<PopupStyle> =
         settings.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
 
+    /** True once a quest was dragged on Today: your own order is kept instead of the usual-time one. */
+    val manualOrder: StateFlow<Boolean> =
+        settings.manualOrder.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Back to the usual-time order on Today. */
+    fun resetOrder() {
+        viewModelScope.launch { settings.setManualOrder(false) }
+    }
+
     fun setPopupStyle(style: PopupStyle) {
         viewModelScope.launch { settings.setPopupStyle(style) }
     }

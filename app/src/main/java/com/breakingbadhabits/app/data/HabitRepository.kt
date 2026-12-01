@@ -28,9 +28,11 @@ import com.breakingbadhabits.core.MilestoneEntry
 import com.breakingbadhabits.core.PenaltyRules
 import com.breakingbadhabits.core.Reorder
 import com.breakingbadhabits.core.Target
+import com.breakingbadhabits.core.UsualTime
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import javax.inject.Inject
@@ -42,6 +44,11 @@ data class GameState(
     val ledger: Ledger,
     /** Each day's measured facts (Health Connect plus YNAB), for explaining automatic quests. */
     val health: Map<LocalDate, HealthDay> = emptyMap(),
+    /**
+     * Habit id → the time of day (minutes after midnight) it's usually checked off by hand, over
+     * the last 30 days (core UsualTime). Missing until a quest has 3 timed check-ins.
+     */
+    val usualTimes: Map<Long, Int> = emptyMap(),
 )
 
 @Singleton
@@ -124,7 +131,14 @@ class HabitRepository @Inject constructor(
             milestones,
             milestoneEntries,
         )
-        GameState(habits, ledger, health)
+        val usual = input.checkins.filter { it.doneAtMinute != null }.groupBy { it.habitId }
+            .mapNotNull { (id, rows) ->
+                val samples = rows.mapNotNull { c ->
+                    runCatching { LocalDate.parse(c.date) }.getOrNull()?.let { it to c.doneAtMinute!! }
+                }
+                UsualTime.recent(samples, day)?.let { id to it }
+            }.toMap()
+        GameState(habits, ledger, health, usual)
     }
 
     val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }
@@ -137,10 +151,28 @@ class HabitRepository @Inject constructor(
         else db.dayMarks().upsert(DayMarkEntity(habitId, date.toString(), kind.name))
     }
 
-    /** Set what you tapped for a habit on a day. Zero removes the row. */
-    suspend fun setCount(habitId: Long, date: LocalDate, count: Int) {
-        if (count <= 0) db.checkins().delete(habitId, date.toString())
-        else db.checkins().upsert(CheckinEntity(habitId, date.toString(), count))
+    /**
+     * Set what you tapped for a habit on a day. Zero removes the row, and its time with it.
+     * [doneAtMinute] is the time of day of this tap; null keeps whatever time the row had (a
+     * minus, or a past day being edited, where now is not when it was done).
+     */
+    suspend fun setCount(habitId: Long, date: LocalDate, count: Int, doneAtMinute: Int? = null) {
+        if (count <= 0) {
+            db.checkins().delete(habitId, date.toString())
+            return
+        }
+        val at = doneAtMinute ?: db.checkins().get(habitId, date.toString())?.doneAtMinute
+        db.checkins().upsert(CheckinEntity(habitId, date.toString(), count, at))
+    }
+
+    /** The stored check-in for a habit on a day, if any: what an undo puts back. */
+    suspend fun checkin(habitId: Long, date: LocalDate): CheckinEntity? =
+        db.checkins().get(habitId, date.toString())
+
+    /** Put a habit's day back exactly as [before] had it (count and time); null removes it. */
+    suspend fun restoreCheckin(habitId: Long, date: LocalDate, before: CheckinEntity?) {
+        if (before == null || before.count <= 0) db.checkins().delete(habitId, date.toString())
+        else db.checkins().upsert(before)
     }
 
     /**
@@ -157,7 +189,15 @@ class HabitRepository @Inject constructor(
     suspend fun save(habit: Habit): Long =
         if (habit.id == 0L) {
             val order = db.habits().maxSortOrder() + 1
-            db.habits().insert(habit.copy(sortOrder = order).toEntity())
+            val id = db.habits().insert(habit.copy(sortOrder = order).toEntity())
+            // With your own dragged order on, a new quest goes after the last hand quest rather
+            // than below the automatic ones at the very end.
+            if (habit.checkableByHand && settings.manualOrder.first()) {
+                val all = db.habits().all().map { it.toHabit() }
+                val lastHand = all.lastOrNull { it.id != id && !it.archived && it.checkableByHand }?.id
+                if (lastHand != null) writeOrder(Reorder.move(all.map { it.id }, id, lastHand, null))
+            }
+            id
         } else {
             db.habits().update(habit.toEntity())
             habit.id
@@ -174,15 +214,23 @@ class HabitRepository @Inject constructor(
     }
 
     /**
-     * Move one quest next to a neighbour after a drag (see core Reorder). Only rows whose
-     * position actually changed are written.
+     * Move one quest next to a neighbour after a drag (see core Reorder), and keep your own
+     * order on Today from now on. [shown] is the order the drag started from when it wasn't
+     * yours yet (the usual-time order): it is saved first, so the drop lands where you see it
+     * and everything else stays where it was on screen. Only rows whose position changed are
+     * written.
      */
-    suspend fun reorder(moved: Long, after: Long?, before: Long?) {
-        val all = db.habits().all()
-        val order = Reorder.move(all.map { it.id }, moved, after, before)
-        val byId = all.associateBy { it.id }
+    suspend fun reorder(moved: Long, after: Long?, before: Long?, shown: List<Long>? = null) {
+        val stored = db.habits().all().map { it.id }
+        val start = if (shown == null) stored else shown.filter { it in stored } + stored.filter { it !in shown }
+        writeOrder(Reorder.move(start, moved, after, before))
+        settings.setManualOrder(true)
+    }
+
+    private suspend fun writeOrder(order: List<Long>) {
+        val byId = db.habits().all().associateBy { it.id }
         order.forEachIndexed { index, id ->
-            val row = byId.getValue(id)
+            val row = byId[id] ?: return@forEachIndexed
             if (row.sortOrder != index) db.habits().update(row.copy(sortOrder = index))
         }
     }

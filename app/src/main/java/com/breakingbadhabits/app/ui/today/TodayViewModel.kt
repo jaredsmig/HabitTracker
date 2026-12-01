@@ -24,6 +24,7 @@ import com.breakingbadhabits.core.Rank
 import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
+import com.breakingbadhabits.core.UsualTime
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 
 data class TodayUi(
@@ -70,6 +72,12 @@ data class TodayUi(
     val parkedCount: Int = 0,
     /** Habit id → what its automatic rule sees right now ("6,212 of 8,000 steps"). */
     val autoStatus: Map<Long, String> = emptyMap(),
+    /**
+     * True once you've dragged a quest: Today keeps your own order. False (the default): open
+     * quests go by the time you usually do them, quests with no history yet after, automatic
+     * quests last.
+     */
+    val manualOrder: Boolean = false,
 )
 
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
@@ -203,24 +211,50 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { settingsRepo.resumeFromPause() }
     }
 
-    /** A drag ended: put [moved] next to its new neighbours in the overall order. */
+    /**
+     * A drag ended: put [moved] next to its new neighbours, and keep your own order from now on.
+     * The first drag starts from the usual-time order you were looking at, so nothing else jumps.
+     */
     fun reorder(moved: Long, after: Long?, before: Long?) {
-        viewModelScope.launch { repo.reorder(moved, after, before) }
+        val game = lastGame
+        val shown = if (manual || game == null) null else UsualTime.order(
+            game.habits.filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id })),
+            usual = { game.usualTimes[it.id] },
+            automatic = { !it.checkableByHand },
+        ).map { it.id }
+        viewModelScope.launch { repo.reorder(moved, after, before, shown) }
     }
 
-    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted, peek) { game, setting, peeking ->
+    /** Drop your own order and go back to the usual-time order. */
+    fun resetOrder() {
+        viewModelScope.launch { settingsRepo.setManualOrder(false) }
+    }
+
+    /** The order setting as last seen, for [reorder]. */
+    private var manual = false
+
+    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted, peek, settingsRepo.manualOrder) { game, setting, peeking, manualOrder ->
+        manual = manualOrder
         val hide = setting && !peeking
         announce(game)
         val date = editing ?: game.ledger.today
         // Still-to-do first, then skipped, then done and put-away (snoozed or moved to tomorrow:
         // off the board, like done) — each group keeps your own order (sortedBy is stable).
-        val rows = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
+        val grouped = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
             when {
                 row.complete || row.putAway -> 2
                 row.skipped || row.snoozed -> 1
                 else -> 0
             }
         }
+        fun isOpen(row: HabitDay) = !(row.complete || row.putAway || row.skipped || row.snoozed)
+        // Unless you've dragged your own order: the still-to-do quests by the time you usually
+        // do them, no-history ones after, automatic ones last. The rest keep their groups.
+        val rows = if (manualOrder) grouped else UsualTime.order(
+            grouped.filter(::isOpen),
+            usual = { game.usualTimes[it.habit.id] },
+            automatic = { !it.habit.checkableByHand },
+        ) + grouped.filterNot(::isOpen)
         val done = rows.count { it.due && it.complete }
         // What the rules see: the day's data plus whether the food diary was checked complete.
         val day = game.health[date]?.copy(diaryComplete = game.ledger.day(date)?.diaryComplete)
@@ -233,6 +267,7 @@ class TodayViewModel @Inject constructor(
         fun tucked(row: HabitDay) = row.complete || row.putAway || row.skipped || row.snoozed
         TodayUi(
             autoStatus = status,
+            manualOrder = manualOrder,
             game = game, date = date,
             rows = if (hide) rows.filterNot(::tucked) else rows,
             allRows = rows,
@@ -436,9 +471,14 @@ class TodayViewModel @Inject constructor(
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row
-        val before = row.manual
-        lastUndo = { repo.setCount(row.habit.id, date, before) }
-        viewModelScope.launch { repo.setCount(row.habit.id, date, next) }
+        // The time of day of this tap, for the usual-time order. Only today's: a tap on a past
+        // day being edited says nothing about when it was done, so that keeps its old time.
+        val minute = if (date == LocalDate.now()) LocalTime.now().let { it.hour * 60 + it.minute } else null
+        viewModelScope.launch {
+            val before = repo.checkin(row.habit.id, date)
+            lastUndo = { repo.restoreCheckin(row.habit.id, date, before) }
+            repo.setCount(row.habit.id, date, next, minute)
+        }
     }
 
     fun minusOne(row: HabitDay) {

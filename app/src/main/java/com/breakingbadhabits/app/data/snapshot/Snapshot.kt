@@ -52,4 +52,10 @@ data class Snapshot(
     val routineExercises: List<RoutineExerciseEntity> = emptyList(),
     val workouts: List<WorkoutEntity> = emptyList(),
     val workoutSets: List<WorkoutSetEntity> = emptyList(),
+    /**
+     * Whether Today keeps the order you dragged (the habits' sortOrder) instead of the
+     * usual-time order. Added with database v8, like each check-in's doneAtMinute (a field of
+     * [checkins] with a default, so older snapshots load with no times). Null: leave as is.
+     */
+    val manualOrder: Boolean? = null,
 )

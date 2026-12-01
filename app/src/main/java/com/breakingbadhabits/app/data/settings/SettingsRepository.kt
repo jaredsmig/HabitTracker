@@ -71,6 +71,7 @@ class SettingsRepository @Inject constructor(
         val targetStyle = stringPreferencesKey("target_style")
         val calorieRing = stringPreferencesKey("calorie_ring")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val manualOrder = booleanPreferencesKey("manual_order")
         val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
         val ynabPlanName = stringPreferencesKey("ynab_plan_name")
@@ -256,6 +257,17 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setHideCompleted(hide: Boolean) {
         context.dataStore.edit { it[Keys.hideCompleted] = hide }
+    }
+
+    /**
+     * Today's order: false (the default) sorts open quests by the time you usually do them; true
+     * keeps the order you dragged them into (the habits' sortOrder). A drag turns it on; the
+     * reset in Settings → Look or on Today turns it off.
+     */
+    val manualOrder: Flow<Boolean> = context.dataStore.data.map { it[Keys.manualOrder] ?: false }
+
+    suspend fun setManualOrder(manual: Boolean) {
+        context.dataStore.edit { it[Keys.manualOrder] = manual }
     }
 
     /** Daily targets (steps, calories, …) and their goals. */
