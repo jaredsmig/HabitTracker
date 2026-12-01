@@ -11,6 +11,7 @@ import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.HealthDay
+import com.breakingbadhabits.core.Supplements
 import java.time.LocalDate
 
 private fun date(iso: String): LocalDate = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
@@ -61,6 +62,7 @@ fun HealthDayEntity.toHealthDay() = HealthDay(
     exercises = exercises.split(',').mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n } }.toSet(),
     exerciseMinutes = exerciseMinutes,
     activeCalories = activeCalories,
+    supplementsAt = Supplements.decode(supplements),
 )
 
 fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
@@ -73,6 +75,7 @@ fun HealthDay.toEntity(syncedAt: Long) = HealthDayEntity(
     exerciseMinutes = exerciseMinutes,
     syncedAt = syncedAt,
     activeCalories = activeCalories,
+    supplements = Supplements.encode(supplementsAt),
 )
 
 fun DayMarkEntity.toMark(): DayMark? =

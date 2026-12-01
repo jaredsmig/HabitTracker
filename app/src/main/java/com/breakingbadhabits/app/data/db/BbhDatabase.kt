@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -107,6 +107,13 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `checkins` ADD COLUMN `doneAtMinute` INTEGER")
+            }
+        }
+
+        /** v9: vitamin quest matches on a health day. Matches HealthDayEntity.supplements. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `health_days` ADD COLUMN `supplements` TEXT")
             }
         }
 

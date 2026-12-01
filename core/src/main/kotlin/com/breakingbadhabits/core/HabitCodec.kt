@@ -49,6 +49,8 @@ object HabitCodec {
         AutoRule.BudgetClean -> "ynabclean"
         is AutoRule.BudgetReconciled -> "ynabrecon" + rule.accounts.sorted().joinToString(",").let { if (it.isEmpty()) "" else ":$it" }
         is AutoRule.WorkoutLogged -> "lift" + (rule.routineId?.let { ":$it" } ?: "")
+        // The name URL-encoded, with spaces as %20 so a name never ends in the "+hand" suffix.
+        is AutoRule.SupplementLogged -> "supp:name=" + Supplements.urlEncode(rule.nameContains.trim())
     }
 
     /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
@@ -82,6 +84,10 @@ object HabitCodec {
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }
                 .toSet().takeIf { it.isNotEmpty() }?.let { AutoRule.Exercise(it) } ?: AutoRule.None
+            // "supp:name=Vitamin%20D": a nutrition entry whose name contains it. No name: no rule.
+            "supp" -> arg.split(';').firstOrNull { it.startsWith("name=") }?.removePrefix("name=")
+                ?.let { Supplements.urlDecode(it) }?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let { AutoRule.SupplementLogged(it) } ?: AutoRule.None
             else -> AutoRule.None
         }
     }

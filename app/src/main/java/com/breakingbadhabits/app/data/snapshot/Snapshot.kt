@@ -58,4 +58,8 @@ data class Snapshot(
      * [checkins] with a default, so older snapshots load with no times). Null: leave as is.
      */
     val manualOrder: Boolean? = null,
+    /*
+     * Database v9 added HealthDayEntity.supplements (vitamin quest matches: rule keys and times,
+     * no food names). It rides inside [healthDays] with a null default, so older snapshots load.
+     */
 )

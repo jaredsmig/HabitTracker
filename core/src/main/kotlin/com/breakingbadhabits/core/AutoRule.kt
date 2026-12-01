@@ -240,6 +240,36 @@ sealed interface AutoRule {
             else "Done when you finish a workout started from the chosen routine in the Lift tab, with at least one set checked off."
         override val source get() = AutoSource.LIFTING
     }
+    /**
+     * Done when an entry that day is named with [nameContains] (any letter case): a vitamin logged
+     * in Cronometer arrives as its own nutrition entry. The match is worked out at sync time and
+     * only the time of the first match is kept on the day ([HealthDay.supplementsAt], by [key]).
+     */
+    data class SupplementLogged(val nameContains: String) : AutoRule {
+        /** What the day's facts are filed under: the name, trimmed and in lower case. */
+        val key: String get() = "supp:name=" + Supplements.urlEncode(nameContains.trim().lowercase())
+
+        fun matches(entry: NutritionEntry): Boolean {
+            val want = nameContains.trim()
+            return want.isNotEmpty() && entry.name?.contains(want, ignoreCase = true) == true
+        }
+
+        /** Minute of the first matching entry, or null. */
+        fun firstMatch(entries: List<NutritionEntry>): Int? = entries.filter(::matches).minOfOrNull { it.minute }
+
+        fun matchedAt(day: HealthDay?): Int? = day?.supplementsAt?.get(key)
+
+        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) =
+            if (matchedAt(day) != null) target else 0
+
+        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String =
+            matchedAt(day)?.let { "Logged at " + Supplements.clock(it) } ?: "Not logged yet today"
+
+        override val describe get() = "Auto: \"${nameContains.trim()}\" logged"
+        override val explain get() = "Done when Health Connect has an entry for the day whose name contains " +
+            "\"${nameContains.trim()}\" (any letter case), like a vitamin logged in Cronometer."
+        override val source get() = AutoSource.NUTRITION
+    }
 }
 
 private fun shortDate(d: LocalDate): String =
@@ -258,6 +288,9 @@ enum class AutoSource {
 
     /** The Lift tab: workouts logged in this app. Always "there", so a day without one is a miss. */
     LIFTING,
+
+    /** Health Connect nutrition (Cronometer): only a day with some nutrition entry has spoken. */
+    NUTRITION,
     ;
 
     /** Whether this source said anything on [day]. A manual quest always "has its data". */
@@ -266,5 +299,6 @@ enum class AutoSource {
         HEALTH -> day?.healthReported == true
         BUDGET -> day?.budgetChecked == true
         LIFTING -> true
+        NUTRITION -> day?.nutritionReported == true
     }
 }

@@ -34,6 +34,10 @@ at a time.
   Sync & connections; Today and Stats show one "Synced 3m ago" line with a Sync button.
 - No meal guessing: Cronometer sends Health Connect no meal names and unreliable times, so food
   data gives only the day's kcal and whether any food (with calories) was logged.
+- Vitamin check (approved): a quest completes itself when a Health Connect nutrition entry's name
+  contains the text you set (any letter case). Name only, no nutrient amounts. Only the match and
+  its time are kept per day, never food names. A day with no nutrition at all is excused like other
+  Health Connect quests; a day with food but no match is a miss.
 - Logging always wins: "Food diary complete" is a hand check; with it, a calorie limit passes only
   on a day it's checked, and going over on such a day is an honest miss (judged, no heat, streak
   still breaks).
