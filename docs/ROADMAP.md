@@ -46,9 +46,10 @@ at a time.
   before it, plus a percentage, never below a floor). The calorie limit got its own modes (below). Choosing a
   mode records its start date (and a ramp its baseline), so past days keep the goal they had.
   Targets pay no XP (see Leveling below).
-- "Only after 1 min in the app" (approved): a per-quest switch for quests with an app link
-  (Duolingo first). A hand check waits until that app was on screen a minute that day (Android
-  Usage access). It never auto-completes; without Usage access it never blocks. Nothing stored.
+- "Only after opening the app" (approved): a per-quest switch for quests with an app link
+  (Duolingo; not piano, which is often played from sheet music). No hand check until that app
+  was opened that day; under a minute it checks off with a warning, never a wait (Android Usage
+  access). It never auto-completes; without Usage access it never blocks. Nothing stored.
 - Today's calorie limit (approved): tap the calorie ring to open Cronometer; press and hold it to
   type that day's limit (Cronometer's number after the weigh-in). It is stored per date and wins
   over the mode for that day only, even on Show only; the next day goes back to the setting.

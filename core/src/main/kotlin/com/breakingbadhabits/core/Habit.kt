@@ -93,9 +93,9 @@ data class Habit(
      */
     val handToo: Boolean = false,
     /**
-     * Only checkable by hand once [link]'s app was open for [AppGate.MIN_MS] that day (Duolingo:
-     * opening it, not finishing a lesson, which only you know). It never completes the quest; it
-     * only unlocks the tap. Needs an app link; checked when tapped, nothing is stored.
+     * Only checkable by hand once [link]'s app was opened that day (Duolingo: opening it, not
+     * finishing a lesson, which only you know); under [AppGate.MIN_MS] it checks off with a
+     * warning. It never completes the quest. Needs an app link; checked when tapped, nothing stored.
      */
     val appGate: Boolean = false,
 ) {
@@ -108,11 +108,29 @@ data class Habit(
     val checkableByHand: Boolean get() = autoRule == AutoRule.None || autoRule.manual || handToo
 }
 
-/** The "open the app first" gate on a hand check ([Habit.appGate]). */
+/**
+ * The "open the app first" gate on a hand check ([Habit.appGate]). Not opening the app at all
+ * that day blocks the check; opening it for less than [MIN_MS] still checks off, with a warning
+ * (a lesson can take 35 seconds, and the owner shouldn't have to sit and wait).
+ */
 object AppGate {
-    /** Time in the app that day before the quest can be checked: one minute. */
+    /** Under this, a check gets a heads-up: one minute. */
     const val MIN_MS = 60_000L
 
-    /** Whether [foregroundMs] in the app is enough. Null (no usage access) never blocks. */
-    fun allows(foregroundMs: Long?): Boolean = foregroundMs == null || foregroundMs >= MIN_MS
+    enum class Verdict(val allowed: Boolean) {
+        /** Opened for a minute or more, or no usage data to judge by. */
+        OK(true),
+        /** Opened, but briefly: checks off with a warning. */
+        SHORT(true),
+        /** Not opened at all that day: no check. */
+        NOT_OPENED(false),
+    }
+
+    /** What [foregroundMs] in the app that day allows. Null (no usage access) never blocks. */
+    fun check(foregroundMs: Long?): Verdict = when {
+        foregroundMs == null -> Verdict.OK
+        foregroundMs <= 0 -> Verdict.NOT_OPENED
+        foregroundMs < MIN_MS -> Verdict.SHORT
+        else -> Verdict.OK
+    }
 }

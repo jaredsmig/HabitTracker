@@ -496,15 +496,20 @@ class TodayViewModel @Inject constructor(
                 "in Cronometer, open Cronometer so it exports, then Sync.")
             return
         }
-        // "Open the app first": a hand check waits for a minute in the quest's app that day.
+        // "Open the app first": no check until the quest's app was opened that day; a brief visit
+        // still checks off, with a heads-up.
         val gateApp = row.habit.gateApp
         if (gateApp != null && row.progress < row.target) {
             val ms = AppUsage.foregroundMs(context, Links.installedIds(context, gateApp), date)
-            if (!AppGate.allows(ms)) {
-                val app = row.habit.link?.let { Links.describe(context, it) } ?: "the app"
-                val seen = ((ms ?: 0) / 1000).let { if (it > 0) " (${it}s so far)" else "" }
-                _linkError.trySend("${row.habit.name}: open $app for at least a minute first$seen.")
-                return
+            val app = row.habit.link?.let { Links.describe(context, it) } ?: "the app"
+            when (AppGate.check(ms)) {
+                AppGate.Verdict.NOT_OPENED -> {
+                    _linkError.trySend("${row.habit.name}: open $app first. It hasn't been opened today.")
+                    return
+                }
+                AppGate.Verdict.SHORT ->
+                    _linkError.trySend("${row.habit.name}: checked off. Heads up: only ${(ms ?: 0) / 1000}s in $app today.")
+                AppGate.Verdict.OK -> Unit
             }
         }
         val next = if (row.progress >= row.target) 0 else row.progress + 1

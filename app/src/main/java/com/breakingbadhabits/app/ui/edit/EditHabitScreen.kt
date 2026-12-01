@@ -343,8 +343,9 @@ private fun SupplementFields(f: EditForm, vm: EditHabitViewModel) {
 }
 
 /**
- * "Only after 1 min in the app": a hand check waits until the linked app was open a minute that
- * day. Turning it on needs Android's Usage access; without it the switch sends you there first.
+ * "Only after opening the app": no hand check until the linked app was opened that day (under a
+ * minute checks off with a warning). Turning it on needs Android's Usage access; without it the
+ * switch sends you there first.
  */
 @Composable
 private fun AppGateSwitch(f: EditForm, vm: EditHabitViewModel) {
@@ -357,9 +358,9 @@ private fun AppGateSwitch(f: EditForm, vm: EditHabitViewModel) {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         LabelWithInfo(
-            "Only after 1 min in the app",
-            "You still check it off yourself; it never completes on its own. The check just waits until " +
-                "the app has been open for a minute that day, so a tap means you at least opened it.\n\n" +
+            "Only after opening the app",
+            "You still check it off yourself; it never completes on its own. It can't be checked until " +
+                "the app has been opened that day. Under a minute in it still checks off, with a heads-up.\n\n" +
                 "Needs Usage access (Android settings). If that is ever turned off, the quest checks off " +
                 "as usual: missing data never blocks you.",
             Modifier.weight(1f),

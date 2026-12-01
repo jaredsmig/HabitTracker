@@ -20,16 +20,22 @@ class AppGateTest {
         assertNull(duo(link = null).gateApp)
     }
 
-    @Test fun `a minute in the app opens the gate`() {
-        assertFalse(AppGate.allows(0))
-        assertFalse(AppGate.allows(59_999))
-        assertTrue(AppGate.allows(60_000))
-        assertTrue(AppGate.allows(25 * 60_000))
+    @Test fun `not opening the app at all blocks the check`() {
+        assertEquals(AppGate.Verdict.NOT_OPENED, AppGate.check(0))
+    }
+
+    @Test fun `opening it briefly checks off with a warning, a minute or more without one`() {
+        // A lesson can really take 35 seconds: never make you sit and wait.
+        assertEquals(AppGate.Verdict.SHORT, AppGate.check(35_000))
+        assertEquals(AppGate.Verdict.SHORT, AppGate.check(59_999))
+        assertEquals(AppGate.Verdict.OK, AppGate.check(60_000))
+        assertTrue(AppGate.Verdict.SHORT.allowed)
+        assertFalse(AppGate.Verdict.NOT_OPENED.allowed)
     }
 
     @Test fun `without usage access the gate stays open`() {
         // Missing data never blocks a check.
-        assertTrue(AppGate.allows(null))
+        assertEquals(AppGate.Verdict.OK, AppGate.check(null))
     }
 
     @Test fun `the gate rides along in the stored rule and round trips`() {
