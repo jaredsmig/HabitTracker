@@ -2,6 +2,7 @@ package com.breakingbadhabits.app.data.snapshot
 
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
+import com.breakingbadhabits.app.data.db.DayLimitEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
@@ -62,4 +63,6 @@ data class Snapshot(
      * Database v9 added HealthDayEntity.supplements (vitamin quest matches: rule keys and times,
      * no food names). It rides inside [healthDays] with a null default, so older snapshots load.
      */
+    /** Calorie limits typed for a day, added with database v11; older snapshots have none. */
+    val dayLimits: List<DayLimitEntity> = emptyList(),
 )

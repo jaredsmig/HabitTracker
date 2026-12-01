@@ -2,6 +2,14 @@ package com.breakingbadhabits.app.ui.today
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import com.breakingbadhabits.core.Targets
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -133,6 +141,7 @@ fun TodayScreen(
     }
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
+    var limitOpen by remember { mutableStateOf(false) }
     var levelLost by remember { mutableStateOf<SystemEvent.LevelLost?>(null) }
     var perfectDay by remember { mutableStateOf<SystemEvent.PerfectDay?>(null) }
     var shieldUsed by remember { mutableStateOf<SystemEvent.ShieldUsed?>(null) }
@@ -229,10 +238,12 @@ fun TodayScreen(
             // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
             // food can be read or has ever arrived.
             val health = ui.game?.health.orEmpty()
-            val food = if (calorieTarget?.showOnly == true &&
+            // A limit typed for the day puts the calorie ring back, so no food tile beside it.
+            val food = if (calorieTarget?.showOnly == true && dayTargets.calorieLimit() == null &&
                 (foodAllowed || health.values.any { it.foodLogged })) FoodLogged(health[ui.date]?.caloriesIn) else null
             if (dayTargets.isNotEmpty() || food != null) item {
-                TargetsStrip(dayTargets, targetStyle, calorieStyle = calorieRing, food = food, onCalories = vm::openCronometer)
+                TargetsStrip(dayTargets, targetStyle, calorieStyle = calorieRing, food = food, onCalories = vm::openCronometer,
+                    onCaloriesHold = if (ui.date == today) ({ limitOpen = true }) else null)
             }
             // Past the calorie limit: a red warning right under the rings, whichever way they're drawn.
             dayTargets.calorieLimit()?.takeIf { it.over }?.let { limit ->
@@ -450,6 +461,15 @@ fun TodayScreen(
                 }
             },
             containerColor = Bbh.Surface1,
+        )
+    }
+
+    if (limitOpen) {
+        val today = LocalDate.now()
+        DayLimitDialog(
+            current = ui.game?.health?.get(today)?.typedCalories,
+            onSet = { text -> vm.setDayCalories(today, text).also { ok -> if (ok) limitOpen = false } },
+            onDismiss = { limitOpen = false },
         )
     }
 
@@ -707,4 +727,39 @@ private fun PerfectDayCard(event: SystemEvent.PerfectDay, onDismiss: () -> Unit)
             Text("99.1% pure.", style = BbhType.Caption, color = Bbh.Muted)
         }
     }
+}
+
+/**
+ * One number box for today's calorie limit (Cronometer's number after the morning weigh-in).
+ * Empty clears it. [onSet] returns false when the number isn't accepted.
+ */
+@Composable
+private fun DayLimitDialog(current: Int?, onSet: (String) -> Boolean, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(current?.toString().orEmpty()) }
+    var bad by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { bad = !onSet(text) }) { Text("Set") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("Today's calorie limit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                OutlinedTextField(
+                    text, { text = it.filter(Char::isDigit).take(4); bad = false },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    singleLine = true, suffix = { Text("kcal") }, isError = bad,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { bad = !onSet(text) }),
+                )
+                Text(
+                    if (bad) "Type a number from %,d to %,d.".format(Targets.TYPED_MIN, Targets.TYPED_MAX)
+                    else "For today only. Tomorrow goes back to your usual limit. Leave it empty to clear.",
+                    style = BbhType.BodySmall, color = if (bad) Bbh.Danger else Bbh.Muted,
+                )
+            }
+        },
+        containerColor = Bbh.Surface1,
+    )
 }

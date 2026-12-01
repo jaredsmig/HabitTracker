@@ -211,6 +211,15 @@ jobs:
           NOTES_EOF
           )"
 
+          # A PR merged or closed while this build ran: its cleanup has already been and gone, so
+          # publishing now would leave a stale build in the Lab list. Skip it (and clear any).
+          STATE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.state' 2>/dev/null || echo unknown)"
+          if [ "$STATE" = "closed" ]; then
+            echo "PR #$PR closed while building; not publishing a Lab build."
+            gh release delete "$TAG" --yes --cleanup-tag || true
+            exit 0
+          fi
+
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" "dist/BBH-lab-pr$PR.apk" \
             --title "Lab: PR #$PR" --notes "$NOTES" --prerelease --target "$HEAD_SHA"
@@ -227,6 +236,10 @@ jobs:
           REASON: ${{ steps.scope.outputs.reason }}
         run: |
           set -euo pipefail
+          # Closed while building: no Lab build was published, so don't say one is ready.
+          if [ "$(gh api "repos/$REPO/pulls/$PR" --jq '.state' 2>/dev/null || echo unknown)" = "closed" ]; then
+            echo "PR #$PR is closed; no comment."; exit 0
+          fi
           MARKER="<!-- bbh-lab-build -->"
           URL="https://github.com/$REPO/releases/tag/preview-pr-$PR"
           if [ "$APP_CHANGED" = "true" ]; then

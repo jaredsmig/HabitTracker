@@ -184,6 +184,8 @@ enum class GoalBasis {
     MEDIAN,
     /** Beat recent: the floor, because the median was too low or there wasn't enough of it. */
     FLOOR,
+    /** The calorie limit typed for that day on Today (Cronometer's number). */
+    TYPED,
 }
 
 /** A day's goal and how it was reached. [median] is set for Beat recent when there was enough history. */
@@ -258,14 +260,15 @@ object Targets {
         date: LocalDate? = day?.date,
         history: Map<LocalDate, HealthDay> = emptyMap(),
     ): List<TargetProgress> =
-        targets.filter { it.judged }.map { t ->
+        targets.filter { it.judged || typedFor(it, day) != null }.map { t ->
             val value: Double? = when (t.kind) {
                 TargetKind.STEPS -> day?.steps?.toDouble()
                 TargetKind.CALORIES_MAX -> day?.caloriesIn
                 TargetKind.ACTIVE_MINUTES -> day?.exerciseMinutes?.takeIf { it > 0 }?.toDouble()
                 TargetKind.ACTIVE_CALORIES -> day?.activeCalories
             }
-            val dayGoal = if (date == null) DayGoal(t.goal, GoalBasis.FIXED) else goalDetail(t, date, history)
+            val dayGoal = typedFor(t, day)?.let { DayGoal(it, GoalBasis.TYPED) }
+                ?: if (date == null) DayGoal(t.goal, GoalBasis.FIXED) else goalDetail(t, date, history)
             val goal = dayGoal.goal
             val hit = when {
                 value == null -> false
@@ -282,6 +285,19 @@ object Targets {
      * The goal [target] asks for on [date]. Worked out from the stored settings and the health
      * history alone, so replaying the past gives every day the goal it had at the time.
      */
+    /** The calorie limit typed for [day], when [t] is the calorie target and it is switched on. */
+    private fun typedFor(t: Target, day: HealthDay?): Int? =
+        day?.typedCalories?.takeIf { t.kind == TargetKind.CALORIES_MAX && t.enabled }
+
+    /** Lowest and highest calorie limit the Today box accepts. */
+    const val TYPED_MIN = 500
+    const val TYPED_MAX = 9_999
+
+    /** A typed calorie limit ("2,140" is fine), or null when it isn't a number in range. */
+    fun parseTyped(text: String): Int? =
+        text.filter { it.isDigit() || it == ',' || it == ' ' }.takeIf { it.length == text.length }
+            ?.filter { it.isDigit() }?.toIntOrNull()?.takeIf { it in TYPED_MIN..TYPED_MAX }
+
     fun goalFor(target: Target, date: LocalDate, history: Map<LocalDate, HealthDay>): Int =
         goalDetail(target, date, history).goal
 

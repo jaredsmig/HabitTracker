@@ -78,6 +78,12 @@ data class HealthDay(
      * before this existed); empty when entries arrived but none matched. See [Supplements].
      */
     val supplementsAt: Map<String, Int>? = null,
+    /**
+     * The calorie limit typed for this day (press and hold the calorie ring on Today), usually
+     * the number Cronometer gave after the morning weigh-in. Not Health Connect data: stored per
+     * date apart from it. Null: the calorie target's own setting decides.
+     */
+    val typedCalories: Int? = null,
 ) {
     /**
      * The date the least recently reconciled account was last reconciled, or null when an

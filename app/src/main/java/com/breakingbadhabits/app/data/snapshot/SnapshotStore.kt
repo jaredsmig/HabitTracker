@@ -26,6 +26,7 @@ class SnapshotStore @Inject constructor(
         healthDays = db.healthDays().all(),
         marks = db.dayMarks().all(),
         budgetDays = db.budgetDays().all(),
+        dayLimits = db.dayLimits().all(),
         pausedDays = settings.pausedDays.first().map { it.toString() }.sorted(),
         // The old field too, so an older build reading this still gets the nearest style.
         penaltyStyle = if (settings.difficulty.first() == Difficulty.KNOCKS) "CLASSIC" else "FORGIVING",
@@ -48,6 +49,7 @@ class SnapshotStore @Inject constructor(
             db.healthDays().deleteAll()
             db.dayMarks().deleteAll()
             db.budgetDays().deleteAll()
+            db.dayLimits().deleteAll()
             db.milestoneEntries().deleteAll()
             db.milestones().deleteAll()
             db.habits().deleteAll()
@@ -56,6 +58,7 @@ class SnapshotStore @Inject constructor(
             db.healthDays().upsertAll(snap.healthDays)
             db.dayMarks().upsertAll(snap.marks)
             db.budgetDays().upsertAll(snap.budgetDays)
+            db.dayLimits().upsertAll(snap.dayLimits)
             db.milestones().insertAll(snap.milestones)
             db.milestoneEntries().upsertAll(snap.milestoneEntries)
             // The Lift tab. The built-in exercises come back on their own when it opens.

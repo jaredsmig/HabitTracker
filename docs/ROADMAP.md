@@ -46,6 +46,9 @@ at a time.
   before it, plus a percentage, never below a floor). The calorie limit got its own modes (below). Choosing a
   mode records its start date (and a ramp its baseline), so past days keep the goal they had.
   Targets pay no XP (see Leveling below).
+- Today's calorie limit (approved): tap the calorie ring to open Cronometer; press and hold it to
+  type that day's limit (Cronometer's number after the weigh-in). It is stored per date and wins
+  over the mode for that day only, even on Show only; the next day goes back to the setting.
 - The calorie ring shows what's left by default ("Budget"), with a red overflow arc and a red
   warning on Today past the limit; "Eaten" (fills up) stays as a Look switch.
 - Calories have explicit modes (approved): Off, Show only (no goal; the default when nothing is

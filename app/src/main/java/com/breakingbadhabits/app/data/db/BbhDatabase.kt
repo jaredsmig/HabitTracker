@@ -9,11 +9,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         HabitEntity::class, CheckinEntity::class, HealthDayEntity::class, DayMarkEntity::class,
         BudgetDayEntity::class, MilestoneEntity::class, MilestoneEntryEntity::class,
+        // v11: a calorie limit typed for a day.
+        DayLimitEntity::class,
         // v7: the Lift tab.
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -22,6 +24,7 @@ abstract class BbhDatabase : RoomDatabase() {
     abstract fun healthDays(): HealthDayDao
     abstract fun dayMarks(): DayMarkDao
     abstract fun budgetDays(): BudgetDayDao
+    abstract fun dayLimits(): DayLimitDao
     abstract fun milestones(): MilestoneDao
     abstract fun milestoneEntries(): MilestoneEntryDao
     abstract fun lift(): LiftDao
@@ -121,6 +124,16 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `budget_days` ADD COLUMN `reopened` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** v11: a calorie limit typed for a day. Must match DayLimitEntity exactly. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `day_limits` (`date` TEXT NOT NULL, " +
+                        "`calories` INTEGER NOT NULL, PRIMARY KEY(`date`))"
+                )
             }
         }
 

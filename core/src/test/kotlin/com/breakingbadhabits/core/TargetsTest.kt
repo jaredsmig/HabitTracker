@@ -69,4 +69,51 @@ class TargetsTest {
         assertEquals(Target.defaults, Target.decode(null))
         assertEquals(Target.defaults, Target.decode("STEPS:lots:1;JUGGLING:3:1"))
     }
+
+    @Test fun `a calorie limit typed for the day wins over the setting, that day only`() {
+        val typed = HealthDay(mon, caloriesIn = 1_900.0, typedCalories = 1_850)
+        val p = Targets.evaluate(listOf(kcal), typed, dayOver = true, date = mon).single()
+        assertEquals(1_850, p.goal)
+        assertEquals(GoalBasis.TYPED, p.basis)
+        assertFalse(p.hit)
+        // The next day has no typed number: back to the setting.
+        val next = Targets.evaluate(listOf(kcal), HealthDay(mon.plusDays(1), caloriesIn = 1_900.0), true, mon.plusDays(1)).single()
+        assertEquals(2_200, next.goal)
+        assertEquals(GoalBasis.FIXED, next.basis)
+    }
+
+    @Test fun `a typed limit wins over a smart goal too`() {
+        val ramp = Target(TargetKind.CALORIES_MAX, 2_400, mode = GoalMode.RAMP, endGoal = 2_000,
+            endDate = mon.plusWeeks(4), baseline = 2_400, startDate = mon)
+        val p = Targets.evaluate(listOf(ramp), HealthDay(mon, typedCalories = 2_310), false, mon).single()
+        assertEquals(2_310, p.goal)
+        assertEquals(GoalBasis.TYPED, p.basis)
+    }
+
+    @Test fun `a typed limit turns on a limit for the day when calories are show only`() {
+        val showOnly = Target(TargetKind.CALORIES_MAX, 2_200, mode = GoalMode.SHOW_ONLY)
+        val p = Targets.evaluate(listOf(showOnly), HealthDay(mon, caloriesIn = 1_700.0, typedCalories = 1_800), true, mon).single()
+        assertEquals(1_800, p.goal)
+        assertTrue(p.hit)
+        // Without one, show only judges nothing.
+        assertTrue(Targets.evaluate(listOf(showOnly), HealthDay(mon, caloriesIn = 1_700.0), true, mon).isEmpty())
+        // A calorie target switched off stays off.
+        assertTrue(Targets.evaluate(listOf(kcal.copy(enabled = false)), HealthDay(mon, typedCalories = 1_800), true, mon).isEmpty())
+    }
+
+    @Test fun `a typed number only touches the calorie limit`() {
+        val p = Targets.evaluate(listOf(steps), HealthDay(mon, steps = 9_000, typedCalories = 1_800), false, mon).single()
+        assertEquals(10_000, p.goal)
+    }
+
+    @Test fun `typed limits are checked for a sensible range`() {
+        assertEquals(2_140, Targets.parseTyped("2140"))
+        assertEquals(2_140, Targets.parseTyped(" 2,140 "))
+        assertEquals(500, Targets.parseTyped("500"))
+        assertEquals(9_999, Targets.parseTyped("9999"))
+        assertEquals(null, Targets.parseTyped("499"))
+        assertEquals(null, Targets.parseTyped("10000"))
+        assertEquals(null, Targets.parseTyped("abc"))
+        assertEquals(null, Targets.parseTyped(""))
+    }
 }

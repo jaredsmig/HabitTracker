@@ -103,6 +103,17 @@ data class BudgetDayEntity(
 )
 
 /**
+ * A calorie limit typed for one day on Today (press and hold the calorie ring), usually what
+ * Cronometer gave after the morning weigh-in. One row per date; tomorrow simply has none.
+ */
+@Serializable
+@Entity(tableName = "day_limits")
+data class DayLimitEntity(
+    @PrimaryKey val date: String,
+    val calories: Int,
+)
+
+/**
  * A goal with a deadline (core: Milestone). Only the goal itself is stored: checkpoints and
  * payouts are worked out again from history every time, never saved.
  */

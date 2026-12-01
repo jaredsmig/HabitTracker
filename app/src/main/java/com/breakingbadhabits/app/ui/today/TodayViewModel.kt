@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.breakingbadhabits.core.Targets
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
@@ -155,6 +156,16 @@ class TodayViewModel @Inject constructor(
         Links.open(context, Links.CRONOMETER)?.let { _linkError.trySend("Cronometer: $it") }
     }
 
+    /**
+     * Set the calorie limit for [date] from the box behind a press and hold on the calorie ring.
+     * Blank clears it (the day goes back to the setting). False when it isn't a number in range.
+     */
+    fun setDayCalories(date: LocalDate, text: String): Boolean {
+        val value = if (text.isBlank()) null else Targets.parseTyped(text.trim()) ?: return false
+        viewModelScope.launch { repo.setTypedCalories(date, value) }
+        return true
+    }
+
     /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */
     private var lastUndo: (suspend () -> Unit)? = null
 
@@ -249,15 +260,17 @@ class TodayViewModel @Inject constructor(
         announce(game)
         val date = editing ?: game.ledger.today
         // Still-to-do first, then skipped and snoozed (moved to tomorrow included: the end row
-        // counts it as snoozed), then done — each group keeps your own order (sortedBy is stable).
+        // counts it as snoozed), then done, and last whatever isn't owed today (a weekly quest
+        // already done this week) — each group keeps your own order (sortedBy is stable).
         val grouped = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
             when {
+                row.notOwed -> 3
                 row.complete -> 2
                 row.skipped || row.snoozed || row.putAway -> 1
                 else -> 0
             }
         }
-        fun isOpen(row: HabitDay) = !(row.complete || row.putAway || row.skipped || row.snoozed)
+        fun isOpen(row: HabitDay) = !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed)
         // Unless you've dragged your own order: the still-to-do quests by the time you usually
         // do them, no-history ones after, automatic ones last. The rest keep their groups.
         val rows = if (manualOrder) grouped else UsualTime.order(

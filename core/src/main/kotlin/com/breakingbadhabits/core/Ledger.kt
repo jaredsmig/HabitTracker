@@ -69,6 +69,12 @@ data class HabitDay(
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
+    /**
+     * On the list but not owed this day: an N-a-week or N-a-month quest already done for its
+     * period (an automatic one keeps reading as done), or work on a day it isn't due. Today shows
+     * it last, and it isn't in the day's count or %.
+     */
+    val notOwed: Boolean get() = !due && progress > 0
     /** True when Health Connect, not a tap, is what completed it. */
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
