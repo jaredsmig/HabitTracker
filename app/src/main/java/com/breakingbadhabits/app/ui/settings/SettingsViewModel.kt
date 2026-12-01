@@ -165,6 +165,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setManualOrder(false) }
     }
 
+    /** Whether skipped and snoozed quests stay on Today's list. Off: tucked away (the default). */
+    val showParked: StateFlow<Boolean> =
+        settings.showParked.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setShowParked(show: Boolean) {
+        viewModelScope.launch { settings.setShowParked(show) }
+    }
+
     fun setPopupStyle(style: PopupStyle) {
         viewModelScope.launch { settings.setPopupStyle(style) }
     }

@@ -49,22 +49,22 @@ data class TodayUi(
     /** Every row for the day, finished ones included even while they're hidden: the detail view reads these. */
     val allRows: List<HabitDay> = emptyList(),
     /**
-     * Whether done, skipped and snoozed rows are left out of [rows] right now: the setting, unless
-     * the owner tapped "Show" on the row at the end of the list ([peeking]).
+     * Whether done rows are left out of [rows] right now: the setting (the eye button), unless the
+     * owner tapped "Show" on the done part of the row at the end of the list ([peeking]).
      */
     val hideCompleted: Boolean = true,
     /** The stored setting (the eye button), whatever the row at the end of the list did. */
     val hideSetting: Boolean = true,
-    /** Hidden rows are shown for now by the row at the end of the list; not stored. */
+    /** Done rows are shown for now by the row at the end of the list; not stored. */
     val peeking: Boolean = false,
-    /** Done quests left out of [rows] because they're hidden. */
-    val hiddenDone: Int = 0,
-    /** Skipped quests left out of [rows]. */
-    val hiddenSkipped: Int = 0,
-    /** Snoozed (or moved to tomorrow) quests left out of [rows]. */
-    val hiddenSnoozed: Int = 0,
-    /** Rows that hiding would tuck away (done, skipped, snoozed), shown or not. */
-    val hideable: Int = 0,
+    /** Whether skipped and snoozed (or moved) rows stay in [rows]: a stored setting, off by default. */
+    val showParked: Boolean = false,
+    /** Done quests for the day, shown or hidden: what the done part of the end row counts. */
+    val doneRows: Int = 0,
+    /** Skipped quests for the day, shown or hidden. */
+    val skippedRows: Int = 0,
+    /** Snoozed (or moved to tomorrow) quests for the day, shown or hidden. */
+    val snoozedRows: Int = 0,
     /** Counts for the header, taken before hiding anything. */
     val doneCount: Int = 0,
     val dueCount: Int = 0,
@@ -178,8 +178,8 @@ class TodayViewModel @Inject constructor(
     private val hideCompleted = settingsRepo.hideCompleted
 
     /**
-     * "Show" on the row at the end of the list: the tucked-away rows, for now. Not stored, so the
-     * list is tidy again next time; the eye button is the lasting choice.
+     * "Show" on the done part of the row at the end of the list: the done rows, for now. Not
+     * stored, so the list is tidy again next time; the eye button is the lasting choice.
      */
     private val peek = MutableStateFlow(false)
 
@@ -189,7 +189,7 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { settingsRepo.setHideCompleted(hide) }
     }
 
-    /** The row at the end of the list: show the hidden rows for now, or tuck them away again. */
+    /** The done part of the row at the end of the list: show done rows for now, or tuck them away again. */
     fun showHidden(show: Boolean) {
         if (show) {
             peek.value = true
@@ -199,6 +199,14 @@ class TodayViewModel @Inject constructor(
             // Shown because the setting is off: "Hide" turns it back on.
             setHideCompleted(true)
         }
+    }
+
+    /**
+     * The skipped & snoozed part of the row at the end of the list: a lasting choice, the same
+     * one as in Settings → Look.
+     */
+    fun setShowParked(show: Boolean) {
+        viewModelScope.launch { settingsRepo.setShowParked(show) }
     }
 
     /** Pause or unpause a day still to come, from the Coming up sheet. */
@@ -233,17 +241,19 @@ class TodayViewModel @Inject constructor(
     /** The order setting as last seen, for [reorder]. */
     private var manual = false
 
-    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted, peek, settingsRepo.manualOrder) { game, setting, peeking, manualOrder ->
+    val ui: StateFlow<TodayUi> = combine(
+        repo.state, hideCompleted, peek, settingsRepo.manualOrder, settingsRepo.showParked,
+    ) { game, setting, peeking, manualOrder, showParked ->
         manual = manualOrder
         val hide = setting && !peeking
         announce(game)
         val date = editing ?: game.ledger.today
-        // Still-to-do first, then skipped, then done and put-away (snoozed or moved to tomorrow:
-        // off the board, like done) — each group keeps your own order (sortedBy is stable).
+        // Still-to-do first, then skipped and snoozed (moved to tomorrow included: the end row
+        // counts it as snoozed), then done — each group keeps your own order (sortedBy is stable).
         val grouped = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
             when {
-                row.complete || row.putAway -> 2
-                row.skipped || row.snoozed -> 1
+                row.complete -> 2
+                row.skipped || row.snoozed || row.putAway -> 1
                 else -> 0
             }
         }
@@ -263,21 +273,24 @@ class TodayViewModel @Inject constructor(
             val since = Ledger.periodStartFor(h.schedule, date, h.createdOn)
             h.autoRule.status(day, row.target, since)?.let { h.id to it }
         }.toMap()
-        // Done, skipped and snoozed (or moved) are tucked away together: what's left is the to-do.
-        fun tucked(row: HabitDay) = row.complete || row.putAway || row.skipped || row.snoozed
+        // Done rows and parked rows (skipped, snoozed or moved) are tucked away separately: the
+        // eye button and the done part of the end row for done, a setting for the parked ones.
+        // A row is never both: complete means not skipped and not snoozed.
+        fun parked(row: HabitDay) = !row.complete && (row.skipped || row.snoozed || row.putAway)
+        fun tucked(row: HabitDay) = (hide && row.complete) || (!showParked && parked(row))
         TodayUi(
             autoStatus = status,
             manualOrder = manualOrder,
             game = game, date = date,
-            rows = if (hide) rows.filterNot(::tucked) else rows,
+            rows = rows.filterNot(::tucked),
             allRows = rows,
             hideCompleted = hide,
             hideSetting = setting,
             peeking = peeking && setting,
-            hiddenDone = if (hide) rows.count { it.complete } else 0,
-            hiddenSkipped = if (hide) rows.count { it.skipped } else 0,
-            hiddenSnoozed = if (hide) rows.count { !it.complete && !it.skipped && it.snoozed } else 0,
-            hideable = rows.count(::tucked),
+            showParked = showParked,
+            doneRows = rows.count { it.complete },
+            skippedRows = rows.count { it.skipped },
+            snoozedRows = rows.count { !it.complete && !it.skipped && (it.snoozed || it.putAway) },
             doneCount = done,
             // The count is what today's % is worked out on: skipped quests stay in it (they pay
             // nothing, so they count as not done); a flexible quest sliding, a snoozed one or a

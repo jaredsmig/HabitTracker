@@ -71,6 +71,7 @@ class SettingsRepository @Inject constructor(
         val targetStyle = stringPreferencesKey("target_style")
         val calorieRing = stringPreferencesKey("calorie_ring")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val showParked = booleanPreferencesKey("show_parked")
         val manualOrder = booleanPreferencesKey("manual_order")
         val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
@@ -250,13 +251,24 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
-     * Whether done, skipped and snoozed quests are tucked away on Today. On unless the owner turned
+     * Whether done quests are tucked away on Today (the eye button). On unless the owner turned
      * it off: an install that never touched the eye button has nothing stored and gets the default.
      */
     val hideCompleted: Flow<Boolean> = context.dataStore.data.map { it[Keys.hideCompleted] ?: true }
 
     suspend fun setHideCompleted(hide: Boolean) {
         context.dataStore.edit { it[Keys.hideCompleted] = hide }
+    }
+
+    /**
+     * Whether skipped and snoozed (or moved to tomorrow) quests stay on Today's list. Off by
+     * default: they're tucked away, as they always were. Set from the row at the end of Today's
+     * list or Settings → Look.
+     */
+    val showParked: Flow<Boolean> = context.dataStore.data.map { it[Keys.showParked] ?: false }
+
+    suspend fun setShowParked(show: Boolean) {
+        context.dataStore.edit { it[Keys.showParked] = show }
     }
 
     /**
