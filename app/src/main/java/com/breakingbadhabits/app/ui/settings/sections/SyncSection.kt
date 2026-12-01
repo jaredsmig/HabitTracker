@@ -168,10 +168,15 @@ private fun HealthPanel(vm: SettingsViewModel, report: SyncReport?) {
     }
 }
 
-/** Today's food records exactly as they arrived: time, name, kcal and the app that sent them. */
+/**
+ * Today's food from Cronometer: the day's total, and behind a tap each nutrition entry exactly as
+ * it arrived (time, name, kcal), which is how the vitamin quest's name is set up. Read live by
+ * the last sync and held in memory only; never stored.
+ */
 @Composable
 private fun FoodPanel(vm: SettingsViewModel) {
     val food by vm.todayFood.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
     SystemPanel(
         Modifier.fillMaxWidth(), title = "TODAY'S FOOD FROM CRONOMETER",
         info = "Each record exactly as it arrived. Cronometer doesn't send meal names to Health Connect, so the " +
@@ -185,18 +190,28 @@ private fun FoodPanel(vm: SettingsViewModel) {
             LabelWithInfo("${food.size} record${if (food.size == 1) "" else "s"} · %,.0f kcal".format(kcal),
                 "Records with no calories (a vitamin, say) don't count as food.",
                 fontWeight = FontWeight.Bold, infoTitle = "What counts")
-            val fmt = DateTimeFormatter.ofPattern("h:mm a")
-            food.take(60).forEach { e ->
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).background(Bbh.Surface2)
-                        .padding(horizontal = Space.sm, vertical = Space.xs),
-                ) {
-                    Text(
-                        listOf(e.time.format(fmt), e.name?.takeIf { it.isNotBlank() } ?: "(no name)",
-                            e.kcal?.let { "%,.0f kcal".format(it) } ?: "no kcal").joinToString(" · "),
-                        style = BbhType.BodySmall,
-                    )
-                    Text("from ${e.source}", style = BbhType.Caption, color = Bbh.Muted)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                LabelWithInfo(
+                    "Today's nutrition entries",
+                    "For setting up the vitamin quest: its name must match the name shown here. " +
+                        "\"(no name)\" means Cronometer sent none, and then a name can't match.",
+                    Modifier.weight(1f), style = BbhType.BodySmall, fontWeight = FontWeight.SemiBold,
+                )
+                androidx.compose.material3.TextButton(onClick = { open = !open }) { Text(if (open) "Hide" else "Show") }
+            }
+            if (open) {
+                val fmt = DateTimeFormatter.ofPattern("h:mm a")
+                food.take(60).forEach { e ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).background(Bbh.Surface2)
+                            .padding(horizontal = Space.sm, vertical = Space.xs),
+                    ) {
+                        Text(
+                            listOf(e.time.format(fmt), e.name?.takeIf { it.isNotBlank() } ?: "(no name)",
+                                e.kcal?.let { "%,.0f kcal".format(it) } ?: "no kcal").joinToString(" · "),
+                            style = BbhType.BodySmall,
+                        )
+                    }
                 }
             }
         }

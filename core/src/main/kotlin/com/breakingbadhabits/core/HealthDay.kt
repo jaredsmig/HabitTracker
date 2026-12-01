@@ -72,6 +72,12 @@ data class HealthDay(
      */
     val liftWorkouts: Int = 0,
     val liftRoutines: Set<Long> = emptySet(),
+    /**
+     * Vitamin quests ([AutoRule.SupplementLogged]) matched that day: rule key → minute of the
+     * first matching entry. Null when no nutrition entry at all arrived (or the day was synced
+     * before this existed); empty when entries arrived but none matched. See [Supplements].
+     */
+    val supplementsAt: Map<String, Int>? = null,
 ) {
     /**
      * The date the least recently reconciled account was last reconciled, or null when an
@@ -82,6 +88,10 @@ data class HealthDay(
 
     /** Some food with calories was logged that day. A vitamin alone doesn't count. */
     val foodLogged: Boolean get() = (caloriesIn ?: 0.0) > 0.0
+
+    /** Whether any nutrition entry arrived for the day, a zero-kcal vitamin included. */
+    val nutritionReported: Boolean
+        get() = supplementsAt != null || caloriesIn != null || mealsLogged > 0
 
     /**
      * Whether Health Connect delivered anything at all for the day. A day with steps but no

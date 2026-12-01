@@ -8,6 +8,10 @@ import com.breakingbadhabits.app.data.budget.YnabAccount
 import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.app.data.video.YoutubeRepository
 import com.breakingbadhabits.core.LinkSpec
+import com.breakingbadhabits.core.KnownLinks
+import com.breakingbadhabits.core.NutritionEntry
+import com.breakingbadhabits.app.data.health.HealthConnectManager
+import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.core.VideoLength
 import com.breakingbadhabits.core.YouTubeChannel
 import com.breakingbadhabits.app.data.lift.LiftRepository
@@ -42,6 +46,7 @@ enum class AutoKind(val label: String) {
     YNAB_CLEAN("YNAB: categorized & covered"),
     YNAB_RECONCILED("YNAB: accounts reconciled"),
     LIFT("Workout logged in Lift"),
+    SUPPLEMENT("Vitamin / supplement (Health Connect)"),
 }
 
 /** What a quest's open button does, as the editor's Link picker offers it. */
@@ -81,6 +86,8 @@ data class EditForm(
     val channel: String = "",
     /** The picker's default length; null asks each time. */
     val videoLength: VideoLength? = null,
+    /** Vitamin quests only: what the nutrition entry's name must contain. */
+    val suppName: String = "",
     /** Lift quests only: the routine a workout must come from; null means any workout. */
     val liftRoutine: Long? = null,
     val createdOn: LocalDate = LocalDate.now(),
@@ -92,6 +99,7 @@ data class EditForm(
             (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES ||
                 (autoNumber.toIntOrNull() ?: 0) > 0) &&
             (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty()) &&
+            (autoKind != AutoKind.SUPPLEMENT || suppName.isNotBlank()) &&
             (linkKind != LinkKind.VIDEO || YouTubeChannel.normalize(channel) != null)
 
     /** The link as it will be stored (see core LinkSpec), or null for none. */
@@ -118,8 +126,17 @@ class EditHabitViewModel @Inject constructor(
     private val ynab: YnabRepository,
     private val youtube: YoutubeRepository,
     lift: LiftRepository,
+    private val health: HealthConnectManager,
+    private val syncCenter: SyncCenter,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** Today's nutrition entries (memory only), for the vitamin quest's live preview. */
+    val todayEntries: StateFlow<List<NutritionEntry>> =
+        health.todayFood.map { list -> list.map { it.asEntry } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Recent entry names from Health Connect (memory only): one-tap fills for the name field. */
+    val recentNames: StateFlow<List<String>> = health.recentNames
+
     /** Lift routines to pick from for a "Workout logged" quest, as (id, name). */
     val liftRoutines: StateFlow<List<Pair<Long, String>>> =
         lift.routines.map { rs -> rs.map { it.id to it.name } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -178,6 +195,7 @@ class EditHabitViewModel @Inject constructor(
                     AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
                     is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
                     is AutoRule.WorkoutLogged -> AutoKind.LIFT
+                    is AutoRule.SupplementLogged -> AutoKind.SUPPLEMENT
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
@@ -188,6 +206,7 @@ class EditHabitViewModel @Inject constructor(
                 handToo = h.handToo,
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
+                suppName = (h.autoRule as? AutoRule.SupplementLogged)?.nameContains.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
             ).withLink(h.link)
@@ -216,6 +235,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
             AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
             AutoKind.LIFT -> AutoRule.WorkoutLogged(f.liftRoutine)
+            AutoKind.SUPPLEMENT -> AutoRule.SupplementLogged(f.suppName.trim())
         }
         val habit = Habit(
             id = f.id,
@@ -233,8 +253,23 @@ class EditHabitViewModel @Inject constructor(
         )
         viewModelScope.launch {
             repo.save(habit)
+            // A vitamin quest's matches are worked out at sync time: sync now, so the last two
+            // weeks and today get them (it runs in its own scope, past this screen).
+            if (auto is AutoRule.SupplementLogged && auto != original?.autoRule) syncCenter.syncNow()
             onDone()
         }
+    }
+
+    /**
+     * Picks the vitamin quest: links Cronometer when there's no link yet, and reads Health
+     * Connect once if nothing has been read since the app opened, so today's names are there.
+     */
+    fun chooseSupplement() {
+        edit { f ->
+            val linked = if (f.linkKind == LinkKind.NONE) f.withLink(KnownLinks.CRONOMETER) else f
+            linked.copy(autoKind = AutoKind.SUPPLEMENT)
+        }
+        if (health.report.value == null) syncCenter.syncNow()
     }
 
     fun delete(onDone: () -> Unit) {

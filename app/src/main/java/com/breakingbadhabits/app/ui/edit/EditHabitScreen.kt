@@ -53,7 +53,9 @@ import com.breakingbadhabits.app.ui.components.Stepper
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.Supplements
 import com.breakingbadhabits.core.Schedule
 import java.time.DayOfWeek
 import java.time.format.TextStyle
@@ -146,10 +148,16 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     // Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
                     // uses it still shows its choice, so it can be kept or changed.
                     AutoKind.entries.filter { it != AutoKind.LIFT || Features.LIFT_ENABLED || f.autoKind == it }.forEach { k ->
-                        FilterChip(selected = f.autoKind == k, onClick = { vm.edit { it.copy(autoKind = k) } },
+                        FilterChip(selected = f.autoKind == k,
+                            onClick = { if (k == AutoKind.SUPPLEMENT) vm.chooseSupplement() else vm.edit { it.copy(autoKind = k) } },
                             label = { Text(k.label) })
                     }
                 }
+                // A vitamin-sounding quest with no auto rule yet: one tap makes it complete itself.
+                if (f.autoKind == AutoKind.NONE && Supplements.soundsLikeSupplement(f.name)) {
+                    OutlinedButton(onClick = { vm.chooseSupplement() }) { Text("Complete it when logged in Cronometer") }
+                }
+                if (f.autoKind == AutoKind.SUPPLEMENT) SupplementFields(f, vm)
                 if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES) {
                     OutlinedTextField(
                         f.autoNumber, { v -> vm.edit { it.copy(autoNumber = v.filter(Char::isDigit).take(6)) } },
@@ -292,6 +300,41 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(onDone) }) { Text("Remove", color = Bbh.Heat) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             containerColor = Bbh.Surface1,
+        )
+    }
+}
+
+/**
+ * The vitamin quest's one field: what the entry's name must contain. Names Health Connect sent
+ * recently are offered as one-tap fills, and a line says whether today's entries match.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SupplementFields(f: EditForm, vm: EditHabitViewModel) {
+    val today by vm.todayEntries.collectAsStateWithLifecycle()
+    val names by vm.recentNames.collectAsStateWithLifecycle()
+    HintLine("Completes when Cronometer sends it", "Log the vitamin in Cronometer as usual. When Health Connect " +
+        "has an entry for the day whose name contains this text (any letter case), the quest completes itself. " +
+        "Settings → Sync & connections shows today's entries as they arrive.")
+    OutlinedTextField(
+        f.suppName, { v -> vm.edit { it.copy(suppName = v.take(80)) } },
+        label = { Text("Name contains") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
+    if (names.isNotEmpty()) {
+        Text("Recent entries from Health Connect:", color = Bbh.TextDim, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            names.forEach { n ->
+                FilterChip(selected = f.suppName.trim().equals(n, ignoreCase = true),
+                    onClick = { vm.edit { it.copy(suppName = n) } }, label = { Text(n) })
+            }
+        }
+    }
+    val name = f.suppName.trim()
+    if (name.isNotEmpty()) {
+        val at = AutoRule.SupplementLogged(name).firstMatch(today)
+        Text(
+            at?.let { "Today: matched at " + Supplements.clock(it) } ?: "Today: no match",
+            color = if (at != null) Bbh.Text else Bbh.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         )
     }
 }

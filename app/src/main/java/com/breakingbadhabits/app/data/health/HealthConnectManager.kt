@@ -18,8 +18,13 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.toEntity
+import com.breakingbadhabits.app.data.db.toHealthDay
+import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.ExerciseKind
+import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HealthDay
+import com.breakingbadhabits.core.NutritionEntry
+import com.breakingbadhabits.core.Supplements
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +50,9 @@ data class FoodEntry(
     val kcal: Double?,
     /** Package of the app that wrote it. */
     val source: String,
-)
+) {
+    val asEntry: NutritionEntry get() = NutritionEntry(time.hour * 60 + time.minute, name, kcal)
+}
 
 /** What the last sync saw, so the Vitals screen can say exactly what happened. */
 data class SyncReport(
@@ -115,6 +122,13 @@ class HealthConnectManager @Inject constructor(
     private val _todayFood = MutableStateFlow<List<FoodEntry>>(emptyList())
     /** Today's raw nutrition records from the last sync: shows how the source app reports meals. */
     val todayFood: StateFlow<List<FoodEntry>> = _todayFood.asStateFlow()
+
+    private val _recentNames = MutableStateFlow<List<String>>(emptyList())
+    /**
+     * Entry names from the synced days, most recent first: one-tap suggestions for the vitamin
+     * quest's name. Memory only, like [todayFood]; never stored.
+     */
+    val recentNames: StateFlow<List<String>> = _recentNames.asStateFlow()
 
     private val _report = MutableStateFlow<SyncReport?>(null)
     val report: StateFlow<SyncReport?> = _report.asStateFlow()
@@ -223,9 +237,29 @@ class HealthConnectManager @Inject constructor(
                             source = r.metadata.dataOrigin.packageName,
                         )
                     }
-                meals.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
-                    val current = byDay[date] ?: return@forEach
-                    byDay[date] = current.copy(mealsLogged = foodEntries(records))
+                fun entry(r: NutritionRecord): NutritionEntry {
+                    val t = r.startTime.atZone(zone).toLocalTime()
+                    return NutritionEntry(t.hour * 60 + t.minute, r.name, r.energy?.inKilocalories)
+                }
+                _recentNames.value = Supplements.nameSuggestions(meals.map { it.startTime.atZone(zone).toLocalDate() to entry(it) })
+                // The vitamin quests: only whether each matched and when is kept, never the names.
+                val watched = runCatching {
+                    db.habits().all().map { HabitCodec.decodeAutoRule(it.autoRule) }
+                        .filterIsInstance<AutoRule.SupplementLogged>()
+                }.getOrDefault(emptyList())
+                val watchedKeys = watched.map { it.key }.toSet()
+                val stored = db.healthDays().all().associate { it.date to it.toHealthDay().supplementsAt }
+                val byDate = meals.groupBy { it.startTime.atZone(zone).toLocalDate() }
+                byDay.keys.toList().forEach { date ->
+                    val records = byDate[date].orEmpty()
+                    val current = byDay.getValue(date)
+                    byDay[date] = current.copy(
+                        mealsLogged = foodEntries(records),
+                        supplementsAt = Supplements.merge(
+                            stored[date.toString()], Supplements.firstMatches(records.map(::entry), watched),
+                            watchedKeys, hadEntries = records.isNotEmpty(),
+                        ),
+                    )
                 }
             }
 

@@ -129,10 +129,11 @@ object KnownLinks {
      */
     const val PIANOTE = "app:com.drumeo|https://www.pianote.com"
     const val YOGA_WITH_ADRIENE = "yt:@yogawithadriene"
+    const val CRONOMETER = "app:com.cronometer.android.gold|https://cronometer.com"
 
     val apps: List<Known> = listOf(
         Known("Duolingo", "app:com.duolingo|https://www.duolingo.com/learn"),
-        Known("Cronometer", "app:com.cronometer.android.gold|https://cronometer.com"),
+        Known("Cronometer", CRONOMETER),
         Known("YNAB", "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Known("Pianote", PIANOTE),
         Known("Darebee (web)", "https://darebee.com"),
@@ -154,6 +155,7 @@ object KnownLinks {
         return when {
             "piano" in n -> Suggestion("Link to Pianote", PIANOTE)
             "yoga" in n -> Suggestion("Pick Yoga With Adriene videos", YOGA_WITH_ADRIENE)
+            Supplements.soundsLikeSupplement(name) -> Suggestion("Link to Cronometer", CRONOMETER)
             else -> null
         }
     }

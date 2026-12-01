@@ -59,6 +59,11 @@ data class HealthDayEntity(
     val syncedAt: Long = 0,
     /** Added in v3. */
     val activeCalories: Double? = null,
+    /**
+     * Added in v9: which vitamin quests matched that day and when (core Supplements.encode):
+     * rule keys and minutes only, never food names or amounts. Null: no nutrition entries.
+     */
+    val supplements: String? = null,
 )
 
 /** A skip or snooze of one habit on one day (core: DayMark). One row per (habit, day). */
