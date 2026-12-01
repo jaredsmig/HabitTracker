@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.breakingbadhabits.core.Targets
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
@@ -153,6 +154,16 @@ class TodayViewModel @Inject constructor(
     /** Opens Cronometer (the Gold app or any sibling), or its website when it isn't installed. */
     fun openCronometer() {
         Links.open(context, Links.CRONOMETER)?.let { _linkError.trySend("Cronometer: $it") }
+    }
+
+    /**
+     * Set the calorie limit for [date] from the box behind a press and hold on the calorie ring.
+     * Blank clears it (the day goes back to the setting). False when it isn't a number in range.
+     */
+    fun setDayCalories(date: LocalDate, text: String): Boolean {
+        val value = if (text.isBlank()) null else Targets.parseTyped(text.trim()) ?: return false
+        viewModelScope.launch { repo.setTypedCalories(date, value) }
+        return true
     }
 
     /** How to take back the last check, skip or snooze; the popup's Undo button runs it. */

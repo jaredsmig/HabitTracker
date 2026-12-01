@@ -126,6 +126,27 @@ interface BudgetDayDao {
 }
 
 @Dao
+interface DayLimitDao {
+    @Query("SELECT * FROM day_limits")
+    fun observeAll(): Flow<List<DayLimitEntity>>
+
+    @Query("SELECT * FROM day_limits")
+    suspend fun all(): List<DayLimitEntity>
+
+    @Upsert
+    suspend fun upsert(limit: DayLimitEntity)
+
+    @Upsert
+    suspend fun upsertAll(limits: List<DayLimitEntity>)
+
+    @Query("DELETE FROM day_limits WHERE date = :date")
+    suspend fun delete(date: String)
+
+    @Query("DELETE FROM day_limits")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface MilestoneDao {
     @Query("SELECT * FROM milestones ORDER BY dueDate, id")
     fun observeAll(): Flow<List<MilestoneEntity>>

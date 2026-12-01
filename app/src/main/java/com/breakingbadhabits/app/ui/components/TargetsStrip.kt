@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package com.breakingbadhabits.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
@@ -5,7 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +59,8 @@ data class FoodLogged(val kcal: Double?)
  * Health Connect. The calorie limit can instead show what's left ([CalorieRingStyle.BUDGET]): full
  * in the morning, draining as food is logged, red past the limit. With no limit set, [food] shows
  * what was logged instead. Tapping the calorie ring or the food tile runs [onCalories] (Today opens
- * Cronometer). Smart goals get a line saying where the day's number came from.
+ * Cronometer); pressing and holding it runs [onCaloriesHold] (Today asks for the day's limit).
+ * Smart goals, and a limit typed for the day, get a line saying where the day's number came from.
  */
 @Composable
 fun TargetsStrip(
@@ -66,49 +70,52 @@ fun TargetsStrip(
     calorieStyle: CalorieRingStyle = CalorieRingStyle.BUDGET,
     food: FoodLogged? = null,
     onCalories: (() -> Unit)? = null,
+    onCaloriesHold: (() -> Unit)? = null,
 ) {
     if (targets.isEmpty() && food == null) return
     fun budget(p: TargetProgress) = p.target.kind.atMost && calorieStyle == CalorieRingStyle.BUDGET
     fun tap(p: TargetProgress) = if (p.target.kind == TargetKind.CALORIES_MAX) onCalories else null
+    fun hold(p: TargetProgress) = if (p.target.kind == TargetKind.CALORIES_MAX) onCaloriesHold else null
     // The food tile sits where the calorie ring would: after steps when steps are shown.
     val foodAt = if (targets.firstOrNull()?.target?.kind == TargetKind.STEPS) 1 else 0
     BbhCard(modifier.fillMaxWidth(), contentPadding = Space.md, spacing = Space.sm) {
         when (style) {
             TargetStyle.RINGS -> {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    if (food != null && foodAt == 0) FoodRing(food, onCalories, Modifier.weight(1f))
+                    if (food != null && foodAt == 0) FoodRing(food, onCalories, onCaloriesHold, Modifier.weight(1f))
                     targets.forEachIndexed { i, p ->
-                        if (budget(p)) BudgetRing(p, Modifier.weight(1f), tap(p)) else Ring(p, Modifier.weight(1f), tap(p))
-                        if (food != null && foodAt == i + 1) FoodRing(food, onCalories, Modifier.weight(1f))
+                        if (budget(p)) BudgetRing(p, Modifier.weight(1f), tap(p), hold(p)) else Ring(p, Modifier.weight(1f), tap(p), hold(p))
+                        if (food != null && foodAt == i + 1) FoodRing(food, onCalories, onCaloriesHold, Modifier.weight(1f))
                     }
                 }
                 // Under the rings there's no room beside each one, so a smart goal's line names it.
                 targets.forEach { p ->
-                    smartCaption(p)?.let { SmartCaption("${p.target.kind.label} $it") }
+                    goalCaption(p)?.let { SmartCaption("${p.target.kind.label} $it") }
                 }
             }
             TargetStyle.BARS -> {
-                if (food != null && foodAt == 0) FoodBar(food, onCalories)
+                if (food != null && foodAt == 0) FoodBar(food, onCalories, onCaloriesHold)
                 targets.forEachIndexed { i, p ->
-                    if (budget(p)) BudgetBar(p, tap(p)) else Bar(p, tap(p))
-                    if (food != null && foodAt == i + 1) FoodBar(food, onCalories)
+                    if (budget(p)) BudgetBar(p, tap(p), hold(p)) else Bar(p, tap(p), hold(p))
+                    if (food != null && foodAt == i + 1) FoodBar(food, onCalories, onCaloriesHold)
                 }
             }
         }
     }
 }
 
-private fun Modifier.tappable(onClick: (() -> Unit)?): Modifier =
-    if (onClick == null) this else clickable(onClick = onClick)
+private fun Modifier.tappable(onClick: (() -> Unit)?, onHold: (() -> Unit)? = null): Modifier =
+    if (onClick == null && onHold == null) this
+    else combinedClickable(onClick = onClick ?: {}, onLongClick = onHold)
 
 private fun foodText(food: FoodLogged): String =
     food.kcal?.takeIf { it > 0 }?.let { "🍽 %,d kcal logged".format(it.roundToInt()) } ?: "no food yet"
 
 /** The food tile in the rings row: what was logged today, no limit and no verdict. */
 @Composable
-private fun FoodRing(food: FoodLogged, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun FoodRing(food: FoodLogged, onClick: (() -> Unit)?, onHold: (() -> Unit)?, modifier: Modifier = Modifier) {
     val kcal = food.kcal?.takeIf { it > 0 }
-    Column(modifier.tappable(onClick), horizontalAlignment = Alignment.CenterHorizontally,
+    Column(modifier.tappable(onClick, onHold), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(Modifier.size(RingSize).clip(CircleShape).background(Bbh.Surface3), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -124,8 +131,8 @@ private fun FoodRing(food: FoodLogged, onClick: (() -> Unit)?, modifier: Modifie
 
 /** The food tile as a bar row. */
 @Composable
-private fun FoodBar(food: FoodLogged, onClick: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().tappable(onClick), verticalAlignment = Alignment.CenterVertically) {
+private fun FoodBar(food: FoodLogged, onClick: (() -> Unit)?, onHold: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().tappable(onClick, onHold), verticalAlignment = Alignment.CenterVertically) {
         Text("Food", Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(foodText(food), fontSize = 11.sp, color = Bbh.TextDim)
     }
@@ -177,8 +184,9 @@ private val shortDate = DateTimeFormatter.ofPattern("MMM d")
  * calorie limit "↘ 2,200 · ramping to 1,900 by Mar 1". Null for a Fixed target, and for a smart
  * one on a day before it started.
  */
-private fun smartCaption(p: TargetProgress): String? {
+private fun goalCaption(p: TargetProgress): String? {
     val t = p.target
+    if (p.basis == GoalBasis.TYPED) return "✎ %,d · typed for today".format(p.goal)
     if (!t.smart) return null
     val down = t.kind.atMost
     val arrow = if (down) "↘" else "↗"
@@ -186,7 +194,7 @@ private fun smartCaption(p: TargetProgress): String? {
     val floorName = if (down) "your \"never below\"" else "your floor"
     val goal = "%,d".format(p.goal)
     return when (p.basis) {
-        GoalBasis.FIXED -> null
+        GoalBasis.FIXED, GoalBasis.TYPED -> null
         GoalBasis.RAMPING -> "$arrow $goal · ramping to %,d by %s".format(t.endGoal ?: p.goal, t.endDate?.format(shortDate) ?: "")
         GoalBasis.RAMP_DONE -> "$arrow $goal · your ramp's end goal"
         GoalBasis.MEDIAN -> "$arrow $goal · your median %,d %s%d%%".format(p.median?.roundToInt() ?: 0, sign, t.pct)
@@ -210,11 +218,11 @@ private fun RingCanvas(arcs: DrawScope.(topLeft: Offset, arcSize: Size, stroke: 
 }
 
 @Composable
-private fun Ring(p: TargetProgress, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+private fun Ring(p: TargetProgress, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onHold: (() -> Unit)? = null) {
     val color = colorOf(p)
     val track = Bbh.Surface3
     val swept by animateFloatAsState(p.fraction.coerceIn(0f, 1f), tween(Motion.slow), label = "ring")
-    Column(modifier.tappable(onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.tappable(onClick, onHold), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(contentAlignment = Alignment.Center) {
             RingCanvas { topLeft, arcSize, stroke ->
                 drawArc(track, 0f, 360f, false, topLeft, arcSize, style = Stroke(stroke))
@@ -234,7 +242,7 @@ private fun Ring(p: TargetProgress, modifier: Modifier = Modifier, onClick: (() 
  * red arc grows clockwise from 12 o'clock by how far over (one lap at most).
  */
 @Composable
-private fun BudgetRing(p: TargetProgress, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+private fun BudgetRing(p: TargetProgress, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onHold: (() -> Unit)? = null) {
     val over = p.over
     val left by animateFloatAsState(p.leftFraction, tween(Motion.slow), label = "budgetLeft")
     val past by animateFloatAsState(p.overFraction, tween(Motion.slow), label = "budgetOver")
@@ -243,7 +251,7 @@ private fun BudgetRing(p: TargetProgress, modifier: Modifier = Modifier, onClick
     )
     val fill = if (p.hit) Bbh.Cash else Bbh.Crystal
     val heat = Bbh.Heat
-    Column(modifier.tappable(onClick), horizontalAlignment = Alignment.CenterHorizontally,
+    Column(modifier.tappable(onClick, onHold), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Box(contentAlignment = Alignment.Center) {
             RingCanvas { topLeft, arcSize, stroke ->
@@ -279,25 +287,25 @@ private fun budgetStatus(p: TargetProgress): String = when {
 }
 
 @Composable
-private fun Bar(p: TargetProgress, onClick: (() -> Unit)? = null) {
+private fun Bar(p: TargetProgress, onClick: (() -> Unit)? = null, onHold: (() -> Unit)? = null) {
     val color = colorOf(p)
-    Column(Modifier.tappable(onClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.tappable(onClick, onHold), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(p.target.kind.label, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text("${p.valueText} ${p.target.kind.unit} · ${status(p)}", fontSize = 11.sp,
                 color = if (p.hit || p.over) color else Bbh.TextDim)
         }
         MeterBar(p.fraction, color = color, height = 7.dp)
-        smartCaption(p)?.let { SmartCaption(it) }
+        goalCaption(p)?.let { SmartCaption(it) }
     }
 }
 
 /** The calorie limit as a budget bar: what's left drains to the left; past the limit it fills red. */
 @Composable
-private fun BudgetBar(p: TargetProgress, onClick: (() -> Unit)? = null) {
+private fun BudgetBar(p: TargetProgress, onClick: (() -> Unit)? = null, onHold: (() -> Unit)? = null) {
     val over = p.over
     val heat = Bbh.Heat
-    Column(Modifier.tappable(onClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.tappable(onClick, onHold), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(p.target.kind.label, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(
@@ -307,7 +315,7 @@ private fun BudgetBar(p: TargetProgress, onClick: (() -> Unit)? = null) {
             )
         }
         BudgetMeter(p.leftFraction, p.overFraction, if (p.hit) Bbh.Cash else Bbh.Crystal, height = 7.dp)
-        smartCaption(p)?.let { SmartCaption(it) }
+        goalCaption(p)?.let { SmartCaption(it) }
     }
 }
 

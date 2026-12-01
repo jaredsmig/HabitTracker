@@ -3,6 +3,7 @@ package com.breakingbadhabits.app.data
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
+import com.breakingbadhabits.app.data.db.DayLimitEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
@@ -72,6 +73,8 @@ class HabitRepository @Inject constructor(
         val budget: List<BudgetDayEntity>,
         /** Workouts finished in the Lift tab, per day (from the workouts table). */
         val lifts: Map<LocalDate, LiftDay> = emptyMap(),
+        /** Calorie limits typed for a day on Today. */
+        val limits: List<DayLimitEntity> = emptyList(),
     )
 
     private val inputs: Flow<Inputs> = combine(
@@ -83,7 +86,8 @@ class HabitRepository @Inject constructor(
             db.budgetDays().observeAll(),
         ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) },
         lift.liftDays,
-    ) { input, lifts -> input.copy(lifts = lifts) }
+        db.dayLimits().observeAll(),
+    ) { input, lifts, limits -> input.copy(lifts = lifts, limits = limits) }
 
     /** Milestones and their hand-entered values, already in core form. */
     private val milestoneInputs: Flow<Pair<List<Milestone>, List<MilestoneEntry>>> = combine(
@@ -118,6 +122,11 @@ class HabitRepository @Inject constructor(
                 reconciledOn = BudgetCheck.decodeReconciled(b.reconciled),
             )
         }
+        // So does a calorie limit typed for the day.
+        input.limits.forEach { l ->
+            val date = runCatching { LocalDate.parse(l.date) }.getOrNull() ?: return@forEach
+            health[date] = (health[date] ?: HealthDay(date)).copy(typedCalories = l.calories)
+        }
         // So do the Lift tab's finished workouts, for "Workout logged" quests.
         input.lifts.forEach { (date, l) ->
             health[date] = (health[date] ?: HealthDay(date)).copy(liftWorkouts = l.workouts, liftRoutines = l.routines)
@@ -144,6 +153,12 @@ class HabitRepository @Inject constructor(
     val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }
 
     suspend fun habit(id: Long): Habit? = db.habits().byId(id)?.toHabit()
+
+    /** Set the calorie limit for one day (Cronometer's number); null goes back to the setting. */
+    suspend fun setTypedCalories(date: LocalDate, calories: Int?) {
+        if (calories == null) db.dayLimits().delete(date.toString())
+        else db.dayLimits().upsert(DayLimitEntity(date.toString(), calories))
+    }
 
     /** Skip or snooze a habit for a day; null clears whichever was set. */
     suspend fun setMark(habitId: Long, date: LocalDate, kind: MarkKind?) {
