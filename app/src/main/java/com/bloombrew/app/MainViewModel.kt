@@ -37,7 +37,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store(app, github, fellow, drops, bottomless)
     val updates = Updates(app, github)
 
-    var tab by mutableStateOf(if (github.configured) Tab.COFFEES else Tab.SETTINGS)
+    var tab by mutableStateOf(Tab.COFFEES)
     var coffees by mutableStateOf(store.cached())
         private set
     var selectedId by mutableStateOf<String?>(null)
@@ -83,7 +83,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh(quiet: Boolean = false) = work("Refreshing…", quiet) {
-        if (!github.configured) return@work "Add your GitHub token in Settings first."
+        if (!github.configured) { coffees = store.cached(); return@work "Without a GitHub token, coffees stay on this phone and Claude can't see them yet. Add one in Settings." }
         coffees = store.refresh()
         null
     }

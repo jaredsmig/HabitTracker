@@ -109,7 +109,7 @@ fun AddScreen(vm: MainViewModel) {
 
         val canAdd = name.isNotBlank() || photo != null
         Button(
-            enabled = canAdd && vm.github.configured,
+            enabled = canAdd && (vm.github.configured || name.isNotBlank()),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 val id = if (name.isNotBlank()) CoffeeEntry.idFor(roaster, name)

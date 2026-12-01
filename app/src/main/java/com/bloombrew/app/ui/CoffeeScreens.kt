@@ -56,7 +56,8 @@ fun CoffeesScreen(vm: MainViewModel) {
         }
         if (vm.coffees.isEmpty()) {
             Text(
-                if (!vm.github.configured) "Start in Settings: add your GitHub token so Bloom can reach its inbox."
+                if (!vm.github.configured) "No coffees yet. Add one, or set up Bottomless in Settings. " +
+                    "Until a GitHub token is added (Settings), coffees stay on this phone and only Fellow Drops and Bloom's starter profiles are available; Claude designs once it can see them."
                 else "No coffees yet. Tap Add, or Bottomless to pull in your recent orders.",
                 style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 24.dp),
             )
