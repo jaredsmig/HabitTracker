@@ -1,0 +1,74 @@
+name: Bloom bootstrap build
+
+# TEMPORARY. Bloom's own repo couldn't be created from the Claude session that built it, so this
+# workflow builds the first production APK from a branch of another repo and publishes it as the
+# prerelease `bloom-bootstrap` there. Prereleases are invisible to that repo's own updater
+# (it reads releases/latest, which skips them, and its Lab list only reads preview-pr-* tags).
+# Delete this file once the code lives in jaredsmig/bloom-brew (see docs/MORNING.md).
+
+on:
+  push:
+    branches: ['ccr-4221f1a8-uv1kbn']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bloom-bootstrap
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout (full history; versionCode is the commit count)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --no-tags origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git fetch -q --unshallow origin "$GITHUB_SHA" 2>/dev/null || true
+
+      - name: Check for committed secrets
+        run: sh scripts/check-no-secrets.sh
+
+      - name: Use JDK 17
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - run: chmod +x ./gradlew
+
+      - name: Core tests
+        run: ./gradlew --no-daemon :core:test
+
+      - name: Build production APK
+        env:
+          BLOOM_REPO: jaredsmig/bloom-brew
+        run: |
+          set -euo pipefail
+          export VERSION_CODE="$(git rev-list --count HEAD)"
+          export VERSION_NAME="0.9.$VERSION_CODE"
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/Bloom.apk
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+
+      - name: Publish bloom-bootstrap prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NOTES="Bloom $VERSION_NAME, a one-time bootstrap build (from commit ${GITHUB_SHA::7}).
+
+          Install Bloom.apk on your phone. Once Bloom has its own repo, updates come from there.
+          Signed with a temporary key: the first build from Bloom's own repo needs one uninstall first."
+          gh release delete bloom-bootstrap --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" || true
+          gh release create bloom-bootstrap dist/Bloom.apk --repo "$GITHUB_REPOSITORY" \
+            --title "Bloom (bootstrap) $VERSION_NAME" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"

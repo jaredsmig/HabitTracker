@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bloom Lab: hazard yellow, so you never mix up the test app with the real one. -->
+    <color name="icon_background">#F2C200</color>
+    <color name="icon_petal">#2B1A12</color>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A coffee bean blooming: one bean with its center cut, inside the 72dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/icon_petal"
+        android:pathData="M54,30 C68,30 76,42 76,54 C76,68 66,78 54,78 C40,78 32,66 32,54 C32,40 42,30 54,30 Z" />
+    <path
+        android:fillColor="@color/icon_background"
+        android:pathData="M56,34 C48,42 52,50 50,56 C48,62 50,70 56,74 C53,74 49,73 47,70 C44,64 45,58 47,53 C49,47 46,40 51,35 C52,34.5 54,34 56,34 Z" />
+</vector>
