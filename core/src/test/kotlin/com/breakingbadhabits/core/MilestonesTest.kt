@@ -39,10 +39,17 @@ class MilestonesTest {
         assertEquals(202L, Milestones.payoutFor(day0, day0)) // never less than one day's worth
     }
 
-    @Test fun `a reward saved under the old, bigger numbers is cut to the cap`() {
-        assertEquals(400L, Milestones.capReward(8_100))
-        assertEquals(300L, Milestones.capReward(300))
-        assertEquals(1L, Milestones.capReward(0))
+    @Test fun `a reward saved under the old numbers is worked out again from its dates`() {
+        // 90 days under the old rule paid 7,700; the new rule pays 380.
+        assertEquals(380L, Milestones.resized(7_700, day0, d(90), extended = false))
+        // Already on the new rule: unchanged, so running it twice does nothing more.
+        assertEquals(380L, Milestones.resized(380, day0, d(90), extended = false))
+    }
+
+    @Test fun `an extension keeps what was left unpaid, but never more than its dates would pay`() {
+        assertEquals(260L, Milestones.resized(3_000, day0, d(30), extended = true))
+        assertEquals(120L, Milestones.resized(120, day0, d(30), extended = true))
+        assertEquals(1L, Milestones.resized(0, day0, d(30), extended = true))
     }
 
     @Test fun `progress works toward a lower or a higher target`() {

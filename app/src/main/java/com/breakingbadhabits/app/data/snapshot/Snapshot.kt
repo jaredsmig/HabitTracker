@@ -65,4 +65,9 @@ data class Snapshot(
      */
     /** Calorie limits typed for a day, added with database v11; older snapshots have none. */
     val dayLimits: List<DayLimitEntity> = emptyList(),
+    /**
+     * True once [milestones] carry rewards on the current rule (database v12). Older snapshots
+     * and backups have false, and their rewards are resized once as they load.
+     */
+    val rewardsResized: Boolean = false,
 )

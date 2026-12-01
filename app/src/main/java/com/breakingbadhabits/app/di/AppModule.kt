@@ -39,6 +39,7 @@ object AppModule {
                     BbhDatabase.MIGRATION_8_9,
                     BbhDatabase.MIGRATION_9_10,
                     BbhDatabase.MIGRATION_10_11,
+                    BbhDatabase.MIGRATION_11_12,
                 )
                 .build()
         }

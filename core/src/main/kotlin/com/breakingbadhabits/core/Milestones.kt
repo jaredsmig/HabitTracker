@@ -125,10 +125,15 @@ object Milestones {
     }
 
     /**
-     * A stored reward under today's cap. Rewards are saved when a milestone is made, so ones made
-     * under the old, bigger numbers are cut down when read: the replay then pays the new amount.
+     * A saved reward brought onto the current rule, once (database v12, and old backups when they
+     * are loaded). A milestone's own reward is worked out again from its dates. An extension is
+     * worth what the earlier one left unpaid, which can't be worked out from its own row, so it
+     * keeps that but never more than its dates would pay. Running it twice changes nothing.
      */
-    fun capReward(stored: Long): Long = stored.coerceIn(1, PAYOUT_MAX)
+    fun resized(stored: Long, start: LocalDate, due: LocalDate, extended: Boolean): Long {
+        val fresh = payoutFor(start, due)
+        return if (extended) stored.coerceIn(1, fresh) else fresh
+    }
 
     /**
      * What a missed milestone pays when its date passes: the share of the reward matching how

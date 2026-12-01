@@ -4,7 +4,6 @@ import com.breakingbadhabits.core.Checkin
 import com.breakingbadhabits.core.DayMark
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.Milestone
-import com.breakingbadhabits.core.Milestones
 import com.breakingbadhabits.core.MilestoneEntry
 import com.breakingbadhabits.core.MilestoneMeasure
 import com.breakingbadhabits.core.ExerciseKind
@@ -89,8 +88,7 @@ fun MilestoneEntity.toMilestone(): Milestone? {
         id = id, name = name, emoji = emoji, measure = kind,
         startValue = startValue, targetValue = targetValue,
         startDate = date(startDate), dueDate = date(dueDate),
-        // Rewards saved under the old, bigger numbers are read at today's cap.
-        unit = unit, habitId = habitId, rewardXp = Milestones.capReward(rewardXp), extendedFrom = extendedFrom,
+        unit = unit, habitId = habitId, rewardXp = rewardXp, extendedFrom = extendedFrom,
     )
 }
 
