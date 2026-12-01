@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.vitals
 
+import com.breakingbadhabits.app.ui.today.UpcomingSheet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,7 +113,7 @@ class VitalsViewModel @Inject constructor(
     health: HealthConnectManager,
     private val syncCenter: SyncCenter,
     repo: HabitRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     val status: StateFlow<HealthStatus> = health.status
     val sync: StateFlow<SyncStatus> =
@@ -145,6 +146,11 @@ class VitalsViewModel @Inject constructor(
     }
 
     fun syncNow() = syncCenter.syncNow()
+
+    /** Pause or unpause a day still to come, from the Coming up sheet. */
+    fun setDayPaused(date: LocalDate, pause: Boolean) {
+        viewModelScope.launch { settings.setDayPaused(date, pause) }
+    }
 }
 
 /**
@@ -158,6 +164,8 @@ fun VitalsScreen(
     onOpenSync: () -> Unit,
     /** Opens a past day's check-ins for editing (the Day summary's button). */
     onEditDay: (LocalDate) -> Unit,
+    /** Opens the quest editor, from a quest in Coming up. */
+    onEditQuest: (Long) -> Unit = {},
     vm: VitalsViewModel = hiltViewModel(),
 ) {
     val status by vm.status.collectAsStateWithLifecycle()
@@ -175,7 +183,7 @@ fun VitalsScreen(
         verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
         ScreenHeader("Stats", subtitle = "How you're doing over time", edge = 0.dp)
-        game?.let { g -> DayCalendarPanel(g.ledger, onPick = { picked = it.toString() }) }
+        game?.let { g -> DayCalendarPanel(g.ledger, g.habits, onPick = { picked = it.toString() }) }
         when (status) {
             HealthStatus.CONNECTED -> QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync)
             HealthStatus.NEEDS_PERMISSION -> SystemPanel(Modifier.fillMaxWidth(), title = "HEALTH CONNECT") {
@@ -230,7 +238,16 @@ fun VitalsScreen(
 
     val g = game
     val day = picked?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    if (g != null && day != null) {
+    if (g != null && day != null && day.isAfter(g.ledger.today)) {
+        // A day still to come: what it will ask for, read-only.
+        val delta = remember(g, day) { g.ledger.upcomingDelta(day, g.habits) }
+        if (delta != null) UpcomingSheet(
+            g.ledger.today, delta, paused = g.ledger.isPaused(day),
+            onSetPaused = { vm.setDayPaused(day, it) },
+            onEdit = { id -> picked = null; onEditQuest(id) },
+            onDismiss = { picked = null },
+        )
+    } else if (g != null && day != null) {
         val report = remember(g, day) { DayCalendar.report(g.ledger, g.health, day) }
         DaySummarySheet(
             report,

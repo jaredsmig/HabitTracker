@@ -64,6 +64,8 @@ data class HabitDay(
     val honestMiss: Boolean = false,
     /** With [honestMiss]: how many kcal over the limit the day went. */
     val overByKcal: Int? = null,
+    /** N a week / N a month: more days left in the period than sessions still needed. */
+    val periodSlack: Boolean = false,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -76,11 +78,15 @@ data class HabitDay(
     /** A set-day quest that can slide until its next day ([Schedule.Weekly.slides]). */
     val flexible: Boolean get() = setDays?.slides == true
 
+    /** N a week or N a month: counted over the period, judged on its last night. */
+    val periodQuest: Boolean get() = habit.schedule is Schedule.TimesPerWeek || habit.schedule is Schedule.TimesPerMonth
+
     /**
-     * Snooze, for a flexible quest: hide it from today's list, at no cost. It comes back tomorrow
-     * and can keep sliding until its next day. Offered on its day and on the days after.
+     * Snooze: hide it from today's list, at no cost; it comes back tomorrow. For a flexible quest
+     * (it keeps sliding until its next day), and for an N-a-week / N-a-month quest while the period
+     * has room for it (more days left than sessions needed).
      */
-    val canSnooze: Boolean get() = canSkip && !carried && flexible
+    val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete))
 
     /**
      * Move to tomorrow, for a deadline quest (set days, no sliding): for the rare day the day
@@ -208,7 +214,17 @@ class Ledger private constructor(
     val tonightLoss: Long = 0,
     /** Every replayed day's score, step by step, oldest first ([DayAudit]). Display only. */
     val audit: List<DayAudit> = emptyList(),
+    /**
+     * Sliding quests still open tonight, by habit, with the due day they slide from: earlier
+     * windows not yet settled, plus today's own due day if it is still undone. Read by [upcoming].
+     */
+    private val openSlides: Map<Long, LocalDate> = emptyMap(),
+    /** Every pause day, past and planned, as the replay was given them. Read by [isPaused]. */
+    private val pausedDays: Set<LocalDate> = emptySet(),
 ) {
+    /** Whether [date] is a pause day: one already replayed, or one planned ahead. */
+    fun isPaused(date: LocalDate): Boolean = date in pausedDays
+
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
     val heatLevel: HeatLevel get() = HeatLevel.of(heat)
@@ -250,6 +266,92 @@ class Ledger private constructor(
                     owed = h.target * maxOf(1, occurrences), carried = carried > 0,
                 )
             }
+    }
+
+    /**
+     * What a future [date] will ask for, given history so far: quests due by schedule, anything
+     * moved onto it, sliding quests still open, N-a-week and N-a-month quests still short, and
+     * open one-offs. Read-only and score-free: it shows no XP or heat. Empty for today and
+     * earlier (those come from the replay). See [UpcomingQuest] for the order.
+     */
+    fun upcoming(date: LocalDate, habits: List<Habit>): List<UpcomingQuest> {
+        if (!date.isAfter(today)) return emptyList()
+        val monday = { d: LocalDate -> d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+        val sameWeek = monday(date) == monday(today)
+        val sameMonth = date.withDayOfMonth(1) == today.withDayOfMonth(1)
+        val carry = if (date == today.plusDays(1)) carryTomorrow else emptyMap()
+        return habits
+            .filter { !it.archived && !date.isBefore(it.createdOn) }
+            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            .mapNotNull { h ->
+                when (val s = h.schedule) {
+                    Schedule.Daily, is Schedule.Weekly -> {
+                        val moved = carry[h.id] ?: 0
+                        val due = s.isDue(date)
+                        val from = openSlides[h.id]
+                        when {
+                            moved > 0 -> UpcomingQuest(h, UpcomingReason.MOVED, from = today,
+                                owed = h.target * (moved + if (due) 1 else 0))
+                            due -> UpcomingQuest(h, UpcomingReason.DUE)
+                            // A slide lasts until the quest's next due day; past that it is a new window.
+                            from != null && (s as? Schedule.Weekly)?.slides == true &&
+                                generateSequence(today.plusDays(1)) { it.plusDays(1) }.takeWhile { it.isBefore(date) }
+                                    .none { s.isDue(it) } -> UpcomingQuest(h, UpcomingReason.SLIDING, from = from)
+                            else -> null
+                        }
+                    }
+                    is Schedule.TimesPerWeek -> {
+                        val done = if (sameWeek) weekCounts[h.id] ?: 0 else 0
+                        if (done >= s.times) null
+                        else UpcomingQuest(h, UpcomingReason.PER_WEEK, done = done, needed = s.times, samePeriod = sameWeek)
+                    }
+                    is Schedule.TimesPerMonth -> {
+                        val done = if (sameMonth) monthCounts[h.id] ?: 0 else 0
+                        if (done >= s.times) null
+                        else UpcomingQuest(h, UpcomingReason.PER_MONTH, done = done, needed = s.times, samePeriod = sameMonth)
+                    }
+                    Schedule.UntilDone -> if (h.id in finishedOnce) null else UpcomingQuest(h, UpcomingReason.ONE_OFF)
+                }
+            }
+            .sortedBy { it.reason.ordinal }
+    }
+
+    /**
+     * Everything on today's list, in your own order: due today (or sliding in from an earlier
+     * day), whether it's done, skipped, snoozed or still open, plus anything worked on today.
+     * What tomorrow's [upcomingDelta] is compared with, so a daily quest done today isn't "new"
+     * tomorrow. Display only.
+     */
+    fun onToday(habits: List<Habit>): List<Habit> {
+        val live = habits.filter { !it.archived }.associateBy { it.id }
+        return days[today]?.habits.orEmpty()
+            .filter { it.due || it.progress > 0 }
+            .mapNotNull { live[it.habit.id] }
+            .distinctBy { it.id }
+            .sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    }
+
+    /**
+     * What changes on a future [date] compared with the day before: quests new that day, quests
+     * gone since, and those carrying on. The day before tomorrow is today, so tomorrow is
+     * compared with today's whole list ([onToday]). Null for today and earlier.
+     */
+    fun upcomingDelta(date: LocalDate, habits: List<Habit>): UpcomingDelta? {
+        if (!date.isAfter(today)) return null
+        val previous = date.minusDays(1)
+        val list = upcoming(date, habits)
+        val before: List<Habit> =
+            if (previous == today) onToday(habits) else upcoming(previous, habits).map { it.habit }
+        val beforeIds = before.map { it.id }.toSet()
+        val ids = list.map { it.habit.id }.toSet()
+        val (continuing, new) = list.partition { it.habit.id in beforeIds }
+        return UpcomingDelta(
+            date = date,
+            previous = previous,
+            new = new,
+            continuing = continuing,
+            gone = before.filter { it.id !in ids }.sortedWith(compareBy({ it.sortOrder }, { it.id })),
+        )
     }
 
     /**
@@ -312,6 +414,24 @@ class Ledger private constructor(
         const val HEAT_COOL_PERFECT = 25
         const val HEAT_COOL_ACTIVE = 5
         const val HEAT_MAX = 100
+
+        /**
+         * Sliding quests still open after [todayRow]'s day: the windows the replay holds open
+         * ([sliding]), plus a sliding quest due today and still undone, which slides on tonight
+         * unless the day is a pause day.
+         */
+        private fun openSlidesTonight(sliding: Map<Long, LocalDate>, todayRow: DaySummary?, pausedToday: Boolean): Map<Long, LocalDate> {
+            val out = HashMap(sliding)
+            if (todayRow == null || pausedToday) return out
+            todayRow.habits.forEach { r ->
+                val slides = (r.habit.schedule as? Schedule.Weekly)?.slides == true
+                if (slides && !r.habit.archived && r.lateFor == null && r.habit.schedule.isDue(todayRow.date) &&
+                    !r.complete && !r.skipped && !r.honestMiss && !r.excused) {
+                    out.putIfAbsent(r.habit.id, todayRow.date)
+                }
+            }
+            return out
+        }
 
         /**
          * The heat one day adds: `round(HEAT_FOR_BLANK_DAY × (misses + skips / 3) / judged)`.
@@ -543,8 +663,12 @@ class Ledger private constructor(
                             monthCount[habit.id] = after
                             if (complete) streaks[habit.id] = streakBefore + 1
                             if (open || progress > 0) {
+                                val daysLeft = date.lengthOfMonth() - date.dayOfMonth + 1
+                                val hidden = open && !complete && progress == 0 &&
+                                    markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                 record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
-                                    strict = false, weekDone = after, weekTarget = schedule.times, period = "month"))
+                                    strict = false, weekDone = after, weekTarget = schedule.times, period = "month",
+                                    snoozed = hidden, periodSlack = daysLeft > schedule.times - before))
                             }
                             // Last night of the month: judge it. (Counted today too, for tonight's
                             // projection; the streak only breaks once the night is over.)
@@ -574,8 +698,13 @@ class Ledger private constructor(
                             weekCount[habit.id] = after
                             if (complete) streaks[habit.id] = streakBefore + 1
                             if (open || progress > 0) {
+                                val daysLeft = DayOfWeek.SUNDAY.value - date.dayOfWeek.value + 1
+                                // A snooze only hides it for today: the week is judged on Sunday as always.
+                                val hidden = open && !complete && progress == 0 &&
+                                    markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                 record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
-                                    strict = false, weekDone = after, weekTarget = schedule.times))
+                                    strict = false, weekDone = after, weekTarget = schedule.times,
+                                    snoozed = hidden, periodSlack = daysLeft > schedule.times - before))
                             }
                             // Sunday night: judge the week. (Counted today too, for tonight's projection.)
                             if (date.dayOfWeek == DayOfWeek.SUNDAY && !habit.archived) {
@@ -948,7 +1077,8 @@ class Ledger private constructor(
 
             return Ledger(today, days, totalXp, heat, streaks, weekCount, finishedOnce, carryIn,
                 rules, shields, shieldProgress, monthCount, pendingHeat, milestoneTracker.statuses(),
-                tonightHeat, tonightLoss, audits)
+                tonightHeat, tonightLoss, audits, openSlides = openSlidesTonight(sliding, days[today], today in paused),
+                pausedDays = paused)
         }
     }
 }

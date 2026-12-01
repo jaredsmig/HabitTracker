@@ -237,8 +237,9 @@ fun QuestDetailSheet(
 
             // ---- actions
             SectionLabel("Actions")
-            val canSkip = canPark(row, future)
-            val canSnooze = canSkip && row.canSnooze && isToday
+            val canPark = canPark(row, future)
+            val canSkip = canPark && row.canSkip
+            val canSnooze = canPark && row.canSnooze && isToday
             val canMove = canSkip && row.canMove && isToday
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (canSkip) {
@@ -287,8 +288,13 @@ fun QuestDetailSheet(
                     style = BbhType.Caption, color = Bbh.Muted,
                 )
             } else {
-                HintLine("No skip or snooze here", "Skip and snooze are for quests on a fixed schedule. This one is " +
-                    "already flexible.")
+                if (row.periodQuest) {
+                    HintLine("Snooze only", "This one counts sessions over the ${row.period}: a day without it costs " +
+                        "nothing. Snooze hides it till tomorrow while the ${row.period} has room for it.")
+                } else {
+                    HintLine("No skip or snooze here", "Skip and snooze are for quests on a fixed schedule. This one is " +
+                        "already flexible.")
+                }
             }
         }
     }

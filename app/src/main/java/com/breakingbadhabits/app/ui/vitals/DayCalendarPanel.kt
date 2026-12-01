@@ -50,6 +50,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.CalendarDay
 import com.breakingbadhabits.core.DayCalendar
 import com.breakingbadhabits.core.DayGrade
+import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.Ledger
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -72,11 +73,13 @@ private fun monthTitle(m: YearMonth): String =
 
 /**
  * The calendar at the top of Stats. Folded, it is one row: this month and a chevron. Open, it is
- * the month's grid with arrows to other months; each day is tinted by how it went. Days before
- * history began and days after today can't be tapped. Tapping a day calls [onPick].
+ * the month's grid with arrows to other months (up to next month); each day is tinted by how it
+ * went. Days before history began can't be tapped. A day still to come shows how many quests it
+ * will ask for, or ⏸ when it is paused ahead. Tapping a day calls [onPick]: a past day opens its
+ * summary, a future one what's coming up.
  */
 @Composable
-internal fun DayCalendarPanel(ledger: Ledger, onPick: (LocalDate) -> Unit) {
+internal fun DayCalendarPanel(ledger: Ledger, habits: List<Habit>, onPick: (LocalDate) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val months = remember(ledger) { DayCalendar.months(ledger) }
     var shownKey by rememberSaveable { mutableStateOf(YearMonth.from(ledger.today).toString()) }
@@ -109,7 +112,9 @@ internal fun DayCalendarPanel(ledger: Ledger, onPick: (LocalDate) -> Unit) {
             Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = Bbh.Muted)
         }
         if (open) {
-            val weeks = remember(ledger, shown) { DayCalendar.month(ledger, shown) }
+            // Worked out once per month shown (and again only when the game changes): each future
+            // day's count runs the Coming up list, which is too much to redo on every frame.
+            val weeks = remember(ledger, habits, shown) { DayCalendar.month(ledger, shown, habits) }
             Spacer(Modifier.size(Space.xs))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 DayOfWeek.entries.forEach { d ->
@@ -135,19 +140,30 @@ internal fun DayCalendarPanel(ledger: Ledger, onPick: (LocalDate) -> Unit) {
 @Composable
 private fun DayCell(cell: CalendarDay, isToday: Boolean, modifier: Modifier, onPick: (LocalDate) -> Unit) {
     val shape = RoundedCornerShape(Radius.sm)
-    val mark = gradeColor(cell.grade)
+    // A day paused ahead wears the pause colour now, as it will once it's history.
+    val mark = if (cell.plannedPause) Bbh.Sand else gradeColor(cell.grade)
     Column(
         modifier.aspectRatio(1f).clip(shape)
             .background(mark?.copy(alpha = .18f) ?: Color.Transparent)
             .border(if (isToday) 1.5.dp else 0.dp, if (isToday) Bbh.Primary else Color.Transparent, shape)
-            .clickable(enabled = cell.enabled, onClickLabel = "Open this day") { onPick(cell.date) }
-            .alpha(if (cell.enabled) 1f else .3f),
+            .clickable(enabled = cell.enabled, onClickLabel = if (cell.future) "See what's coming up" else "Open this day") {
+                onPick(cell.date)
+            }
+            // Days to come are tappable but quieter than the days that happened.
+            .alpha(if (!cell.enabled) .3f else if (cell.future) .6f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text("${cell.date.dayOfMonth}", fontSize = 13.sp, color = Bbh.Text,
             fontWeight = if (isToday || cell.grade == DayGrade.PERFECT) FontWeight.Bold else FontWeight.Normal)
-        Box(Modifier.padding(top = 2.dp).size(5.dp).clip(CircleShape).background(mark ?: Color.Transparent))
+        when {
+            cell.plannedPause -> Text("⏸", fontSize = 9.sp, lineHeight = 10.sp, color = Bbh.Sand)
+            cell.upcoming != null -> Text(
+                if (cell.upcoming == 0) "–" else "${cell.upcoming}",
+                fontSize = 9.sp, lineHeight = 10.sp, color = Bbh.Muted,
+            )
+            else -> Box(Modifier.padding(top = 2.dp).size(5.dp).clip(CircleShape).background(mark ?: Color.Transparent))
+        }
     }
 }
 
@@ -174,4 +190,6 @@ internal const val GRADE_HELP =
     "Perfect: everything due was done. Good: at or above your difficulty's safe line, so no XP was lost. " +
         "Weak: some done, but below the safe line, so the night took XP (unless a shield took the day). " +
         "Blank: something was due and nothing was done. Paused: a pause day, nothing judged. " +
-        "Days with nothing due, and today until it's perfect, have no mark. Tap a day to see it."
+        "Days with nothing due, and today until it's perfect, have no mark. Tap a day to see it, or a day " +
+        "still to come to see what's coming up. Days to come show how many quests they will ask for, as " +
+        "things stand now, or ⏸ if you paused them ahead."

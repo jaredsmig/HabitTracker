@@ -25,12 +25,26 @@ enum class DayGrade(val label: String) {
     REST("Nothing due"),
     /** Today, not perfect yet: midnight hasn't judged it. */
     OPEN("Today"),
-    /** Before history began or after today: nothing to show, and not tappable. */
+    /** Before history began (not tappable) or after today (no grade yet). */
     NONE(""),
 }
 
-/** One day on the calendar. [enabled] is false for days before history began and after today. */
-data class CalendarDay(val date: LocalDate, val grade: DayGrade, val enabled: Boolean)
+/**
+ * One day on the calendar. [enabled] is false for days before history began. A [future] day is
+ * enabled too: it opens what that day will ask for ([Ledger.upcoming]), with no grade.
+ *
+ * @param upcoming for a future day, how many quests it will ask for as things stand; null for
+ *   today and earlier.
+ * @param plannedPause a future day already set as a pause day.
+ */
+data class CalendarDay(
+    val date: LocalDate,
+    val grade: DayGrade,
+    val enabled: Boolean,
+    val future: Boolean = false,
+    val upcoming: Int? = null,
+    val plannedPause: Boolean = false,
+)
 
 /** One quest on one day, for the Day summary. */
 data class DayQuest(val habit: Habit, val state: QuestDayState, val progress: Int, val target: Int)
@@ -70,9 +84,12 @@ object DayCalendar {
     /** The first day of history: the first day the replay has. Null before there is one. */
     fun firstDay(ledger: Ledger): LocalDate? = ledger.days.keys.minOrNull()
 
-    /** The months the calendar can show, oldest first: from the one history began in to this one. */
+    /**
+     * The months the calendar can show, oldest first: from the one history began in to next
+     * month, so the days coming up can be looked at across a month's end.
+     */
     fun months(ledger: Ledger): List<YearMonth> {
-        val last = YearMonth.from(ledger.today)
+        val last = YearMonth.from(ledger.today).plusMonths(1)
         var m = YearMonth.from(firstDay(ledger) ?: ledger.today).let { if (it.isAfter(last)) last else it }
         val out = ArrayList<YearMonth>()
         while (!m.isAfter(last)) {
@@ -84,9 +101,11 @@ object DayCalendar {
 
     /**
      * [month] as calendar rows, Monday first, seven cells each; a null cell belongs to the
-     * neighbouring month and is left blank.
+     * neighbouring month and is left blank. Each future day carries how many quests it will ask
+     * for ([Ledger.upcoming] over [habits]) and whether it is a planned pause day. Worked out
+     * here once for the whole month, so the screen can keep the result per month shown.
      */
-    fun month(ledger: Ledger, month: YearMonth): List<List<CalendarDay?>> {
+    fun month(ledger: Ledger, month: YearMonth, habits: List<Habit> = emptyList()): List<List<CalendarDay?>> {
         val first = firstDay(ledger)
         val gridStart = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val last = month.atEndOfMonth()
@@ -98,7 +117,11 @@ object DayCalendar {
                 if (YearMonth.from(date) != month) null
                 else {
                     val inHistory = first != null && !date.isBefore(first) && !date.isAfter(ledger.today)
-                    CalendarDay(date, if (inHistory) grade(ledger.day(date), date, ledger.today, ledger.rules) else DayGrade.NONE, inHistory)
+                    val future = date.isAfter(ledger.today)
+                    CalendarDay(date, if (inHistory) grade(ledger.day(date), date, ledger.today, ledger.rules) else DayGrade.NONE,
+                        enabled = inHistory || future, future = future,
+                        upcoming = if (future) ledger.upcoming(date, habits).size else null,
+                        plannedPause = future && ledger.isPaused(date))
                 }
             }
             monday = monday.plusWeeks(1)
