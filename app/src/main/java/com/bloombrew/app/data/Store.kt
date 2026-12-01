@@ -34,44 +34,64 @@ class Store(context: Context, private val github: GitHub, private val fellow: Fe
 
     private fun List<CoffeeEntry>.sortedForList() = sortedByDescending { it.addedAt }
 
-    /** Reads every coffee from the repo (only files that changed since last time). */
-    suspend fun refresh(): List<CoffeeEntry> = coroutineScope {
+    /** Ids changed on the phone that the repo doesn't have yet (offline, or before a token). */
+    private val pendingFile = File(context.filesDir, "pending.txt")
+    private fun pending(): Set<String> = runCatching { pendingFile.readLines().filter { it.isNotBlank() }.toSet() }.getOrDefault(emptySet())
+    private fun setPending(ids: Set<String>) { runCatching { pendingFile.writeText(ids.joinToString("\n")) } }
+
+    /** Reads every coffee from the repo (only files that changed since last time), then uploads pending ones. */
+    suspend fun refresh(): List<CoffeeEntry> {
         val old = cached().associateBy { it.id }
         val files = github.list("inbox/coffees").filter { it.name.endsWith(".json") }
-        val entries = files.map { f ->
-            async {
-                val id = f.name.removeSuffix(".json")
-                val known = old[id]
-                if (known != null && shas[id] == f.sha) known
-                else github.read(f.path)?.let { (text, sha) ->
-                    shas[id] = sha
-                    runCatching { CoffeeEntry.parse(text) }.getOrNull()
+        val remote = coroutineScope {
+            files.map { f ->
+                async {
+                    val id = f.name.removeSuffix(".json")
+                    val known = old[id]
+                    if (known != null && shas[id] == f.sha) known
+                    else github.read(f.path)?.let { (text, sha) ->
+                        shas[id] = sha
+                        runCatching { CoffeeEntry.parse(text) }.getOrNull()
+                    }
                 }
-            }
-        }.mapNotNull { it.await() }
-        // Coffees added before GitHub was set up live only on the phone: upload them now.
-        val remoteIds = entries.map { it.id }.toSet()
-        val uploaded = old.values.filter { it.id !in remoteIds && it.id !in shas }.mapNotNull { local ->
-            runCatching { put(local, "Bloom: add ${local.displayName}") }.getOrNull()
+            }.mapNotNull { it.await() }
+        }.associateBy { it.id }.toMutableMap()
+        // Phone-side changes the repo hasn't seen: merge with the repo's copy and upload.
+        for (id in pending()) {
+            val local = old[id] ?: continue
+            val merged = remote[id]?.let { local.mergedWith(it) } ?: local
+            remote[id] = runCatching { put(merged, "Bloom: update ${local.displayName}") }.getOrDefault(merged)
         }
-        val all = (entries + uploaded).sortedForList()
+        val all = remote.values.toList().sortedForList()
         keep(all)
-        all
+        return all
     }
 
-    /** Writes one coffee back to the repo, updating the phone's copy too. */
+    /**
+     * Saves one coffee: on the phone first (so nothing is lost offline), then to the repo. If the
+     * repo's copy changed meanwhile (Claude designed it), the two are merged and saved again.
+     */
     suspend fun put(entry: CoffeeEntry, message: String): CoffeeEntry {
-        val stamped = entry.copy(updatedAt = now())
-        if (!github.configured) {
-            // No GitHub yet: keep it on the phone. It uploads on the first refresh with a token.
-            keep((cached().filter { it.id != entry.id } + stamped).sortedForList())
-            return stamped
-        }
-        val path = CoffeeEntry.pathFor(entry.id)
-        val sha = shas[entry.id] ?: github.read(path)?.second
-        val newSha = github.write(path, stamped.encode().toByteArray(), message, sha)
-        if (newSha.isNotBlank()) shas[entry.id] = newSha else shas.remove(entry.id)
+        var stamped = entry.copy(updatedAt = now())
         keep((cached().filter { it.id != entry.id } + stamped).sortedForList())
+        setPending(pending() + entry.id)
+        if (!github.configured) return stamped
+        val path = CoffeeEntry.pathFor(entry.id)
+        try {
+            val sha = shas[entry.id] ?: github.read(path)?.second
+            try {
+                shas[entry.id] = github.write(path, stamped.encode().toByteArray(), message, sha)
+            } catch (e: GitHubException) {
+                if (e.code != 409 && e.code != 422) throw e
+                val (text, freshSha) = github.read(path) ?: (null to null)
+                stamped = (text?.let { runCatching { stamped.mergedWith(CoffeeEntry.parse(it)) }.getOrNull() } ?: stamped).copy(updatedAt = now())
+                shas[entry.id] = github.write(path, stamped.encode().toByteArray(), message, freshSha)
+                keep((cached().filter { it.id != entry.id } + stamped).sortedForList())
+            }
+            setPending(pending() - entry.id)
+        } catch (e: java.io.IOException) {
+            // Kept on the phone and still pending; the next refresh uploads it.
+        }
         return stamped
     }
 
@@ -83,8 +103,8 @@ class Store(context: Context, private val github: GitHub, private val fellow: Fe
         var e = entry.copy(addedAt = entry.addedAt.ifBlank { now() })
         if (photo != null && github.configured) {
             val path = CoffeeEntry.photoPathFor(e.id)
-            github.write(path, photo, "Bloom: photo of ${e.displayName}", github.read(path)?.second)
-            e = e.copy(photo = path)
+            runCatching { github.write(path, photo, "Bloom: photo of ${e.displayName}", github.read(path)?.second) }
+                .onSuccess { e = e.copy(photo = path) }
         }
         e = withFellowDrop(e)
         e = withStarters(e)

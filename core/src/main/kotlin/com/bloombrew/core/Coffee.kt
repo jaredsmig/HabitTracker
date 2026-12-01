@@ -106,6 +106,39 @@ data class CoffeeEntry(
         (aiden != null && aiden.source != ProfileSource.STARTER && aiden.link == null) ||
             (espresso != null && espresso.source != ProfileSource.STARTER && espresso.link == null)
 
+    /**
+     * Combines this phone's copy with the repo's copy after both changed (e.g. Claude designed
+     * while you saved a link). Per machine, the better result wins: a designed one over a starter,
+     * one with a link over one without, otherwise the newer design.
+     */
+    fun mergedWith(remote: CoffeeEntry): CoffeeEntry {
+        fun <T> pick(mine: T?, theirs: T?, source: (T) -> ProfileSource, link: (T) -> String?, at: (T) -> String): T? = when {
+            mine == null -> theirs
+            theirs == null -> mine
+            (source(mine) == ProfileSource.STARTER) != (source(theirs) == ProfileSource.STARTER) ->
+                if (source(mine) == ProfileSource.STARTER) theirs else mine
+            at(theirs) > at(mine) -> theirs
+            at(mine) > at(theirs) -> mine
+            link(mine) != null -> mine
+            else -> theirs
+        }
+        val aiden = pick(aiden, remote.aiden, { it.source }, { it.link }, { it.designedAt })
+        val espresso = pick(espresso, remote.espresso, { it.source }, { it.link }, { it.designedAt })
+        // Claude clears `redo` when it redesigns: a newer remote design means the redo is done.
+        val claudeRedid = remote.updatedAt > updatedAt && !remote.redo
+        return copy(
+            aiden = aiden,
+            espresso = espresso,
+            redo = if (claudeRedid) false else redo || remote.redo,
+            research = research.ifBlank { remote.research },
+            fellowDrop = fellowDrop || remote.fellowDrop,
+            name = name.ifBlank { remote.name }, roaster = roaster.ifBlank { remote.roaster },
+            origin = origin.ifBlank { remote.origin }, process = process.ifBlank { remote.process },
+            variety = variety.ifBlank { remote.variety }, altitudeMasl = altitudeMasl ?: remote.altitudeMasl,
+            roastLevel = roastLevel.ifBlank { remote.roastLevel }, tastingNotes = tastingNotes.ifBlank { remote.tastingNotes },
+        )
+    }
+
     fun encode(): String = json.encodeToString(serializer(), this) + "\n"
 
     fun toFacts(): CoffeeFacts = CoffeeFacts(

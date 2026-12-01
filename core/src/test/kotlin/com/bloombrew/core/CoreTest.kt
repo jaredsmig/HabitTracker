@@ -120,6 +120,23 @@ class CoffeeEntryTest {
         assertTrue(designed.copy(redo = true).needsDesign)
     }
 
+    @Test fun mergeKeepsClaudesDesignAndThePhonesLinks() {
+        val facts = CoffeeFacts()
+        val starter = AidenResult(ProfileSource.STARTER, Designer.aiden("t", facts).profile, "s", designedAt = "2026-01-01T00:00:00Z")
+        val claude = AidenResult(ProfileSource.CLAUDE, Designer.aiden("t", facts).profile.copy(ratio = 17.0), "c", designedAt = "2026-01-02T00:00:00Z")
+        val esp = EspressoResult(ProfileSource.FELLOW, Designer.espresso("t", null, facts).profile, "f", link = "https://brew.link/p/x/espresso", designedAt = "2026-01-01T00:00:00Z")
+        val phone = CoffeeEntry(id = "a", aiden = starter, espresso = esp, feedback = "sour", updatedAt = "2026-01-01T00:00:00Z")
+        val repo = CoffeeEntry(id = "a", aiden = claude, espresso = esp.copy(link = null), research = "found it", updatedAt = "2026-01-02T00:00:00Z")
+        val m = phone.mergedWith(repo)
+        assertEquals(ProfileSource.CLAUDE, m.aiden?.source)
+        assertEquals("https://brew.link/p/x/espresso", m.espresso?.link)
+        assertEquals("found it", m.research)
+        assertEquals("sour", m.feedback)
+        // A redo the phone asked for after Claude's last run survives.
+        val asked = phone.copy(redo = true, updatedAt = "2026-01-03T00:00:00Z")
+        assertTrue(asked.mergedWith(repo).redo)
+    }
+
     @Test fun toleratesUnknownFieldsFromNewerVersions() {
         val e = CoffeeEntry.parse("""{"id":"x","name":"Y","somethingNew":42,"aiden":null}""")
         assertEquals("Y", e.name)

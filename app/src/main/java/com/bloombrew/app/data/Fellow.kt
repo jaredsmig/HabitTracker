@@ -141,6 +141,8 @@ class Fellow(private val http: OkHttpClient, private val email: () -> String?, p
         val id = requireDevice(Machine.ESPRESSO)
         val dto = json.encodeToJsonElement(EspressoProfile.serializer(), profile.sanitized()).jsonObject.toMutableMap()
         dto["settingsVersion"] = JsonPrimitive(System.currentTimeMillis() / 1000)
+        // Unset text fields are left out rather than sent as null.
+        listOf("roasterName", "notes").forEach { k -> if (dto[k] is kotlinx.serialization.json.JsonNull) dto.remove(k) }
         val created = json.parseToJsonElement(authed("POST", "/v2/solo/devices/$id/profiles", JsonObject(dto).toString())).jsonObject
         val pid = created.str("id") ?: throw FellowException("The Series 1 didn't return a profile id.")
         val link = shareLink(authed("POST", "/v2/solo/devices/$id/profiles/$pid/share"))
