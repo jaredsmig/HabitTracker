@@ -5,6 +5,7 @@ import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.BudgetAccount
 import com.breakingbadhabits.core.BudgetCheck
+import com.breakingbadhabits.core.CleanDay
 import com.breakingbadhabits.core.YnabRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -244,10 +245,11 @@ class YnabRepository @Inject constructor(
 
             val key = today.toString()
             val before = db.budgetDays().get(key)
+            val day = CleanDay(before?.clean == true, before?.reopened == true).fold(check.clean)
             db.budgetDays().upsert(
                 BudgetDayEntity(
                     date = key,
-                    clean = BudgetCheck.mergeClean(before?.clean, check.clean),
+                    clean = day.clean,
                     reconcileAgeDays = BudgetCheck.mergeAge(before?.reconcileAgeDays, check.reconcileAgeDays(today)),
                     uncategorized = check.uncategorized,
                     unapproved = check.unapproved,
@@ -255,6 +257,7 @@ class YnabRepository @Inject constructor(
                     reconciled = BudgetCheck.encodeReconciled(
                         BudgetCheck.mergeReconciled(BudgetCheck.decodeReconciled(before?.reconciled), reconciledNow)
                     ),
+                    reopened = day.reopened,
                 )
             )
             _state.value = _state.value.copy(connected = true, planName = plan?.second.orEmpty().ifBlank { _state.value.planName },

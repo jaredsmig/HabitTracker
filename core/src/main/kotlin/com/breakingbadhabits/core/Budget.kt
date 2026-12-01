@@ -6,6 +6,23 @@ import java.time.temporal.ChronoUnit
 /** One budget account as YNAB reports it, reduced to what the reconcile rule needs. */
 data class BudgetAccount(val name: String, val lastReconciled: LocalDate?)
 
+/**
+ * Whether a day's "categorize & cover" is done, folded check by check through the day.
+ *
+ * The first clean check marks the day done. If new work shows up after that, the day is
+ * unchecked once ([reopened]); clear it again and it stays done for the rest of the day. So the
+ * quiet check just after midnight can't finish a day before the bank imports land, and a purchase
+ * importing at 5pm can't undo what you cleared in the morning. A day where nothing ever shows up
+ * stays done.
+ */
+data class CleanDay(val clean: Boolean = false, val reopened: Boolean = false) {
+    fun fold(nowClean: Boolean): CleanDay = when {
+        nowClean -> copy(clean = true)
+        clean && !reopened -> CleanDay(clean = false, reopened = true)
+        else -> this
+    }
+}
+
 /** What a look at YNAB found, and what it means for today's quests. */
 data class BudgetCheck(
     val uncategorized: Int,
@@ -38,13 +55,6 @@ data class BudgetCheck(
         const val NEVER = 100_000
 
         /**
-         * Folding a new look into what was already recorded for the day: once clean, the day
-         * stays clean, and the best (smallest) reconcile age seen that day is kept. A purchase
-         * importing at 5pm must not undo the categorizing you finished at 9am.
-         */
-        fun mergeClean(before: Boolean?, now: Boolean): Boolean = before == true || now
-
-        /**
          * Per-account reconcile dates as stored on a budget day: `id=2026-11-28;id2=never`.
          * Ids only; account names are never stored.
          */
@@ -69,6 +79,7 @@ data class BudgetCheck(
                 listOfNotNull(before[id], now[id]).maxOrNull()
             }
 
+        /** Folding a new look into the day: the best (smallest) reconcile age seen is kept. */
         fun mergeAge(before: Int?, now: Int?): Int? = when {
             before == null -> now
             now == null -> before

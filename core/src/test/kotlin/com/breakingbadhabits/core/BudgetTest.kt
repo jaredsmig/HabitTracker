@@ -36,10 +36,38 @@ class BudgetTest {
         assertNull(BudgetCheck(0, 0, emptyList()).reconcileAgeDays(today))
     }
 
-    @Test fun `a day once clean stays clean, and keeps its best reconcile age`() {
-        assertTrue(BudgetCheck.mergeClean(before = true, now = false))
-        assertTrue(BudgetCheck.mergeClean(before = null, now = true))
-        assertFalse(BudgetCheck.mergeClean(before = false, now = false))
+    @Test fun `a clean day unchecks once when new work shows up, then locks once cleared`() {
+        // The check just after midnight sees yesterday's tidy budget: done.
+        val night = CleanDay().fold(nowClean = true)
+        assertTrue(night.clean)
+        // The bank imports at 7am: the quest unchecks.
+        val morning = night.fold(nowClean = false)
+        assertFalse(morning.clean)
+        assertTrue(morning.reopened)
+        // You categorize: done again.
+        val cleared = morning.fold(nowClean = true)
+        assertTrue(cleared.clean)
+        // A purchase importing at 5pm does not uncheck it a second time.
+        assertTrue(cleared.fold(nowClean = false).clean)
+    }
+
+    @Test fun `a day with nothing ever to fix stays done`() {
+        val quiet = CleanDay().fold(nowClean = true).fold(nowClean = true).fold(nowClean = true)
+        assertTrue(quiet.clean)
+        assertFalse(quiet.reopened)
+    }
+
+    @Test fun `a day that starts with work is done once it is cleared, and stays done`() {
+        val day = CleanDay().fold(nowClean = false)
+        assertFalse(day.clean)
+        assertFalse(day.reopened)
+        val cleared = day.fold(nowClean = true)
+        assertTrue(cleared.clean)
+        // Its one uncheck is still available.
+        assertFalse(cleared.fold(nowClean = false).clean)
+    }
+
+    @Test fun `a day keeps its best reconcile age`() {
         assertEquals(3, BudgetCheck.mergeAge(before = 3, now = 8))
         assertEquals(8, BudgetCheck.mergeAge(before = null, now = 8))
         assertEquals(3, BudgetCheck.mergeAge(before = 3, now = null))

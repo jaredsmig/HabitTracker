@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -84,7 +85,7 @@ data class DayMarkEntity(
 @Entity(tableName = "budget_days")
 data class BudgetDayEntity(
     @PrimaryKey val date: String,
-    /** Seen at least once that day with nothing to categorize or approve. */
+    /** Whether the day counts as clean (core CleanDay): done, unless new work reopened it. */
     val clean: Boolean,
     /** Best (smallest) days-since-reconcile seen that day; null if there were no accounts. */
     val reconcileAgeDays: Int? = null,
@@ -97,6 +98,8 @@ data class BudgetDayEntity(
      * BudgetCheck.encodeReconciled). Ids only, never names or balances. Null on older rows.
      */
     val reconciled: String? = null,
+    /** True once new work unchecked a clean day; it can only happen once a day (core CleanDay). */
+    @ColumnInfo(defaultValue = "0") val reopened: Boolean = false,
 )
 
 /**
