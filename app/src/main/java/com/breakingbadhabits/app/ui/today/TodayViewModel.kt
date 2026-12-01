@@ -248,12 +248,12 @@ class TodayViewModel @Inject constructor(
         val hide = setting && !peeking
         announce(game)
         val date = editing ?: game.ledger.today
-        // Still-to-do first, then skipped, then done and put-away (snoozed or moved to tomorrow:
-        // off the board, like done) — each group keeps your own order (sortedBy is stable).
+        // Still-to-do first, then skipped and snoozed (moved to tomorrow included: the end row
+        // counts it as snoozed), then done — each group keeps your own order (sortedBy is stable).
         val grouped = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
             when {
-                row.complete || row.putAway -> 2
-                row.skipped || row.snoozed -> 1
+                row.complete -> 2
+                row.skipped || row.snoozed || row.putAway -> 1
                 else -> 0
             }
         }
