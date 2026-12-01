@@ -119,8 +119,8 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "Quests on an N-a-week schedule don't swipe left.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +
-                    "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}), and wipes your heat to zero. Passing 25%, 50% and " +
-                    "75% of the way pays ${Milestones.CHECKPOINT_SHARE_PERCENT}% of that each. If the date passes first, " +
+                    "(up to ${"%,d".format(Milestones.PAYOUT_MAX)}): a small boost of a few good days. It also wipes your heat " +
+                    "to zero. Passing 25%, 50% and 75% of the way gets a note but no XP. If the date passes first, " +
                     "you're paid for how far you got and can set a new date for the rest. Add and edit them in " +
                     "Settings → Goals & targets → Milestones.")
                 Section("Purity", "Your daily XP % averaged over the last 7 finished days (skips and snoozes count as not done). Just a score.")

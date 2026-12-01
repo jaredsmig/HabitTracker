@@ -4,6 +4,8 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.breakingbadhabits.core.Milestones
+import java.time.LocalDate
 
 @Database(
     entities = [
@@ -15,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -134,6 +136,26 @@ abstract class BbhDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `day_limits` (`date` TEXT NOT NULL, " +
                         "`calories` INTEGER NOT NULL, PRIMARY KEY(`date`))"
                 )
+            }
+        }
+
+        /**
+         * v12: milestone rewards resized (a small boost, see core Milestones.payoutFor). No schema
+         * change: each saved reward is rewritten once with core Milestones.resized.
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val rows = mutableListOf<Pair<Long, Long>>()
+                db.query("SELECT `id`, `rewardXp`, `startDate`, `dueDate`, `extendedFrom` FROM `milestones`").use { c ->
+                    while (c.moveToNext()) {
+                        val start = runCatching { LocalDate.parse(c.getString(2)) }.getOrNull() ?: continue
+                        val due = runCatching { LocalDate.parse(c.getString(3)) }.getOrNull() ?: continue
+                        rows += c.getLong(0) to Milestones.resized(c.getLong(1), start, due, extended = !c.isNull(4))
+                    }
+                }
+                rows.forEach { (id, reward) ->
+                    db.execSQL("UPDATE `milestones` SET `rewardXp` = ? WHERE `id` = ?", arrayOf<Any>(reward, id))
+                }
             }
         }
 

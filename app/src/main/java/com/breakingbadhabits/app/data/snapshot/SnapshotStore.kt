@@ -1,5 +1,7 @@
 package com.breakingbadhabits.app.data.snapshot
 
+import com.breakingbadhabits.core.Milestones
+import com.breakingbadhabits.app.data.db.MilestoneEntity
 import androidx.room.withTransaction
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.settings.SettingsRepository
@@ -27,6 +29,7 @@ class SnapshotStore @Inject constructor(
         marks = db.dayMarks().all(),
         budgetDays = db.budgetDays().all(),
         dayLimits = db.dayLimits().all(),
+        rewardsResized = true,
         pausedDays = settings.pausedDays.first().map { it.toString() }.sorted(),
         // The old field too, so an older build reading this still gets the nearest style.
         penaltyStyle = if (settings.difficulty.first() == Difficulty.KNOCKS) "CLASSIC" else "FORGIVING",
@@ -59,7 +62,8 @@ class SnapshotStore @Inject constructor(
             db.dayMarks().upsertAll(snap.marks)
             db.budgetDays().upsertAll(snap.budgetDays)
             db.dayLimits().upsertAll(snap.dayLimits)
-            db.milestones().insertAll(snap.milestones)
+            // An older snapshot or backup still has the old, bigger rewards: resize them once.
+            db.milestones().insertAll(if (snap.rewardsResized) snap.milestones else snap.milestones.map { it.resized() })
             db.milestoneEntries().upsertAll(snap.milestoneEntries)
             // The Lift tab. The built-in exercises come back on their own when it opens.
             db.lift().deleteAllSets()
@@ -87,4 +91,11 @@ class SnapshotStore @Inject constructor(
     fun encode(snap: Snapshot): String = SnapshotProvider.json.encodeToString(Snapshot.serializer(), snap)
 
     fun decode(text: String): Snapshot = SnapshotProvider.json.decodeFromString(Snapshot.serializer(), text)
+}
+
+/** This milestone's saved reward on the current rule (see core Milestones.resized). */
+private fun MilestoneEntity.resized(): MilestoneEntity {
+    val start = runCatching { LocalDate.parse(startDate) }.getOrNull() ?: return this
+    val due = runCatching { LocalDate.parse(dueDate) }.getOrNull() ?: return this
+    return copy(rewardXp = Milestones.resized(rewardXp, start, due, extended = extendedFrom != null))
 }

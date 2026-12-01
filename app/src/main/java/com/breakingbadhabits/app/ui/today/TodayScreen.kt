@@ -447,15 +447,15 @@ fun TodayScreen(
                             Text("${hit.emoji}  ${hit.name}", style = BbhType.Title)
                             Text(
                                 when (hit.kind) {
-                                    MilestoneEventKind.CHECKPOINT -> "${hit.percent}% of the way there."
+                                    MilestoneEventKind.CHECKPOINT -> "${hit.percent}% of the way there. The reward comes when you reach it."
                                     MilestoneEventKind.REACHED -> "You made it. Heat wiped to zero."
                                     MilestoneEventKind.PARTIAL ->
                                         "The date passed at ${hit.percent}%. You're paid for how far you got, and you can set a new date for the rest."
                                 },
                                 style = BbhType.BodySmall, color = Bbh.Muted,
                             )
-                            Text("+" + "%,d".format(hit.xp) + " XP", color = Bbh.Hazmat, fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp)
+                            if (hit.xp > 0) Text("+" + "%,d".format(hit.xp) + " XP", color = Bbh.Hazmat,
+                                fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         }
                     }
                 }
