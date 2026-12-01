@@ -92,6 +92,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import com.breakingbadhabits.app.ui.components.InfoTip
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(
     onEdit: (Long) -> Unit,
@@ -286,11 +287,11 @@ fun TodayScreen(
                             body = "Add your first habit and start cooking. Each one you check off earns XP.",
                             action = { Button(onClick = { onEdit(0) }) { Text("+ New quest") } },
                         )
-                        ui.hiddenDone + ui.hiddenSkipped + ui.hiddenSnoozed > 0 -> EmptyState(
+                        // The row below says what's tucked away and shows it.
+                        ui.allRows.isNotEmpty() -> EmptyState(
                             emoji = "✅",
                             title = "All done for the day",
-                            body = "Nothing left to do. Done, skipped and snoozed quests are tucked away.",
-                            action = { TextButton(onClick = { vm.showHidden(true) }) { Text("Show them") } },
+                            body = "Nothing left to do. Finished quests are tucked away below.",
                         )
                         else -> EmptyState(
                             emoji = "🏜️",
@@ -339,17 +340,26 @@ fun TodayScreen(
                     }
                 }
             }
-            // The row at the end of the list: what's tucked away and a way to see it, or, while
-            // it's showing, a way to tuck it away again without scrolling back up to the eye.
-            val hiddenCount = ui.hiddenDone + ui.hiddenSkipped + ui.hiddenSnoozed
-            if (hiddenCount > 0 && local.isNotEmpty()) {
+            // The row at the end of the list, in two parts that work on their own: done (shown for
+            // now, or tucked away again without scrolling back up to the eye), and skipped &
+            // snoozed (a lasting choice, the same one as in Settings → Look). A part with nothing
+            // to count isn't there.
+            val parkedRows = ui.skippedRows + ui.snoozedRows
+            if (ui.doneRows > 0 || parkedRows > 0) {
                 item(key = "hidden-row") {
-                    HiddenRow(hiddenSummary(ui.hiddenDone, ui.hiddenSkipped, ui.hiddenSnoozed) + " — Show") {
-                        vm.showHidden(true)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        if (ui.doneRows > 0) {
+                            HiddenRow("✓ ${ui.doneRows} done — " + if (ui.hideCompleted) "Show" else "Hide") {
+                                vm.showHidden(ui.hideCompleted)
+                            }
+                        }
+                        if (parkedRows > 0) {
+                            HiddenRow(parkedSummary(ui.skippedRows, ui.snoozedRows) + " — " + if (ui.showParked) "Hide" else "Show") {
+                                vm.setShowParked(!ui.showParked)
+                            }
+                        }
                     }
                 }
-            } else if (!ui.hideCompleted && ui.hideable > 0) {
-                item(key = "hidden-row") { HiddenRow("Hide done, skipped & snoozed") { vm.showHidden(false) } }
             }
             // A peek at tomorrow: what's due, what you moved there, what's still sliding.
             if (editing == null && ledger != null && ui.date == ledger.today) {
@@ -532,17 +542,15 @@ private fun dayTitle(date: LocalDate): String {
 }
 
 /** "✓ 5 done · 2 skipped · 1 snoozed": what the end-of-list row says is tucked away. */
-private fun hiddenSummary(done: Int, skipped: Int, snoozed: Int): String =
-    "✓ " + listOfNotNull(
-        done.takeIf { it > 0 }?.let { "$it done" },
-        skipped.takeIf { it > 0 }?.let { "$it skipped" },
-        snoozed.takeIf { it > 0 }?.let { "$it snoozed" },
-    ).joinToString(" · ")
+private fun parkedSummary(skipped: Int, snoozed: Int): String = listOfNotNull(
+    skipped.takeIf { it > 0 }?.let { "⏭ $it skipped" },
+    snoozed.takeIf { it > 0 }?.let { "💤 $it snoozed" },
+).joinToString(" · ")
 
-/** The compact row at the end of Today's list that shows or tucks away finished rows. */
+/** One part of the compact row at the end of Today's list: shows or tucks away its rows. */
 @Composable
 private fun HiddenRow(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    TextButton(onClick = onClick) {
         Text(label, color = Bbh.Muted, style = BbhType.BodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -583,7 +591,7 @@ private fun DayHeader(
             IconButton(onClick = onToggleHide) {
                 Icon(
                     if (hideCompleted) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    if (hideCompleted) "Show done, skipped and snoozed" else "Hide done, skipped and snoozed",
+                    if (hideCompleted) "Show done quests" else "Hide done quests",
                     tint = if (hideCompleted) Bbh.Hazmat else Bbh.Muted,
                 )
             }

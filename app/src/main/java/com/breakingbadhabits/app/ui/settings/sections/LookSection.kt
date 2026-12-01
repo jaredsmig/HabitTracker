@@ -32,7 +32,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.theme.paletteFor
 
 /**
- * Look: theme, quest order on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
+ * Look: theme, quest order on Today, skipped and snoozed quests on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
  * depends on any of them, and every choice applies at once.
  */
 @Composable
@@ -40,6 +40,7 @@ fun LookSection(vm: SettingsViewModel) {
     val popupStyle by vm.popupStyle.collectAsStateWithLifecycle()
     val calorieRing by vm.calorieRing.collectAsStateWithLifecycle()
     val manualOrder by vm.manualOrder.collectAsStateWithLifecycle()
+    val showParked by vm.showParked.collectAsStateWithLifecycle()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "THEME") {
         AppTheme.entries.forEach { theme ->
@@ -77,6 +78,18 @@ fun LookSection(vm: SettingsViewModel) {
         } else {
             Text("By usual time. Drag a quest on Today to set your own order instead.", style = BbhType.Body)
         }
+    }
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "SKIPPED & SNOOZED ON TODAY",
+        info = "Quests you skipped, snoozed or moved to tomorrow. Tucked away, they're counted in the " +
+            "row at the end of Today's list; tap it to show them. Shown, they sit after the quests " +
+            "still to do. Done quests have their own switch: the eye button on Today.",
+    ) {
+        OptionRow("Tuck away", "Only what's left to do, plus done if you show it.",
+            selected = !showParked, onClick = { vm.setShowParked(false) })
+        OptionRow("Show", "Skipped and snoozed quests stay on the list.",
+            selected = showParked, onClick = { vm.setShowParked(true) })
     }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "ROW DENSITY") {
