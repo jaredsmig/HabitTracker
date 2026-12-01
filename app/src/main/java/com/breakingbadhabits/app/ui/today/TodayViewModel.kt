@@ -27,6 +27,10 @@ import com.breakingbadhabits.core.TargetKind
 import com.breakingbadhabits.core.UsualTime
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.breakingbadhabits.core.SwipePreview
+import com.breakingbadhabits.core.WhatIf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -541,6 +545,20 @@ class TodayViewModel @Inject constructor(
             _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind, heat))
         }
         viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
+    }
+
+    /**
+     * What Done, Skip and Snooze would each do to [row] on the day shown, from replays of the
+     * game with that one change (core WhatIf). Run off the main thread when a swipe starts; null
+     * when there's no game yet. Nothing is stored.
+     */
+    suspend fun preview(row: HabitDay, canCheck: Boolean, canSkip: Boolean, canSnooze: Boolean): SwipePreview? {
+        val game = lastGame ?: return null
+        val replay = game.replay ?: return null
+        val date = shownDate()
+        return withContext(Dispatchers.Default) {
+            runCatching { WhatIf.preview(replay, game.ledger, row, date, canCheck, canSkip, canSnooze) }.getOrNull()
+        }
     }
 
     private val _linkError = Channel<String>(Channel.BUFFERED)

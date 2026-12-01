@@ -17,6 +17,7 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.DayAudit
+import com.breakingbadhabits.core.DayWorth
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.Leveling
 import java.text.NumberFormat
@@ -66,10 +67,15 @@ internal fun DayAuditMath(day: DayAudit) {
         }
     }
 
+    val worth = DayWorth.of(day)
     Group("XP") {
+        if (worth != null) {
+            Line("A full day ${Leveling.GOOD_DAY_XP} ÷ ${worth.paidCount} counted", "${DayWorth.number(worth.xpEach)} each")
+        }
         Line(
-            "Base: ${day.paidShare?.let { percent(it) } ?: "0%"} of ${Leveling.GOOD_DAY_XP}" +
-                if (day.skipped > 0 || day.snoozed > 0) " (skips and snoozes pay 0)" else "",
+            if (worth != null) "Done: ${worth.paidDone} × ${DayWorth.number(worth.xpEach)}" +
+                (if (day.skipped > 0 || day.snoozed > 0) " (skips, snoozes pay 0)" else "")
+            else "Base: ${day.paidShare?.let { percent(it) } ?: "0%"} of ${Leveling.GOOD_DAY_XP}",
             auditSigned(day.baseXp),
         )
         if (day.perfectBonus > 0) Line("Perfect-day boost", auditSigned(day.perfectBonus), Bbh.Cash)
@@ -86,6 +92,10 @@ internal fun DayAuditMath(day: DayAudit) {
 
     Group("HEAT") {
         Line("Start of day", "${day.heatBefore}")
+        if (worth != null && day.judged > 0) {
+            Line("A blank day ${Ledger.HEAT_FOR_BLANK_DAY} ÷ ${day.judged} judged",
+                "${DayWorth.number(worth.heatPerMiss)} a miss · ${DayWorth.number(worth.heatPerSkip)} a skip")
+        }
         Line(if (day.finished) "Added for misses and skips" else "Added for skips", "+${day.heatAdded}",
             if (day.heatAdded > 0) Bbh.Danger else Bbh.Text)
         if (day.heatSaved > 0) Line("Kept off by a shield", "${day.heatSaved}", Bbh.Crystal)

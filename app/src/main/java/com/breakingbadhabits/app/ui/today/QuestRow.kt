@@ -86,6 +86,7 @@ import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.LinkSpec
+import com.breakingbadhabits.core.SwipePreview
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -335,17 +336,19 @@ object SwipeStages {
     val done = 96.dp
     /** How far the row can be pulled at all, with and without a second stage. */
     val maxLeftSnooze = 240.dp
-    val maxLeftSkip = 136.dp
-    val maxRight = 136.dp
+    val maxLeftSkip = 160.dp
+    val maxRight = 160.dp
 }
 
 private enum class Stage { NONE, DONE, SKIP, SNOOZE }
 
 /**
- * Swipe a quest row by distance, never speed. The revealed strip always says, on one line, what
- * letting go will do, with a haptic tick each time that changes:
- *  - right past [SwipeStages.done]: ✓ Done (green), only for quests checkable by hand
- *  - left past [SwipeStages.skip]: ⏭ Skip +N (yellow), N being the heat it adds
+ * Swipe a quest row by distance, never speed. The revealed strip always says what letting go
+ * will do, with a haptic tick each time that changes, and what it's worth: when the drag starts,
+ * [preview] replays the game with each action (core WhatIf), so the strip shows the exact XP and
+ * heat, the same numbers the popup will then show.
+ *  - right past [SwipeStages.done]: ✓ +13 XP (green), only for quests checkable by hand
+ *  - left past [SwipeStages.skip]: ⏭ +3 heat (yellow)
  *  - left past [SwipeStages.snooze]: 💤 Snooze (blue), only where snoozing is allowed
  * Quests that can't be skipped have no left swipe at all. Letting go short of the first stage
  * does nothing, and the row always springs back. The detail view is a tap away, not a swipe.
@@ -360,9 +363,14 @@ fun SwipeRow(
     onSkip: () -> Unit,
     onSnooze: () -> Unit,
     modifier: Modifier = Modifier,
+    /** "week" or "month" for a quest counted over a period (it pays when the period is judged). */
+    period: String? = null,
+    preview: (suspend () -> SwipePreview?)? = null,
     content: @Composable () -> Unit,
 ) {
     val offset = remember { Animatable(0f) }
+    var worth by remember { mutableStateOf<SwipePreview?>(null) }
+    val askPreview by rememberUpdatedState(preview)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -395,7 +403,11 @@ fun SwipeRow(
     Box(
         modifier.fillMaxWidth().pointerInput(Unit) {
             detectHorizontalDragGestures(
-                onDragStart = { stage = Stage.NONE },
+                onDragStart = {
+                    stage = Stage.NONE
+                    worth = null
+                    askPreview?.let { ask -> scope.launch { worth = ask() } }
+                },
                 onDragEnd = {
                     when (stageAt(offset.value)) {
                         Stage.DONE -> doCheck()
@@ -465,7 +477,7 @@ fun SwipeRow(
                         .fillMaxHeight().width(revealed).clipToBounds(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    StageLabel(shown, ink, skipHeat, revealed)
+                    StageLabel(stageText(shown, worth, skipHeat, period), ink, revealed)
                 }
             }
         }
@@ -473,22 +485,57 @@ fun SwipeRow(
     }
 }
 
+/** What a swipe stage's strip says: a short headline and, under it, a smaller why. */
+private data class StageText(val icon: ImageVector?, val title: String, val sub: String?)
+
 /**
- * One line, icon and words side by side, never wrapped. It is measured at its full width and
- * stays invisible until the revealed strip can hold all of it (plus a margin), so it is never
- * drawn cut off.
+ * The words for [stage], from [worth] once the replay is back (until then, the plain action).
+ * Kept tiny: the number first, the action under it.
+ */
+private fun stageText(stage: Stage, worth: SwipePreview?, skipHeat: Int, period: String?): StageText = when (stage) {
+    Stage.DONE -> {
+        val p = worth?.done
+        when {
+            p == null -> StageText(Icons.Filled.Check, "Done", null)
+            p.partial -> StageText(Icons.Filled.Check, "${p.progress} / ${p.target}", "XP at ${p.target}/${p.target}")
+            p.xp > 0 -> StageText(
+                Icons.Filled.Check, "+${p.xp} XP",
+                when {
+                    p.perfect -> "perfect day!"
+                    p.heatTonight < 0 -> "${p.heatTonight} heat tonight".replace("-", "−")
+                    else -> "Done"
+                },
+            )
+            period != null -> StageText(Icons.Filled.Check, "Done", "pays at the ${period}'s end")
+            else -> StageText(Icons.Filled.Check, "Done", "no XP change")
+        }
+    }
+    Stage.SKIP -> {
+        val heat = worth?.skip?.heatNow ?: skipHeat
+        StageText(Icons.Filled.SkipNext, "+$heat heat", "skip · 0 XP")
+    }
+    Stage.SNOOZE -> {
+        val p = worth?.snooze
+        val sub = when {
+            p == null -> null
+            p.heatNow > 0 -> "+${p.heatNow} heat"
+            else -> "back tomorrow · no heat"
+        }
+        StageText(Icons.Filled.Snooze, "Snooze", sub)
+    }
+    Stage.NONE -> StageText(null, "", null)
+}
+
+/**
+ * Icon and headline side by side, the why in small type under the headline, never wrapped. It
+ * is measured at its full width and stays invisible until the revealed strip can hold all of it
+ * (plus a margin), so it is never drawn cut off.
  */
 @Composable
-private fun StageLabel(stage: Stage, color: Color, skipHeat: Int, room: Dp) {
-    val (icon: ImageVector?, title: String) = when (stage) {
-        Stage.DONE -> Icons.Filled.Check to "Done"
-        Stage.SKIP -> Icons.Filled.SkipNext to "Skip  +$skipHeat"
-        Stage.SNOOZE -> Icons.Filled.Snooze to "Snooze"
-        Stage.NONE -> null to ""
-    }
-    if (icon == null) return
+private fun StageLabel(text: StageText, color: Color, room: Dp) {
+    val icon = text.icon ?: return
     val density = LocalDensity.current
-    var width by remember(title) { mutableStateOf<Dp?>(null) }
+    var width by remember(text) { mutableStateOf<Dp?>(null) }
     val w = width
     val fits = w != null && room >= w + Space.lg
     val alpha by animateFloatAsState(if (fits) 1f else 0f, tween(Motion.quick), label = "stageLabel")
@@ -501,6 +548,11 @@ private fun StageLabel(stage: Stage, color: Color, skipHeat: Int, room: Dp) {
         horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs),
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
-        Text(title, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+        Column {
+            Text(text.title, color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+            text.sub?.let {
+                Text(it, color = color.copy(alpha = .8f), fontSize = 11.sp, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
