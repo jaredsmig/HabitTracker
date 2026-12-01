@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -114,6 +114,13 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `health_days` ADD COLUMN `supplements` TEXT")
+            }
+        }
+
+        /** v10: a clean budget day can be unchecked once. Matches BudgetDayEntity.reopened. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `budget_days` ADD COLUMN `reopened` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

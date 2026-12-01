@@ -39,8 +39,8 @@ data class HealthDay(
      * Budget facts for the day, from YNAB rather than Health Connect. They ride on the same
      * per-day record because an [AutoRule] sees exactly one of these per day.
      *
-     * True once YNAB was seen that day with nothing left to categorize or approve. It stays
-     * true for the day even if a new transaction imports later.
+     * True once YNAB was seen that day with nothing left to categorize, approve or cover. New
+     * work can uncheck it once a day; after that it stays true (see [CleanDay]).
      */
     val budgetClean: Boolean = false,
     /** Days since the least recently reconciled account was reconciled; null if unknown. */
