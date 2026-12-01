@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.platform.LocalContext
 import com.breakingbadhabits.app.util.Links
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.breakingbadhabits.app.util.AppUsage
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -89,6 +91,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         modifier = Modifier.weight(1f), singleLine = true)
                 }
                 LinkPicker(f, vm, onPickInstalledApp = { pickApp = true })
+                if (f.linkKind == LinkKind.APP && f.appLink.isNotBlank()) AppGateSwitch(f, vm)
             }
 
             SystemPanel(title = "SCHEDULE") {
@@ -336,5 +339,41 @@ private fun SupplementFields(f: EditForm, vm: EditHabitViewModel) {
             at?.let { "Today: matched at " + Supplements.clock(it) } ?: "Today: no match",
             color = if (at != null) Bbh.Text else Bbh.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         )
+    }
+}
+
+/**
+ * "Only after 1 min in the app": a hand check waits until the linked app was open a minute that
+ * day. Turning it on needs Android's Usage access; without it the switch sends you there first.
+ */
+@Composable
+private fun AppGateSwitch(f: EditForm, vm: EditHabitViewModel) {
+    val context = LocalContext.current
+    var access by remember { mutableStateOf(AppUsage.hasAccess(context)) }
+    // Back from Android's settings: look again.
+    LifecycleResumeEffect(Unit) {
+        access = AppUsage.hasAccess(context)
+        onPauseOrDispose { }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LabelWithInfo(
+            "Only after 1 min in the app",
+            "You still check it off yourself; it never completes on its own. The check just waits until " +
+                "the app has been open for a minute that day, so a tap means you at least opened it.\n\n" +
+                "Needs Usage access (Android settings). If that is ever turned off, the quest checks off " +
+                "as usual: missing data never blocks you.",
+            Modifier.weight(1f),
+        )
+        Switch(
+            checked = f.appGate && access,
+            onCheckedChange = { on ->
+                if (on && !access) AppUsage.openSettings(context)
+                else vm.edit { it.copy(appGate = on) }
+            },
+        )
+    }
+    if (f.appGate && !access) {
+        HintLine("Needs Usage access", "Turn on Usage access for Breaking Bad Habits in Android settings, " +
+            "then come back. Until then this quest checks off as usual.")
     }
 }

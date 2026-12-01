@@ -76,6 +76,8 @@ data class EditForm(
     val exercises: Set<ExerciseKind> = emptySet(),
     /** An automatic quest that may also be checked off by hand. */
     val handToo: Boolean = false,
+    /** Only checkable after a minute in the linked app that day (core Habit.appGate). */
+    val appGate: Boolean = false,
     /** Reconcile quests only: YNAB account ids it watches; empty means all accounts. */
     val reconAccounts: Set<String> = emptySet(),
     val linkKind: LinkKind = LinkKind.NONE,
@@ -204,6 +206,7 @@ class EditHabitViewModel @Inject constructor(
                 },
                 exercises = (h.autoRule as? AutoRule.Exercise)?.kinds.orEmpty(),
                 handToo = h.handToo,
+                appGate = h.appGate,
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
                 suppName = (h.autoRule as? AutoRule.SupplementLogged)?.nameContains.orEmpty(),
@@ -250,6 +253,8 @@ class EditHabitViewModel @Inject constructor(
             sortOrder = f.sortOrder,
             link = f.link,
             handToo = f.handToo && auto != AutoRule.None && !auto.manual,
+            // The gate needs an app to wait for.
+            appGate = f.appGate && LinkSpec.decode(f.link) is LinkSpec.App,
         )
         viewModelScope.launch {
             repo.save(habit)

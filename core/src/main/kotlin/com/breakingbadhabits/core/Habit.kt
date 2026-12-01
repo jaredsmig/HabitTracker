@@ -92,9 +92,27 @@ data class Habit(
      * when its data says so.
      */
     val handToo: Boolean = false,
+    /**
+     * Only checkable by hand once [link]'s app was open for [AppGate.MIN_MS] that day (Duolingo:
+     * opening it, not finishing a lesson, which only you know). It never completes the quest; it
+     * only unlocks the tap. Needs an app link; checked when tapped, nothing is stored.
+     */
+    val appGate: Boolean = false,
 ) {
     init { require(target >= 1) { "target must be at least 1" } }
 
+    /** The app a tap waits for, or null when there is no gate (or no app link to gate on). */
+    val gateApp: String? get() = if (!appGate) null else (LinkSpec.decode(link) as? LinkSpec.App)?.packageName
+
     /** Whether a tap or swipe may check it off. */
     val checkableByHand: Boolean get() = autoRule == AutoRule.None || autoRule.manual || handToo
+}
+
+/** The "open the app first" gate on a hand check ([Habit.appGate]). */
+object AppGate {
+    /** Time in the app that day before the quest can be checked: one minute. */
+    const val MIN_MS = 60_000L
+
+    /** Whether [foregroundMs] in the app is enough. Null (no usage access) never blocks. */
+    fun allows(foregroundMs: Long?): Boolean = foregroundMs == null || foregroundMs >= MIN_MS
 }

@@ -83,6 +83,13 @@ object Links {
         }.getOrDefault(pkg)
     }
 
+    /**
+     * The ids [packageName] may be installed under: itself, a sibling from the same vendor, and
+     * the ids it went by before. What the app gate counts time for.
+     */
+    fun installedIds(context: Context, packageName: String): Set<String> =
+        (listOf(packageName) + listOfNotNull(siblingOf(context, packageName)) + KnownLinks.alsoTry(packageName)).toSet()
+
     /** Whether [packageName] (or a sibling or former id of it) is installed and can be opened. */
     fun installed(context: Context, packageName: String): Boolean {
         val pm = context.packageManager
