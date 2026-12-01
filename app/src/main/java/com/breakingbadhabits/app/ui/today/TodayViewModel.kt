@@ -529,6 +529,18 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    /** Swipe right on a finished quest: clear its hand checks, with the popup's Undo to put them back. */
+    fun uncheck(row: HabitDay) {
+        val date = shownDate()
+        if (date.isAfter(LocalDate.now()) || row.manual <= 0) return
+        pending = row
+        viewModelScope.launch {
+            val before = repo.checkin(row.habit.id, date)
+            lastUndo = { repo.restoreCheckin(row.habit.id, date, before) }
+            repo.setCount(row.habit.id, date, 0)
+        }
+    }
+
     fun minusOne(row: HabitDay) {
         val date = shownDate()
         pending = row
