@@ -5,6 +5,7 @@ import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.app.data.budget.YnabState
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.health.SyncReport
+import com.breakingbadhabits.app.data.usage.AppUsageRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +50,7 @@ class SyncCenter @Inject constructor(
     private val health: HealthConnectManager,
     private val ynab: YnabRepository,
     private val repo: HabitRepository,
+    private val appUsage: AppUsageRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -75,6 +77,7 @@ class SyncCenter @Inject constructor(
                     phase.value = "Asking YNAB…"
                     runCatching { ynab.sync(force = true) }
                 }
+                runCatching { appUsage.sync() }
                 phase.value = "Updating quests…"
                 repo.refreshToday()
             } finally {

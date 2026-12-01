@@ -12,8 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // v7: the Lift tab.
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
+        // v8: minutes in watched apps, for "Time in an app" quests.
+        AppTimeDayEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -25,6 +27,7 @@ abstract class BbhDatabase : RoomDatabase() {
     abstract fun milestones(): MilestoneDao
     abstract fun milestoneEntries(): MilestoneEntryDao
     abstract fun lift(): LiftDao
+    abstract fun appTimeDays(): AppTimeDayDao
 
     companion object {
         /** v2: skips and snoozes. Must match DayMarkEntity exactly — Room validates it. */
@@ -100,6 +103,16 @@ abstract class BbhDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_workout_sets_workoutId` ON `workout_sets` (`workoutId`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_workout_sets_exerciseId` ON `workout_sets` (`exerciseId`)")
+            }
+        }
+
+        /** v8: per-day minutes in watched apps. Must match AppTimeDayEntity exactly — Room validates it. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `app_time_days` (`date` TEXT NOT NULL, `packageName` TEXT NOT NULL, " +
+                        "`minutes` INTEGER NOT NULL, `checkedAt` INTEGER NOT NULL, PRIMARY KEY(`date`, `packageName`))"
+                )
             }
         }
 

@@ -94,6 +94,10 @@ fun QuestDetailSheet(
     onSync: () -> Unit,
     /** Opens the quest's full history page; the link is hidden when null. */
     onHistory: (() -> Unit)? = null,
+    /** Whether usage access is on, for a "Time in an app" quest. */
+    usageAccess: Boolean = true,
+    /** Opens Android's usage access screen. */
+    onUsageAccess: () -> Unit = {},
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -217,8 +221,18 @@ fun QuestDetailSheet(
                         Text("Right now: " + (autoStatus ?: "no data yet"), style = BbhType.BodySmall,
                             color = if (row.complete) Bbh.Success else Bbh.Primary)
                     }
+                    if (rule.source == AutoSource.APP_TIME && !usageAccess) {
+                        Text("Needs usage access: without it the app can't see time in other apps.",
+                            style = BbhType.BodySmall, color = Bbh.Hazmat)
+                        Button(onClick = onUsageAccess) { Text("Turn on usage access") }
+                    }
+                    if (rule.source == AutoSource.APP_TIME) {
+                        HintLine("Stays on this phone", "Only the minutes for the app this quest watches are " +
+                            "kept, one number a day. They're never sent anywhere or logged. Updates each time " +
+                            "you open this app, and about hourly in the background.")
+                    }
                     // Lift workouts are logged in this app: there is nothing to sync.
-                    if (rule.source != AutoSource.LIFTING) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (rule.source != AutoSource.LIFTING && rule.source != AutoSource.APP_TIME) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Last ${sourceName(rule.source)} sync: " + (at?.let(::ago) ?: "never"),
                             Modifier.weight(1f), style = BbhType.Caption, color = Bbh.Muted)
                         TextButton(onClick = onSync, enabled = !sync.busy) {
@@ -255,7 +269,7 @@ fun QuestDetailSheet(
                     OutlinedButton(onClick = { onMark(null) }) {
                         Text(when {
                             row.skipped -> "Undo skip"
-                            row.putAway && !row.flexible -> "Undo move"
+                            row.moved -> "Undo move"
                             else -> "Undo snooze"
                         })
                     }
@@ -375,8 +389,8 @@ private fun dayLabel(date: LocalDate): String =
 private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = when {
     future -> "Not here yet."
     row.skipped -> "Skipped · +$skipHeat heat, streak paused."
-    row.snoozed && row.flexible -> "Snoozed: hidden till tomorrow, no cost."
-    row.snoozed && row.putAway -> "Moved to tomorrow. Due then."
+    row.snoozed && (row.flexible || row.periodQuest) -> "Snoozed: hidden till tomorrow, no cost."
+    row.moved -> "Moved to tomorrow. Due then."
     row.snoozed -> "Snoozed to tomorrow. You'll owe it twice."
     row.complete && row.autoCompleted -> "Done, by its data."
     row.complete -> "Done."

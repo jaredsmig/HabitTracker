@@ -148,7 +148,7 @@ fun QuestCheck(
     val description = when {
         row.complete -> "Done"
         row.skipped -> "Skipped"
-        row.snoozed && !row.flexible && row.putAway -> "Moved to tomorrow"
+        row.moved -> "Moved to tomorrow"
         row.snoozed -> "Snoozed"
         auto -> "Automatic quest, ${row.progress} of ${row.target}. Opens details"
         else -> "Check off, ${row.progress} of ${row.target}"
@@ -297,8 +297,9 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.excused -> "○ no data that day · not counted"
     row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
     row.skipped -> "⏭ skipped · +$skipHeat heat"
-    row.snoozed && row.flexible -> "💤 snoozed · back tomorrow, no cost"
-    row.snoozed && row.putAway -> "➡ moved to tomorrow"
+    // N a week / N a month and can-slide quests are snoozed, never "moved".
+    row.snoozed && (row.flexible || row.periodQuest) -> "💤 snoozed · back tomorrow, no cost"
+    row.moved -> "➡ moved to tomorrow"
     row.snoozed -> "💤 snoozed to tomorrow"
     row.carried && row.owed > row.habit.target -> "⏩ 2× today · snoozed from yesterday"
     row.carried -> "➡ moved from yesterday · due today"

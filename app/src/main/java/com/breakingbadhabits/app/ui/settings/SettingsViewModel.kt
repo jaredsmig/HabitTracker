@@ -66,6 +66,7 @@ class SettingsViewModel @Inject constructor(
     private val updates: UpdateRepository,
     private val health: HealthConnectManager,
     private val syncCenter: SyncCenter,
+    private val appUsage: com.breakingbadhabits.app.data.usage.AppUsageRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     // ---- Sync & connections: everything about Health Connect, YNAB and syncing lives on that page.
@@ -88,6 +89,20 @@ class SettingsViewModel @Inject constructor(
             health.refreshBackgroundAccess()
         }
     }
+
+    /** Usage access, for "Time in an app" quests. Re-checked when the page opens. */
+    val usageAccess: StateFlow<Boolean> = appUsage.granted
+
+    fun refreshUsageAccess() {
+        appUsage.refreshAccess()
+    }
+
+    fun openUsageAccess(from: Context) = appUsage.openAccessSettings(from)
+
+    /** Quests that count time in another app, for the usage access panel. */
+    val appTimeQuests: StateFlow<List<Habit>> = habits.state
+        .map { game -> game.habits.filter { !it.archived && it.autoRule is AutoRule.AppTime } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun openHealthConnect(activity: Context) {
         runCatching { activity.startActivity(health.settingsIntent()) }

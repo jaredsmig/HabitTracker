@@ -89,6 +89,21 @@ data class BudgetDayEntity(
 )
 
 /**
+ * Minutes one watched app was open on screen on one day (Android usage access), for "Time in an
+ * app" quests. Only apps some quest watches are ever written, never a list of all apps. A row
+ * means usage was read that day, so 0 is a real "not opened". Never leaves the phone except
+ * inside a Lab snapshot or a backup the owner makes. Added in v8.
+ */
+@Serializable
+@Entity(tableName = "app_time_days", primaryKeys = ["date", "packageName"])
+data class AppTimeDayEntity(
+    val date: String,
+    val packageName: String,
+    val minutes: Int,
+    val checkedAt: Long = 0,
+)
+
+/**
  * A goal with a deadline (core: Milestone). Only the goal itself is stored: checkpoints and
  * payouts are worked out again from history every time, never saved.
  */

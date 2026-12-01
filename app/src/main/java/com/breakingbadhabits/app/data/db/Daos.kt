@@ -126,6 +126,24 @@ interface BudgetDayDao {
 }
 
 @Dao
+interface AppTimeDayDao {
+    @Query("SELECT * FROM app_time_days")
+    fun observeAll(): Flow<List<AppTimeDayEntity>>
+
+    @Query("SELECT * FROM app_time_days")
+    suspend fun all(): List<AppTimeDayEntity>
+
+    @Query("SELECT * FROM app_time_days WHERE date = :date")
+    suspend fun on(date: String): List<AppTimeDayEntity>
+
+    @Upsert
+    suspend fun upsertAll(days: List<AppTimeDayEntity>)
+
+    @Query("DELETE FROM app_time_days")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface MilestoneDao {
     @Query("SELECT * FROM milestones ORDER BY dueDate, id")
     fun observeAll(): Flow<List<MilestoneEntity>>

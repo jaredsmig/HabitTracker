@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.snapshot
 
+import com.breakingbadhabits.app.data.db.AppTimeDayEntity
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
@@ -52,4 +53,9 @@ data class Snapshot(
     val routineExercises: List<RoutineExerciseEntity> = emptyList(),
     val workouts: List<WorkoutEntity> = emptyList(),
     val workoutSets: List<WorkoutSetEntity> = emptyList(),
+    /**
+     * Minutes in watched apps per day, added with database v8; older snapshots simply have none.
+     * Only the apps a quest watches, never a list of everything installed.
+     */
+    val appTimeDays: List<AppTimeDayEntity> = emptyList(),
 )

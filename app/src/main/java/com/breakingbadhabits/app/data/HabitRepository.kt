@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data
 
+import com.breakingbadhabits.app.data.db.AppTimeDayEntity
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
@@ -65,6 +66,8 @@ class HabitRepository @Inject constructor(
         val budget: List<BudgetDayEntity>,
         /** Workouts finished in the Lift tab, per day (from the workouts table). */
         val lifts: Map<LocalDate, LiftDay> = emptyMap(),
+        /** Minutes in watched apps, per day and app. */
+        val appTime: List<AppTimeDayEntity> = emptyList(),
     )
 
     private val inputs: Flow<Inputs> = combine(
@@ -76,7 +79,8 @@ class HabitRepository @Inject constructor(
             db.budgetDays().observeAll(),
         ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) },
         lift.liftDays,
-    ) { input, lifts -> input.copy(lifts = lifts) }
+        db.appTimeDays().observeAll(),
+    ) { input, lifts, appTime -> input.copy(lifts = lifts, appTime = appTime) }
 
     /** Milestones and their hand-entered values, already in core form. */
     private val milestoneInputs: Flow<Pair<List<Milestone>, List<MilestoneEntry>>> = combine(
@@ -114,6 +118,11 @@ class HabitRepository @Inject constructor(
         // So do the Lift tab's finished workouts, for "Workout logged" quests.
         input.lifts.forEach { (date, l) ->
             health[date] = (health[date] ?: HealthDay(date)).copy(liftWorkouts = l.workouts, liftRoutines = l.routines)
+        }
+        // And the minutes in watched apps, for "Time in an app" quests.
+        input.appTime.groupBy { it.date }.forEach { (iso, rows) ->
+            val date = runCatching { LocalDate.parse(iso) }.getOrNull() ?: return@forEach
+            health[date] = (health[date] ?: HealthDay(date)).copy(appMinutes = rows.associate { it.packageName to it.minutes })
         }
         val ledger = Ledger.compute(
             habits, input.checkins.map { it.toCheckin() }, health, play.since, day,

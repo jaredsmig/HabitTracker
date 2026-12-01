@@ -49,6 +49,7 @@ object HabitCodec {
         AutoRule.BudgetClean -> "ynabclean"
         is AutoRule.BudgetReconciled -> "ynabrecon" + rule.accounts.sorted().joinToString(",").let { if (it.isEmpty()) "" else ":$it" }
         is AutoRule.WorkoutLogged -> "lift" + (rule.routineId?.let { ":$it" } ?: "")
+        is AutoRule.AppTime -> "apptime:${rule.packageName}:${rule.minutes}"
     }
 
     /** Suffix on a stored auto rule meaning "may also be checked off by hand". */
@@ -78,6 +79,14 @@ object HabitCodec {
             // "lift" is any workout finished in the Lift tab; "lift:12" only routine 12.
             "lift" -> if (arg.isEmpty()) AutoRule.WorkoutLogged()
                 else arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.WorkoutLogged(it) } ?: AutoRule.None
+            // "apptime:com.duolingo:15": 15 minutes in that app. A package id never has a colon.
+            "apptime" -> {
+                val pkg = arg.substringBeforeLast(':', "")
+                val min = arg.substringAfterLast(':', "").toIntOrNull()
+                if (AutoRule.AppTime.validPackage(pkg) && min != null && min in 1..AutoRule.AppTime.MAX_MINUTES)
+                    AutoRule.AppTime(pkg, min)
+                else AutoRule.None
+            }
             "kcalmax" -> arg.toIntOrNull()?.takeIf { it > 0 }?.let { AutoRule.CaloriesAtMost(it) } ?: AutoRule.None
             "exercise" -> arg.split(',')
                 .mapNotNull { n -> ExerciseKind.entries.firstOrNull { it.name == n.trim() } }

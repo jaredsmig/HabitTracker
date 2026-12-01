@@ -367,6 +367,7 @@ fun TodayScreen(
         )
     }
 
+    val usageAccess by vm.usageAccess.collectAsStateWithLifecycle()
     val detailRow: HabitDay? = detailId?.let { id -> ui.allRows.firstOrNull { it.habit.id == id } }
     // The quest left the day shown (another day picked, or it was removed): close quietly.
     LaunchedEffect(detailId, detailRow == null) { if (detailId != null && detailRow == null) detailId = null }
@@ -387,6 +388,8 @@ fun TodayScreen(
             onLink = { openLink(detailRow) },
             onSync = vm::syncNow,
             onHistory = { onQuestHistory(detailRow.habit.id) },
+            usageAccess = usageAccess,
+            onUsageAccess = { vm.openUsageAccess(context) },
         )
     }
 

@@ -228,6 +228,8 @@ class SkipSnoozeTest {
         val monRow = l.day(mon)!!.habits.single()
         assertTrue(monRow.snoozed)
         assertTrue(monRow.putAway)
+        // A snooze, not a move: Today says "snoozed", never "moved to tomorrow".
+        assertFalse(monRow.moved)
         assertEquals(0, l.heat)
         // Back on Tuesday, and still snoozable: 6 days left, 3 sessions needed.
         val tueRow = l.day(tue)!!.habits.single()
@@ -242,5 +244,18 @@ class SkipSnoozeTest {
         // Friday, nothing done: 3 days left (Fri, Sat, Sun), 3 sessions needed.
         assertFalse(ledger(listOf(yoga), today = fri).day(fri)!!.habits.single().canSnooze)
         assertTrue(ledger(listOf(yoga), today = mon.plusDays(3)).day(mon.plusDays(3))!!.habits.single().canSnooze)
+    }
+
+    @Test fun `only a deadline quest's put-away reads as moved`() {
+        val deadline = habit(2, Schedule.Weekly(setOf(DayOfWeek.MONDAY)))
+        val laundry = habit(3, Schedule.Weekly(setOf(DayOfWeek.MONDAY), slides = true))
+        val monthly = habit(4, Schedule.TimesPerMonth(2))
+        val marks = listOf(2L, 3L, 4L).map { DayMark(it, mon, MarkKind.SNOOZE) }
+        val rows = ledger(listOf(deadline, laundry, monthly), marks = marks, today = mon).day(mon)!!.habits
+            .associateBy { it.habit.id }
+        assertTrue(rows.getValue(2).moved)
+        assertFalse(rows.getValue(3).moved)
+        assertFalse(rows.getValue(4).moved)
+        assertTrue(rows.values.all { it.snoozed && it.putAway })
     }
 }

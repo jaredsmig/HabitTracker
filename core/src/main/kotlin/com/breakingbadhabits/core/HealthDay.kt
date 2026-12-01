@@ -72,6 +72,13 @@ data class HealthDay(
      */
     val liftWorkouts: Int = 0,
     val liftRoutines: Set<Long> = emptySet(),
+    /**
+     * Minutes each watched app was open on screen that day (Android usage access), by package
+     * id. Only apps some quest watches are ever in here, and an app is only in here for a day
+     * usage was actually read: missing means "not known", 0 means "not opened". Not Health
+     * Connect data, so [healthReported] ignores it.
+     */
+    val appMinutes: Map<String, Int> = emptyMap(),
 ) {
     /**
      * The date the least recently reconciled account was last reconciled, or null when an

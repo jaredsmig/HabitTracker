@@ -34,6 +34,12 @@ sealed interface AutoRule {
     /** Where the rule's data comes from, so a day the source said nothing can be told apart. */
     val source: AutoSource get() = AutoSource.HEALTH
 
+    /**
+     * Whether this rule's data was read for [day] at all. Usually the same as its source's; an
+     * [AppTime] rule asks about its own app, since each watched app is read on its own.
+     */
+    fun arrived(day: HealthDay?): Boolean = source.arrived(day)
+
     /** Checked by hand by its nature, not completed by the data: [FoodDiaryComplete]. */
     val manual: Boolean get() = false
 
@@ -240,6 +246,63 @@ sealed interface AutoRule {
             else "Done when you finish a workout started from the chosen routine in the Lift tab, with at least one set checked off."
         override val source get() = AutoSource.LIFTING
     }
+
+    /**
+     * Done once the day's time with [packageName] open on screen reaches [minutes] (Android's
+     * usage access: foreground time from local midnight). For apps with no API of their own,
+     * like Pianote or Duolingo. The app records a number, 0 included, for each watched app on
+     * every day it could read usage; a day with no number means usage wasn't read (no access,
+     * or the phone never got to it), and is treated like any other source that sent nothing.
+     */
+    data class AppTime(val packageName: String, val minutes: Int) : AutoRule {
+        /** The app's name as people know it: from the known list, else from its id. */
+        val appName: String get() = AppNames.of(packageName)
+
+        private fun spent(day: HealthDay?): Int? = day?.appMinutes?.get(packageName)
+
+        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?): Int {
+            val m = spent(day) ?: return 0
+            return if (m >= minutes) target else 0
+        }
+
+        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
+            val m = spent(day) ?: return "No time in $appName read yet"
+            return if (m >= minutes) "Done: $m min in $appName" else "$m of $minutes min in $appName today"
+        }
+
+        override fun arrived(day: HealthDay?): Boolean = spent(day) != null
+
+        override val describe get() = "Auto: $minutes min in $appName"
+        override val explain get() =
+            "Done when $appName has been open on screen for $minutes minutes in the day (from midnight)."
+        override val source get() = AutoSource.APP_TIME
+
+        companion object {
+            const val DEFAULT_MINUTES = 15
+            const val MAX_MINUTES = 24 * 60
+
+            private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+            /** Whether [name] looks like an Android package id ("com.duolingo"). */
+            fun validPackage(name: String): Boolean = PACKAGE.matches(name)
+        }
+    }
+}
+
+/** Friendly names for app ids, for an [AutoRule.AppTime] quest's status line. */
+object AppNames {
+    private val known = mapOf(
+        "com.drumeo" to "Pianote",
+        "com.pianote2" to "Pianote",
+        "com.duolingo" to "Duolingo",
+    )
+
+    /** Pianote and Duolingo by name; any other app by the last part of its id ("com.foo.bar" → "Bar"). */
+    fun of(packageName: String): String = known[packageName]
+        ?: KnownLinks.apps.firstOrNull { LinkSpec.decode(it.link).let { s -> s is LinkSpec.App && s.packageName == packageName } }?.name
+        ?: packageName.split('.').lastOrNull { it.isNotBlank() && it != "android" && it != "app" }
+            ?.replaceFirstChar { it.uppercase() }
+        ?: packageName
 }
 
 private fun shortDate(d: LocalDate): String =
@@ -258,6 +321,12 @@ enum class AutoSource {
 
     /** The Lift tab: workouts logged in this app. Always "there", so a day without one is a miss. */
     LIFTING,
+
+    /**
+     * Time in another app, from Android's usage access. Each watched app is judged by its own
+     * number (see [AutoRule.AppTime.arrived]); here, any app read that day counts as arrived.
+     */
+    APP_TIME,
     ;
 
     /** Whether this source said anything on [day]. A manual quest always "has its data". */
@@ -266,5 +335,6 @@ enum class AutoSource {
         HEALTH -> day?.healthReported == true
         BUDGET -> day?.budgetChecked == true
         LIFTING -> true
+        APP_TIME -> day?.appMinutes?.isNotEmpty() == true
     }
 }

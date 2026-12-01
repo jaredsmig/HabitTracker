@@ -11,6 +11,7 @@ import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.VideoLength
 import com.breakingbadhabits.core.YouTubeChannel
 import com.breakingbadhabits.app.data.lift.LiftRepository
+import com.breakingbadhabits.app.data.usage.AppUsageRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -42,6 +43,7 @@ enum class AutoKind(val label: String) {
     YNAB_CLEAN("YNAB: categorized & covered"),
     YNAB_RECONCILED("YNAB: accounts reconciled"),
     LIFT("Workout logged in Lift"),
+    APP_TIME("Time in an app"),
 }
 
 /** What a quest's open button does, as the editor's Link picker offers it. */
@@ -83,6 +85,9 @@ data class EditForm(
     val videoLength: VideoLength? = null,
     /** Lift quests only: the routine a workout must come from; null means any workout. */
     val liftRoutine: Long? = null,
+    /** Time-in-an-app quests only: the app's package id, and the minutes a day it needs. */
+    val appPackage: String = "",
+    val appMinutes: Int = AutoRule.AppTime.DEFAULT_MINUTES,
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
 ) {
@@ -92,6 +97,7 @@ data class EditForm(
             (autoKind != AutoKind.STEPS && autoKind != AutoKind.CALORIES ||
                 (autoNumber.toIntOrNull() ?: 0) > 0) &&
             (autoKind != AutoKind.EXERCISE || exercises.isNotEmpty()) &&
+            (autoKind != AutoKind.APP_TIME || AutoRule.AppTime.validPackage(appPackage)) &&
             (linkKind != LinkKind.VIDEO || YouTubeChannel.normalize(channel) != null)
 
     /** The link as it will be stored (see core LinkSpec), or null for none. */
@@ -117,6 +123,7 @@ class EditHabitViewModel @Inject constructor(
     private val repo: HabitRepository,
     private val ynab: YnabRepository,
     private val youtube: YoutubeRepository,
+    private val appUsage: AppUsageRepository,
     lift: LiftRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
@@ -139,6 +146,15 @@ class EditHabitViewModel @Inject constructor(
     /** Whether a YouTube key is saved, for the video picker's preview line. */
     val youtubeConnected: StateFlow<Boolean> =
         youtube.state.map { it.connected }.stateIn(viewModelScope, SharingStarted.Eagerly, youtube.hasKey)
+
+    /** Whether usage access is on, which "Time in an app" needs. */
+    val usageAccess: StateFlow<Boolean> = appUsage.granted
+
+    fun openUsageAccess(from: android.content.Context) = appUsage.openAccessSettings(from)
+
+    fun refreshUsageAccess() {
+        appUsage.refreshAccess()
+    }
 
     private val id: Long = handle.get<Long>("id") ?: 0L
     private val _form = MutableStateFlow(EditForm(loaded = id == 0L))
@@ -178,6 +194,7 @@ class EditHabitViewModel @Inject constructor(
                     AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
                     is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
                     is AutoRule.WorkoutLogged -> AutoKind.LIFT
+                    is AutoRule.AppTime -> AutoKind.APP_TIME
                 },
                 autoNumber = when (val r = h.autoRule) {
                     is AutoRule.Steps -> r.min.toString()
@@ -188,6 +205,8 @@ class EditHabitViewModel @Inject constructor(
                 handToo = h.handToo,
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
+                appPackage = (h.autoRule as? AutoRule.AppTime)?.packageName.orEmpty(),
+                appMinutes = (h.autoRule as? AutoRule.AppTime)?.minutes ?: AutoRule.AppTime.DEFAULT_MINUTES,
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
             ).withLink(h.link)
@@ -216,6 +235,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
             AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
             AutoKind.LIFT -> AutoRule.WorkoutLogged(f.liftRoutine)
+            AutoKind.APP_TIME -> AutoRule.AppTime(f.appPackage, f.appMinutes.coerceIn(1, AutoRule.AppTime.MAX_MINUTES))
         }
         val habit = Habit(
             id = f.id,
@@ -233,6 +253,8 @@ class EditHabitViewModel @Inject constructor(
         )
         viewModelScope.launch {
             repo.save(habit)
+            // Read the new app's time now, so the quest shows its minutes straight away.
+            if (auto is AutoRule.AppTime) runCatching { appUsage.sync() }
             onDone()
         }
     }

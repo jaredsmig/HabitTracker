@@ -8,6 +8,7 @@ import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.snapshot.Bootstrapper
 import com.breakingbadhabits.app.data.snapshot.LabSeed
+import com.breakingbadhabits.app.data.usage.AppUsageRepository
 import com.breakingbadhabits.app.data.update.ApkInstaller
 import com.breakingbadhabits.app.data.update.AppSwitcher
 import com.breakingbadhabits.app.data.update.UpdateOffer
@@ -42,6 +43,7 @@ class MainViewModel @Inject constructor(
     private val switcher: AppSwitcher,
     private val ynab: YnabRepository,
     private val scheduler: WorkScheduler,
+    private val appUsage: AppUsageRepository,
 ) : ViewModel() {
 
     private val ready = CompletableDeferred<Unit>()
@@ -97,6 +99,7 @@ class MainViewModel @Inject constructor(
             _seed.value = seed
             ready.complete(Unit)
             syncHealth(force = true)
+            runCatching { appUsage.sync() }
         }
         viewModelScope.launch {
             // Queue the background jobs. Both calls leave an already-waiting job alone, so this
@@ -129,6 +132,8 @@ class MainViewModel @Inject constructor(
             ready.await()
             syncHealth(force = false)
             ynab.sync() // spaces itself out; does nothing without a token
+            // Cheap and local: every resume, so coming back from Pianote ticks the quest.
+            runCatching { appUsage.sync() }
         }
     }
 

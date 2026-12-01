@@ -12,6 +12,7 @@ import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
+import com.breakingbadhabits.app.data.usage.AppUsageRepository
 import com.breakingbadhabits.app.util.Links
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.Ledger
@@ -112,8 +113,15 @@ class TodayViewModel @Inject constructor(
     private val settingsRepo: SettingsRepository,
     private val syncCenter: SyncCenter,
     @ApplicationContext private val context: Context,
+    private val appUsage: AppUsageRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** Whether usage access is on, for "Time in an app" quests. */
+    val usageAccess: StateFlow<Boolean> = appUsage.granted
+
+    /** Android's usage access screen, where the owner turns it on for this app. */
+    fun openUsageAccess(from: Context) = appUsage.openAccessSettings(from)
+
     /**
      * The past day being edited, when opened from the Day summary ("day/{date}"); null on the
      * Today tab, which always shows today.
@@ -208,7 +216,7 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { repo.reorder(moved, after, before) }
     }
 
-    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted, peek) { game, setting, peeking ->
+    val ui: StateFlow<TodayUi> = combine(repo.state, hideCompleted, peek, appUsage.granted) { game, setting, peeking, usage ->
         val hide = setting && !peeking
         announce(game)
         val date = editing ?: game.ledger.today
@@ -227,7 +235,12 @@ class TodayViewModel @Inject constructor(
         val status = rows.filter { it.habit.autoRule != AutoRule.None }.mapNotNull { row ->
             val h = row.habit
             val since = Ledger.periodStartFor(h.schedule, date, h.createdOn)
-            h.autoRule.status(day, row.target, since)?.let { h.id to it }
+            val line = h.autoRule.status(day, row.target, since)
+            // Without usage access nothing new can arrive: say so rather than wait quietly.
+            if (h.autoRule is AutoRule.AppTime && !usage) {
+                val known = (h.autoRule as AutoRule.AppTime).packageName in day?.appMinutes.orEmpty()
+                h.id to (if (known && line != null) "$line · Needs usage access" else "Needs usage access")
+            } else line?.let { h.id to it }
         }.toMap()
         // Done, skipped and snoozed (or moved) are tucked away together: what's left is the to-do.
         fun tucked(row: HabitDay) = row.complete || row.putAway || row.skipped || row.snoozed

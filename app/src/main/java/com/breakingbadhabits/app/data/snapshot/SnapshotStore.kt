@@ -38,6 +38,7 @@ class SnapshotStore @Inject constructor(
         routineExercises = db.lift().allRoutineExercises(),
         workouts = db.lift().allWorkouts(),
         workoutSets = db.lift().allSets(),
+        appTimeDays = db.appTimeDays().all(),
     )
 
     /** Replace everything with [snap]. All or nothing. */
@@ -47,6 +48,7 @@ class SnapshotStore @Inject constructor(
             db.healthDays().deleteAll()
             db.dayMarks().deleteAll()
             db.budgetDays().deleteAll()
+            db.appTimeDays().deleteAll()
             db.milestoneEntries().deleteAll()
             db.milestones().deleteAll()
             db.habits().deleteAll()
@@ -55,6 +57,7 @@ class SnapshotStore @Inject constructor(
             db.healthDays().upsertAll(snap.healthDays)
             db.dayMarks().upsertAll(snap.marks)
             db.budgetDays().upsertAll(snap.budgetDays)
+            db.appTimeDays().upsertAll(snap.appTimeDays)
             db.milestones().insertAll(snap.milestones)
             db.milestoneEntries().upsertAll(snap.milestoneEntries)
             // The Lift tab. The built-in exercises come back on their own when it opens.

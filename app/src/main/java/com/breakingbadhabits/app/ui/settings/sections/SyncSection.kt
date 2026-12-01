@@ -71,6 +71,7 @@ fun SyncSection(vm: SettingsViewModel) {
     HealthPanel(vm, sync.report)
     FoodPanel(vm)
     YnabPanel(vm)
+    UsagePanel(vm)
     YoutubePanel()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "BACKGROUND SYNC") {
@@ -81,6 +82,37 @@ fun SyncSection(vm: SettingsViewModel) {
             LabelWithInfo("About once an hour", "About once an hour, even with the app closed, the app reads " +
                 "Health Connect and YNAB so automatic quests and targets fill in by themselves. It waits while " +
                 "the battery is low.", style = BbhType.BodySmall)
+        }
+    }
+}
+
+/** Usage access: on or off, and the quests that need it. */
+@Composable
+private fun UsagePanel(vm: SettingsViewModel) {
+    val granted by vm.usageAccess.collectAsStateWithLifecycle()
+    val quests by vm.appTimeQuests.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.refreshUsageAccess() }
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "TIME IN APPS",
+        info = "\"Time in an app\" quests (Pianote, Duolingo…) complete once you've spent enough minutes in " +
+            "the app that day. Android's usage access is what tells the app. Only the minutes for apps a quest " +
+            "watches are kept, one number a day. They never leave this phone and are never logged.",
+    ) {
+        if (granted) {
+            Text("✓ Usage access is on", style = BbhType.BodySmall, color = Bbh.Success, fontWeight = FontWeight.SemiBold)
+        } else {
+            Text("Usage access is off", style = BbhType.BodySmall, color = Bbh.Hazmat, fontWeight = FontWeight.SemiBold)
+            if (quests.isNotEmpty()) {
+                Text("Time in an app quests can't complete themselves until it's on.", style = BbhType.Caption,
+                    color = Bbh.Muted)
+            }
+        }
+        OutlinedButton(onClick = { vm.openUsageAccess(context) }) {
+            Text(if (granted) "Usage access settings" else "Turn on usage access")
+        }
+        quests.forEach { h ->
+            Text("${h.emoji} ${h.name} · " + h.autoRule.describe.removePrefix("Auto: "), style = BbhType.Caption)
         }
     }
 }

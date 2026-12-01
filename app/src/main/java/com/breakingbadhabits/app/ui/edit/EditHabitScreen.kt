@@ -146,10 +146,11 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     // Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
                     // uses it still shows its choice, so it can be kept or changed.
                     AutoKind.entries.filter { it != AutoKind.LIFT || Features.LIFT_ENABLED || f.autoKind == it }.forEach { k ->
-                        FilterChip(selected = f.autoKind == k, onClick = { vm.edit { it.copy(autoKind = k) } },
+                        FilterChip(selected = f.autoKind == k, onClick = { vm.edit { it.copy(autoKind = k).withAppGuess() } },
                             label = { Text(k.label) })
                     }
                 }
+                if (f.autoKind == AutoKind.APP_TIME) AppTimePicker(f, vm)
                 if (f.autoKind == AutoKind.STEPS || f.autoKind == AutoKind.CALORIES) {
                     OutlinedTextField(
                         f.autoNumber, { v -> vm.edit { it.copy(autoNumber = v.filter(Char::isDigit).take(6)) } },
@@ -293,5 +294,16 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             containerColor = Bbh.Surface1,
         )
+    }
+}
+
+/** Picking "Time in an app" for a piano quest starts on Pianote; a Duolingo quest on Duolingo. */
+private fun EditForm.withAppGuess(): EditForm {
+    if (autoKind != AutoKind.APP_TIME || appPackage.isNotEmpty()) return this
+    val n = name.lowercase()
+    return when {
+        "piano" in n || "pianote" in n -> copy(appPackage = "com.drumeo")
+        "duolingo" in n || "duo" in n -> copy(appPackage = "com.duolingo")
+        else -> this
     }
 }
