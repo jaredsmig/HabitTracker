@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.components.Chip
+import com.breakingbadhabits.app.ui.components.InfoTip
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Motion
@@ -268,8 +269,11 @@ fun QuestRow(
                 verticalArrangement = Arrangement.spacedBy(Space.xxs),
             ) {
                 val warn = row.lateFor != null || row.carried
-                Text(subline(row, skipHeat), style = BbhType.Caption, color = if (warn) Bbh.Warning else Bbh.Muted,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(subline(row, skipHeat), style = BbhType.Caption, color = if (warn) Bbh.Warning else Bbh.Muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    notOwedWhy(row)?.let { InfoTip(it, title = "Not in today's count", size = 14.dp) }
+                }
                 if (row.streak > 1) Text("🔥 ${row.streak}", style = BbhType.Caption, color = Bbh.Rust,
                     fontWeight = FontWeight.SemiBold)
                 if (row.habit.autoRule != AutoRule.None && !row.habit.autoRule.manual) Chip("⚡ auto", Bbh.Primary)
@@ -294,6 +298,8 @@ fun QuestRow(
 
 /** The short line under a quest's name: what's special about today, or how often it's due. */
 fun subline(row: HabitDay, skipHeat: Int): String = when {
+    row.notOwed && row.weekTarget != null -> "✓ done this ${row.period}"
+    row.notOwed -> "✓ extra · not due today"
     row.excused -> "○ no data that day · not counted"
     row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
     row.skipped -> "⏭ skipped · +$skipHeat heat"
@@ -308,6 +314,15 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
     row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)
     else -> "↻ " + HabitCodec.describe(row.habit.schedule)
+}
+
+/** Why a row that isn't owed today sits at the bottom and doesn't count; null for the rest. */
+fun notOwedWhy(row: HabitDay): String? = when {
+    !row.notOwed -> null
+    row.weekTarget != null -> "You already did this for the ${row.period}, so today doesn't ask for it. " +
+        "It counted on the day you did it, so it isn't in today's count or %. " +
+        "It stays here, ticked, until the ${row.period} is over."
+    else -> "This isn't due today, so it isn't in today's count or %. Doing it anyway is fine."
 }
 
 /** How far a quest row has to travel for each swipe stage. */
