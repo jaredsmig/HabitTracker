@@ -21,6 +21,16 @@ class NotOwedTest {
         val tuesday = l.habitsOn(tue, listOf(h)).single()
         assertTrue(tuesday.complete)
         assertTrue(tuesday.notOwed)
+        assertFalse(monday.notNeeded)
+        assertTrue(tuesday.notNeeded)
+    }
+
+    @Test fun `a quest tapped on a day it isn't due was done, not unneeded`() {
+        val h = Habit(3, "Stretch", "•", Schedule.Weekly(setOf(java.time.DayOfWeek.MONDAY)), createdOn = mon)
+        val l = Ledger.compute(listOf(h), listOf(Checkin(3, tue, 1)), emptyMap(), mon, tue)
+        val row = l.habitsOn(tue, listOf(h)).single()
+        assertTrue(row.notOwed)
+        assertFalse(row.notNeeded)
     }
 
     @Test fun `a daily quest done today is owed, and an untouched one is not flagged`() {

@@ -75,6 +75,12 @@ data class HabitDay(
      * it last, and it isn't in the day's count or %.
      */
     val notOwed: Boolean get() = !due && progress > 0
+    /**
+     * Ticked today without anything done today: not owed, and no tap of yours that day (a weekly
+     * reconcile already done earlier in the week keeps reading as done). Today files these
+     * under "not needed" rather than "done". Read from the replay; nothing is stored.
+     */
+    val notNeeded: Boolean get() = notOwed && manual == 0
     /** True when Health Connect, not a tap, is what completed it. */
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */

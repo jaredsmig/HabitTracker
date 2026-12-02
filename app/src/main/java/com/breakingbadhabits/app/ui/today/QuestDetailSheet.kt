@@ -66,6 +66,7 @@ import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.MarkKind
+import com.breakingbadhabits.core.NameCount
 import com.breakingbadhabits.core.QuestDayState
 import com.breakingbadhabits.core.QuestHistory
 import kotlinx.coroutines.launch
@@ -98,6 +99,8 @@ fun QuestDetailSheet(
     onSync: () -> Unit,
     /** Opens the quest's full history page; the link is hidden when null. */
     onHistory: (() -> Unit)? = null,
+    /** Moves the one number in the quest's name by ±1 ("23 push-ups" → "24"); hidden when null. */
+    onBumpCount: ((Int) -> Unit)? = null,
     /** When it's usually checked off (minutes after midnight, core UsualTime); null till known. */
     usualMinute: Int? = null,
     /** What each action would do (core WhatIf), worked out off the main thread; null hides it. */
@@ -139,6 +142,17 @@ fun QuestDetailSheet(
                 Spacer(Modifier.width(Space.lg))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Text(habit.name, style = BbhType.ScreenTitle, color = Bbh.Text)
+                    // A name with one number in it ("23 push-ups") gets −1 / +1, so raising the
+                    // count every month or two doesn't mean retyping the name in Edit.
+                    val count = NameCount.of(habit.name)
+                    if (count != null && onBumpCount != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            OutlinedButton(onClick = { onBumpCount(-1) }, enabled = count > 1) { Text("−1") }
+                            Text("$count", style = BbhType.Title, color = Bbh.Text)
+                            OutlinedButton(onClick = { onBumpCount(1) }) { Text("+1") }
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Chip("↻ " + HabitCodec.describe(habit.schedule), Bbh.Muted)
                         if (auto) Chip("⚡ auto", Bbh.Primary)

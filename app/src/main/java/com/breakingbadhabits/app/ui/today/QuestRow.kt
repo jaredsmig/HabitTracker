@@ -300,6 +300,7 @@ fun QuestRow(
 
 /** The short line under a quest's name: what's special about today, or how often it's due. */
 fun subline(row: HabitDay, skipHeat: Int): String = when {
+    row.notNeeded && row.weekTarget != null -> "○ not needed today · done this ${row.period}"
     row.notOwed && row.weekTarget != null -> "✓ done this ${row.period}"
     row.notOwed -> "✓ extra · not due today"
     row.excused -> "○ no data that day · not counted"

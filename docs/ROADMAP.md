@@ -127,6 +127,15 @@ at a time.
   time of day of its last tap (`doneAtMinute`, database v8); the game never reads it. Automatic
   quests get no times.
 
+- "Not needed" on Today: a quest that reads as done but asked nothing of you today (an N-a-week or
+  N-a-month quest already done earlier in its period, with no tap today, like a weekly reconcile)
+  gets its own part of the end-of-list row instead of counting under done. Tucked away by
+  default, with a switch in Settings → Look. Read from the replay (core `HabitDay.notNeeded`);
+  nothing stored. A daily YNAB check that was already clean is still "done": telling it apart
+  would need a new stored fact.
+- A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
+  Only the name changes (core `NameCount`).
+
 ## How features arrive from here
 
 PR #1 is the foundation and now takes fixes only. Once it's merged, every feature below is its

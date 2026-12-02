@@ -41,6 +41,7 @@ fun LookSection(vm: SettingsViewModel) {
     val calorieRing by vm.calorieRing.collectAsStateWithLifecycle()
     val manualOrder by vm.manualOrder.collectAsStateWithLifecycle()
     val showParked by vm.showParked.collectAsStateWithLifecycle()
+    val showNotNeeded by vm.showNotNeeded.collectAsStateWithLifecycle()
 
     SystemPanel(Modifier.fillMaxWidth(), title = "THEME") {
         AppTheme.entries.forEach { theme ->
@@ -90,6 +91,18 @@ fun LookSection(vm: SettingsViewModel) {
             selected = !showParked, onClick = { vm.setShowParked(false) })
         OptionRow("Show", "Skipped and snoozed quests stay on the list.",
             selected = showParked, onClick = { vm.setShowParked(true) })
+    }
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "NOT NEEDED ON TODAY",
+        info = "Quests that read as done but needed nothing from you today, like a weekly reconcile " +
+            "already done earlier in the week. They're kept apart from what you did. Tucked away, " +
+            "they're counted in the row at the end of Today's list; tap it to show them.",
+    ) {
+        OptionRow("Tuck away", "Only what you did shows as done.",
+            selected = !showNotNeeded, onClick = { vm.setShowNotNeeded(false) })
+        OptionRow("Show", "Not-needed quests stay at the end of the list.",
+            selected = showNotNeeded, onClick = { vm.setShowNotNeeded(true) })
     }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "ROW DENSITY") {
