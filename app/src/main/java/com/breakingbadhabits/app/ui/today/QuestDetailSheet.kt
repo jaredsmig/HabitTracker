@@ -69,6 +69,8 @@ import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.NameCount
 import com.breakingbadhabits.core.QuestDayState
 import com.breakingbadhabits.core.QuestHistory
+import com.breakingbadhabits.core.QuickTask
+import com.breakingbadhabits.core.Schedule
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -156,6 +158,17 @@ fun QuestDetailSheet(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Chip("↻ " + HabitCodec.describe(habit.schedule), Bbh.Muted)
                         if (auto) Chip("⚡ auto", Bbh.Primary)
+                    }
+                    // A one-off says its actual due date, not just "until done".
+                    if (habit.schedule is Schedule.UntilDone) {
+                        val due = habit.dueOn
+                        val overdue = due != null && !row.complete && QuickTask.isOverdue(due, today)
+                        Text(
+                            if (due == null) "📅 No due date" else "📅 " + oneOffDueLine(due, today, row.complete),
+                            style = BbhType.BodySmall,
+                            color = if (overdue) Bbh.Danger else Bbh.Text,
+                            fontWeight = if (overdue) FontWeight.SemiBold else null,
+                        )
                     }
                     if (usualMinute != null) {
                         Text("🕖 usually around " + UsualTime.format(usualMinute), style = BbhType.BodySmall,
@@ -429,6 +442,20 @@ internal fun stateColors(state: QuestDayState): Pair<Color, Color> = when (state
     QuestDayState.OPTIONAL -> Bbh.Surface2 to Bbh.Muted
     QuestDayState.NOT_DUE -> Color.Transparent to Bbh.Muted.copy(alpha = .6f)
     QuestDayState.FUTURE -> Color.Transparent to Bbh.Muted.copy(alpha = .3f)
+}
+
+/** "Due Fri, Dec 18 · in 3 days", "Due Fri, Dec 18 · today", "Was due Fri, Dec 18 · 2 days ago". */
+internal fun oneOffDueLine(due: LocalDate, today: LocalDate, done: Boolean): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(today, due)
+    val date = dueDateText(due)
+    val whenText = when {
+        days == 0L -> "today"
+        days == 1L -> "tomorrow"
+        days == -1L -> "yesterday"
+        days > 1 -> "in $days days"
+        else -> "${-days} days ago"
+    }
+    return if (days < 0 && !done) "Was due $date · $whenText" else "Due $date · $whenText"
 }
 
 private fun sourceName(source: AutoSource): String = if (source == AutoSource.BUDGET) "YNAB" else "Health Connect"
