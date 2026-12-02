@@ -77,6 +77,12 @@ data class HabitDay(
      * it last, and it isn't in the day's count or %.
      */
     val notOwed: Boolean get() = !due && progress > 0
+    /**
+     * Ticked today without anything done today: not owed, and no tap of yours that day (a weekly
+     * reconcile already done earlier in the week keeps reading as done). Today files these
+     * under "not needed" rather than "done". Read from the replay; nothing is stored.
+     */
+    val notNeeded: Boolean get() = notOwed && manual == 0
     /** True when Health Connect, not a tap, is what completed it. */
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
@@ -755,7 +761,12 @@ class Ledger private constructor(
                         is Schedule.Weekly, Schedule.Daily -> {
                             val slides = (schedule as? Schedule.Weekly)?.slides == true
                             val carry = carryIn[habit.id] ?: 0
-                            val occurrences = if (habit.archived) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
+                            // A day the data says asked nothing of you (YNAB quiet all day) isn't
+                            // owed: it plays out like a day the quest isn't due. Not for a day
+                            // carrying a snooze, or one you skipped or snoozed yourself.
+                            val quiet = carry == 0 && markOf[habit.id to date] == null &&
+                                habit.autoRule.notNeeded(ruleDay)
+                            val occurrences = if (habit.archived || quiet) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
                             val pending = sliding[habit.id]
                             when {
                                 occurrences > 0 -> {

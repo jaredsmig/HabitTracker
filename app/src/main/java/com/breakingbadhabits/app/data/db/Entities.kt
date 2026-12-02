@@ -28,7 +28,7 @@ data class HabitEntity(
     val archived: Boolean = false,
     val sortOrder: Int = 0,
     val link: String? = null,
-    /** Added in v13: ISO date a one-off is due by; null = no due date. */
+    /** Added in v14: ISO date a one-off is due by; null = no due date. */
     val dueOn: String? = null,
 )
 
@@ -102,6 +102,12 @@ data class BudgetDayEntity(
     val reconciled: String? = null,
     /** True once new work unchecked a clean day; it can only happen once a day (core CleanDay). */
     @ColumnInfo(defaultValue = "0") val reopened: Boolean = false,
+    /**
+     * Whether any check that day found something to do (core CleanDay.hadWork). A clean day
+     * without it never needed "categorize & cover". True on rows from before it was kept, so
+     * those days score as they did.
+     */
+    @ColumnInfo(defaultValue = "1") val hadWork: Boolean = true,
 )
 
 /**

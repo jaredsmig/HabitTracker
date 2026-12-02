@@ -173,6 +173,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setShowParked(show) }
     }
 
+    /** Whether not-needed quests (done earlier in their week or month) stay on Today's list. */
+    val showNotNeeded: StateFlow<Boolean> =
+        settings.showNotNeeded.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setShowNotNeeded(show: Boolean) {
+        viewModelScope.launch { settings.setShowNotNeeded(show) }
+    }
+
     fun setPopupStyle(style: PopupStyle) {
         viewModelScope.launch { settings.setPopupStyle(style) }
     }

@@ -291,8 +291,8 @@ private fun YnabPanel(vm: SettingsViewModel) {
                     fontSize = 13.sp)
             }
             if (clean.isEmpty()) {
-                LabelWithInfo("💰 Categorize & cover", "Done each day nothing is uncategorized, unapproved or " +
-                    "overspent.", style = BbhType.BodySmall)
+                LabelWithInfo("💰 Categorize & cover", "Done once you clear what came in: nothing uncategorized, " +
+                    "unapproved or overspent. A day nothing comes in is \"not needed\" and isn't counted.", style = BbhType.BodySmall)
                 OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetClean, Schedule.Daily) }) {
                     Text("Add daily quest")
                 }

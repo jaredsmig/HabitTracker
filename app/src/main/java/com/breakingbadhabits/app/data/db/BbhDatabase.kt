@@ -17,7 +17,7 @@ import java.time.LocalDate
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -159,8 +159,15 @@ abstract class BbhDatabase : RoomDatabase() {
             }
         }
 
-        /** v13: a one-off's due date (core Habit.dueOn). Nullable, so it matches HabitEntity.dueOn. */
+        /** v13: whether a budget day ever had work. Matches BudgetDayEntity.hadWork. */
         val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `budget_days` ADD COLUMN `hadWork` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        /** v14: a one-off's due date (core Habit.dueOn). Nullable, so it matches HabitEntity.dueOn. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `habits` ADD COLUMN `dueOn` TEXT")
             }

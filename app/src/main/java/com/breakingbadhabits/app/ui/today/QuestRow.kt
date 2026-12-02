@@ -308,7 +308,9 @@ fun QuestRow(
 
 /** The short line under a quest's name: what's special about today, or how often it's due. */
 fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = LocalDate.now()): String = when {
+    row.notNeeded && row.weekTarget != null -> "○ not needed today · done this ${row.period}"
     row.notOwed && row.weekTarget != null -> "✓ done this ${row.period}"
+    row.notNeeded && row.habit.autoRule == AutoRule.BudgetClean -> "○ not needed today · nothing came in"
     row.notOwed -> "✓ extra · not due today"
     row.excused -> "○ no data that day · not counted"
     row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
@@ -332,6 +334,8 @@ fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = LocalDate.now()): S
 /** Why a row that isn't owed today sits at the bottom and doesn't count; null for the rest. */
 fun notOwedWhy(row: HabitDay): String? = when {
     !row.notOwed -> null
+    row.habit.autoRule == AutoRule.BudgetClean -> "Nothing came into YNAB today, so there was nothing to do. " +
+        "It isn't in today's count or %, and your streak carries on. If something comes in, it's back on the list."
     row.weekTarget != null -> "You already did this for the ${row.period}, so today doesn't ask for it. " +
         "It counted on the day you did it, so it isn't in today's count or %. " +
         "It stays here, ticked, until the ${row.period} is over."

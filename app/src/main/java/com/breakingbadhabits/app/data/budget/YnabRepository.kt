@@ -245,7 +245,9 @@ class YnabRepository @Inject constructor(
 
             val key = today.toString()
             val before = db.budgetDays().get(key)
-            val day = CleanDay(before?.clean == true, before?.reopened == true).fold(check.clean)
+            // A row from before hadWork was kept reads true, so today keeps scoring as it did.
+            val day = CleanDay(before?.clean == true, before?.reopened == true, before?.hadWork == true)
+                .fold(check.clean)
             db.budgetDays().upsert(
                 BudgetDayEntity(
                     date = key,
@@ -258,6 +260,7 @@ class YnabRepository @Inject constructor(
                         BudgetCheck.mergeReconciled(BudgetCheck.decodeReconciled(before?.reconciled), reconciledNow)
                     ),
                     reopened = day.reopened,
+                    hadWork = day.hadWork,
                 )
             )
             _state.value = _state.value.copy(connected = true, planName = plan?.second.orEmpty().ifBlank { _state.value.planName },
