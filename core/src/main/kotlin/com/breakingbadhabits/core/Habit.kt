@@ -49,7 +49,9 @@ sealed interface Schedule {
 
     /**
      * A one-off: due every day from creation until it is completed once, then never again.
-     * It never builds heat — nagging someone for a to-do they haven't reached is not the point.
+     * Without a due date it never builds heat — nagging someone for a to-do they haven't reached
+     * is not the point. With one ([Habit.dueOn]) it stays off Today until [QuickTask.LEAD_DAYS]
+     * before it, and from the due day on, undone, it is a miss that grows by one each day.
      */
     data object UntilDone : Schedule {
         override fun isDue(date: LocalDate) = true
@@ -98,6 +100,12 @@ data class Habit(
      * warning. It never completes the quest. Needs an app link; checked when tapped, nothing stored.
      */
     val appGate: Boolean = false,
+    /**
+     * One-offs only ([Schedule.UntilDone]): the day it must be done by. Null: no due date, never
+     * judged. Not done by the end of it is one miss, then one more each later day (pause days
+     * aside) until it's done. See [Ledger].
+     */
+    val dueOn: LocalDate? = null,
 ) {
     init { require(target >= 1) { "target must be at least 1" } }
 

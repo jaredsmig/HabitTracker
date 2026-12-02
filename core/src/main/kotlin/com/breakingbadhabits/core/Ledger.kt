@@ -66,6 +66,8 @@ data class HabitDay(
     val overByKcal: Int? = null,
     /** N a week / N a month: more days left in the period than sessions still needed. */
     val periodSlack: Boolean = false,
+    /** A one-off with a due date still ahead of this day (or none at all): it may be snoozed. */
+    val dueAhead: Boolean = false,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -90,9 +92,11 @@ data class HabitDay(
     /**
      * Snooze: hide it from today's list, at no cost; it comes back tomorrow. For a flexible quest
      * (it keeps sliding until its next day), and for an N-a-week / N-a-month quest while the period
-     * has room for it (more days left than sessions needed).
+     * has room for it (more days left than sessions needed), and for a one-off before its due
+     * date (or with none).
      */
-    val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete))
+    val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete) ||
+        (habit.schedule is Schedule.UntilDone && dueAhead && !complete))
 
     /**
      * Move to tomorrow, for a deadline quest (set days, no sliding): for the rare day the day
@@ -178,7 +182,8 @@ data class DaySummary(
  *  - daily / fixed weekdays: at the end of the day
  *  - fixed weekdays that slide: when done, skipped, or when the next due day comes round
  *  - N a week: at the end of Sunday, by however many sessions the week fell short
- *  - until done: never
+ *  - until done: never, unless it has a due date ([Habit.dueOn]): from that day on, every night
+ *    it's still undone, as one more miss than the night before
  *
  * How hard a miss lands, and the ways back from one, come from [PenaltyRules] (the
  * [Difficulty]). Pause days are never judged in any tier. A finished day below the tier's safe
@@ -322,7 +327,12 @@ class Ledger private constructor(
                         if (done >= s.times) null
                         else UpcomingQuest(h, UpcomingReason.PER_MONTH, done = done, needed = s.times, samePeriod = sameMonth)
                     }
-                    Schedule.UntilDone -> if (h.id in finishedOnce) null else UpcomingQuest(h, UpcomingReason.ONE_OFF)
+                    Schedule.UntilDone -> when {
+                        h.id in finishedOnce -> null
+                        // A dated one-off joins the list a week before it's due.
+                        h.dueOn != null && date.isBefore(maxOf(h.dueOn, h.createdOn).minusDays(QuickTask.LEAD_DAYS)) -> null
+                        else -> UpcomingQuest(h, UpcomingReason.ONE_OFF)
+                    }
                 }
             }
             .sortedBy { it.reason.ordinal }
@@ -869,17 +879,37 @@ class Ledger private constructor(
                         Schedule.UntilDone -> {
                             val open = !habit.archived && habit.id !in finishedOnce
                             if (!open && progress == 0) continue
-                            if (open && progress == 0 && markOf[habit.id to date] != null) {
+                            // A due date counts from the day it existed, never before.
+                            val from = habit.dueOn?.let { maxOf(it, habit.createdOn) }
+                            // Far off: not on Today yet (unless it was done that day).
+                            if (from != null && progress == 0 && date.isBefore(from.minusDays(QuickTask.LEAD_DAYS))) continue
+                            val owedNow = open && from != null && !date.isBefore(from)
+                            // A snooze hides it for the day, but only before it's due: never a way out.
+                            if (open && !owedNow && progress == 0 && markOf[habit.id to date] != null) {
                                 record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0, strict = false,
-                                    snoozed = true))
+                                    snoozed = true, dueAhead = true))
                                 continue
                             }
                             if (complete) {
                                 finishedOnce += habit.id
                                 streaks[habit.id] = streakBefore + 1
                             }
+                            if (owedNow) {
+                                if (complete) judge(habit.id, 1)
+                                else {
+                                    // One on the due day, one more each later day; pause days don't add.
+                                    var n = 1
+                                    var d = from!!.plusDays(1)
+                                    while (!d.isAfter(date)) {
+                                        if (d !in paused) n++
+                                        d = d.plusDays(1)
+                                    }
+                                    judge(habit.id, n)
+                                    miss(habit.id, n)
+                                }
+                            }
                             record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
-                                strict = false))
+                                strict = owedNow, dueAhead = open && !owedNow))
                         }
 
                     }
