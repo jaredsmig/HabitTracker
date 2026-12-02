@@ -128,6 +128,11 @@ class DueDateTest {
         assertTrue(l.row(mon)!!.canSnooze)
     }
 
+    @Test fun `knows when a one-off is finished`() {
+        assertFalse(ledger(task(mon.plusDays(20)), today = mon).isFinished(1))
+        assertTrue(ledger(task(mon.plusDays(20)), today = mon, extra = listOf(Checkin(1, mon, 1))).isFinished(1))
+    }
+
     @Test fun `an overdue one-off spoils a perfect day and builds heat`() {
         val l = ledger(task(mon), today = mon.plusDays(1))
         assertFalse(l.day(mon)!!.perfect)

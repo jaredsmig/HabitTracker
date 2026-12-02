@@ -242,6 +242,9 @@ class Ledger private constructor(
     /** Whether [date] is a pause day: one already replayed, or one planned ahead. */
     fun isPaused(date: LocalDate): Boolean = date in pausedDays
 
+    /** A one-off ([Schedule.UntilDone]) that has been done: it's off every list for good. */
+    fun isFinished(habitId: Long): Boolean = habitId in finishedOnce
+
     val level: Leveling.Progress = Leveling.progressFor(totalXp)
     val rank: Rank get() = Rank.forLevel(level.level)
     val heatLevel: HeatLevel get() = HeatLevel.of(heat)
