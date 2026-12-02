@@ -748,7 +748,12 @@ class Ledger private constructor(
                         is Schedule.Weekly, Schedule.Daily -> {
                             val slides = (schedule as? Schedule.Weekly)?.slides == true
                             val carry = carryIn[habit.id] ?: 0
-                            val occurrences = if (habit.archived) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
+                            // A day the data says asked nothing of you (YNAB quiet all day) isn't
+                            // owed: it plays out like a day the quest isn't due. Not for a day
+                            // carrying a snooze, or one you skipped or snoozed yourself.
+                            val quiet = carry == 0 && markOf[habit.id to date] == null &&
+                                habit.autoRule.notNeeded(ruleDay)
+                            val occurrences = if (habit.archived || quiet) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
                             val pending = sliding[habit.id]
                             when {
                                 occurrences > 0 -> {

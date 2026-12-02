@@ -440,6 +440,8 @@ private fun dayLabel(date: LocalDate): String =
 private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = when {
     future -> "Not here yet."
     row.notOwed && row.weekTarget != null -> "Done for the ${row.period}. Not owed today, so not in today's count."
+    row.notNeeded && row.habit.autoRule == AutoRule.BudgetClean ->
+        "Nothing came in today: not needed, not in today's count."
     row.skipped -> "Skipped · +$skipHeat heat, streak paused."
     row.snoozed && (row.flexible || row.periodQuest) -> "Snoozed: hidden till tomorrow, no cost."
     row.moved -> "Moved to tomorrow. Due then."
