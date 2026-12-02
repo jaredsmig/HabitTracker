@@ -127,6 +127,18 @@ at a time.
   time of day of its last tap (`doneAtMinute`, database v8); the game never reads it. Automatic
   quests get no times.
 
+- "Not needed" on Today: a quest that reads as done but asked nothing of you today (an N-a-week or
+  N-a-month quest already done earlier in its period, with no tap today, like a weekly reconcile)
+  gets its own part of the end-of-list row instead of counting under done. Tucked away by
+  default, with a switch in Settings → Look. Read from the replay (core `HabitDay.notNeeded`).
+- Categorize & cover on a quiet day (approved): if no YNAB check all day found anything to
+  categorize, approve or cover, the quest isn't owed that day, like a weekly quest already done:
+  out of the day's count, no XP, no miss, streak kept, filed under "not needed". It counts as
+  done only on a day something came in and you cleared it. Each budget day keeps one more fact,
+  `hadWork` (database v13); rows from before it read as true, so past days score as they did.
+- A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
+  Only the name changes (core `NameCount`).
+
 ## How features arrive from here
 
 PR #1 is the foundation and now takes fixes only. Once it's merged, every feature below is its

@@ -43,6 +43,12 @@ data class HealthDay(
      * work can uncheck it once a day; after that it stays true (see [CleanDay]).
      */
     val budgetClean: Boolean = false,
+    /**
+     * Whether any YNAB check that day found something to categorize, approve or cover (core
+     * [CleanDay.hadWork]). True when not known (days recorded before it was kept), so those days
+     * score as they always did.
+     */
+    val budgetHadWork: Boolean = true,
     /** Days since the least recently reconciled account was reconciled; null if unknown. */
     val reconcileAgeDays: Int? = null,
     /** Whether YNAB was looked at on this day at all. Without it, "not clean" means "not known". */

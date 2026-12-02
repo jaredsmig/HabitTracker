@@ -72,6 +72,7 @@ class SettingsRepository @Inject constructor(
         val calorieRing = stringPreferencesKey("calorie_ring")
         val hideCompleted = booleanPreferencesKey("hide_completed")
         val showParked = booleanPreferencesKey("show_parked")
+        val showNotNeeded = booleanPreferencesKey("show_not_needed")
         val manualOrder = booleanPreferencesKey("manual_order")
         val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
@@ -269,6 +270,17 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setShowParked(show: Boolean) {
         context.dataStore.edit { it[Keys.showParked] = show }
+    }
+
+    /**
+     * Whether quests that are ticked but needed nothing today (a weekly reconcile already done
+     * earlier in the week) stay on Today's list. Off by default: tucked away under "not needed",
+     * apart from what you did. Set from the row at the end of Today's list or Settings → Look.
+     */
+    val showNotNeeded: Flow<Boolean> = context.dataStore.data.map { it[Keys.showNotNeeded] ?: false }
+
+    suspend fun setShowNotNeeded(show: Boolean) {
+        context.dataStore.edit { it[Keys.showNotNeeded] = show }
     }
 
     /**

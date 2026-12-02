@@ -362,12 +362,13 @@ fun TodayScreen(
                     }
                 }
             }
-            // The row at the end of the list, in two parts that work on their own: done (shown for
-            // now, or tucked away again without scrolling back up to the eye), and skipped &
-            // snoozed (a lasting choice, the same one as in Settings → Look). A part with nothing
-            // to count isn't there.
+            // The row at the end of the list, in parts that work on their own: done (shown for
+            // now, or tucked away again without scrolling back up to the eye), skipped & snoozed,
+            // and not needed (ticked, but nothing was asked of you today); the last two are
+            // lasting choices, the same ones as in Settings → Look. A part with nothing to count
+            // isn't there.
             val parkedRows = ui.skippedRows + ui.snoozedRows
-            if (ui.doneRows > 0 || parkedRows > 0) {
+            if (ui.doneRows > 0 || parkedRows > 0 || ui.notNeededRows > 0) {
                 item(key = "hidden-row") {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         if (ui.doneRows > 0) {
@@ -378,6 +379,11 @@ fun TodayScreen(
                         if (parkedRows > 0) {
                             HiddenRow(parkedSummary(ui.skippedRows, ui.snoozedRows) + " — " + if (ui.showParked) "Hide" else "Show") {
                                 vm.setShowParked(!ui.showParked)
+                            }
+                        }
+                        if (ui.notNeededRows > 0) {
+                            HiddenRow("○ ${ui.notNeededRows} not needed — " + if (ui.showNotNeeded) "Hide" else "Show") {
+                                vm.setShowNotNeeded(!ui.showNotNeeded)
                             }
                         }
                     }
@@ -430,6 +436,7 @@ fun TodayScreen(
             onLink = { openLink(detailRow) },
             onSync = vm::syncNow,
             onHistory = { onQuestHistory(detailRow.habit.id) },
+            onBumpCount = { delta -> vm.bumpNameCount(detailRow.habit.id, delta) },
             usualMinute = ui.game?.usualTimes?.get(detailRow.habit.id),
             preview = { c, k, z -> vm.preview(detailRow, c, k, z) },
         )

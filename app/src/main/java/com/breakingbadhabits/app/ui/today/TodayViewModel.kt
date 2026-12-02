@@ -20,6 +20,7 @@ import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.HeatLevel
 import com.breakingbadhabits.core.Leveling
 import com.breakingbadhabits.core.MilestoneEvent
+import com.breakingbadhabits.core.NameCount
 import com.breakingbadhabits.core.Rank
 import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Target
@@ -66,8 +67,12 @@ data class TodayUi(
     val peeking: Boolean = false,
     /** Whether skipped and snoozed (or moved) rows stay in [rows]: a stored setting, off by default. */
     val showParked: Boolean = false,
+    /** Whether not-needed rows stay in [rows]: a stored setting, off by default. */
+    val showNotNeeded: Boolean = false,
     /** Done quests for the day, shown or hidden: what the done part of the end row counts. */
     val doneRows: Int = 0,
+    /** Ticked, but nothing was needed today (core [HabitDay.notNeeded]): not in [doneRows]. */
+    val notNeededRows: Int = 0,
     /** Skipped quests for the day, shown or hidden. */
     val skippedRows: Int = 0,
     /** Snoozed (or moved to tomorrow) quests for the day, shown or hidden. */
@@ -226,6 +231,23 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { settingsRepo.setShowParked(show) }
     }
 
+    /** The not-needed part of the row at the end of the list: the same choice as in Settings → Look. */
+    fun setShowNotNeeded(show: Boolean) {
+        viewModelScope.launch { settingsRepo.setShowNotNeeded(show) }
+    }
+
+    /**
+     * The +1 / −1 beside a quest name with one number in it ("23 push-ups" → "24 push-ups").
+     * Only the name changes, like an edit; nothing else is kept.
+     */
+    fun bumpNameCount(habitId: Long, delta: Int) {
+        viewModelScope.launch {
+            val habit = repo.habit(habitId) ?: return@launch
+            val name = NameCount.bump(habit.name, delta) ?: return@launch
+            repo.save(habit.copy(name = name))
+        }
+    }
+
     /** Pause or unpause a day still to come, from the Coming up sheet. */
     fun setDayPaused(date: LocalDate, pause: Boolean) {
         viewModelScope.launch { settingsRepo.setDayPaused(date, pause) }
@@ -259,8 +281,9 @@ class TodayViewModel @Inject constructor(
     private var manual = false
 
     val ui: StateFlow<TodayUi> = combine(
-        repo.state, hideCompleted, peek, settingsRepo.manualOrder, settingsRepo.showParked,
-    ) { game, setting, peeking, manualOrder, showParked ->
+        repo.state, hideCompleted, peek, settingsRepo.manualOrder,
+        combine(settingsRepo.showParked, settingsRepo.showNotNeeded) { a, b -> a to b },
+    ) { game, setting, peeking, manualOrder, (showParked, showNotNeeded) ->
         manual = manualOrder
         val hide = setting && !peeking
         announce(game)
@@ -296,7 +319,10 @@ class TodayViewModel @Inject constructor(
         // eye button and the done part of the end row for done, a setting for the parked ones.
         // A row is never both: complete means not skipped and not snoozed.
         fun parked(row: HabitDay) = !row.complete && (row.skipped || row.snoozed || row.putAway)
-        fun tucked(row: HabitDay) = (hide && row.complete) || (!showParked && parked(row))
+        // Not-needed rows (ticked, but nothing was owed or tapped today) have a part of their own,
+        // so "done" only counts what you did.
+        fun tucked(row: HabitDay) = if (row.notNeeded) !showNotNeeded
+            else (hide && row.complete) || (!showParked && parked(row))
         TodayUi(
             autoStatus = status,
             manualOrder = manualOrder,
@@ -307,7 +333,9 @@ class TodayViewModel @Inject constructor(
             hideSetting = setting,
             peeking = peeking && setting,
             showParked = showParked,
-            doneRows = rows.count { it.complete },
+            showNotNeeded = showNotNeeded,
+            doneRows = rows.count { it.complete && !it.notNeeded },
+            notNeededRows = rows.count { it.notNeeded },
             skippedRows = rows.count { it.skipped },
             snoozedRows = rows.count { !it.complete && !it.skipped && (it.snoozed || it.putAway) },
             doneCount = done,

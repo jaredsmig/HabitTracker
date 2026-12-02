@@ -118,7 +118,7 @@ class HabitRepository @Inject constructor(
         input.budget.forEach { b ->
             val date = runCatching { LocalDate.parse(b.date) }.getOrNull() ?: return@forEach
             health[date] = (health[date] ?: HealthDay(date)).copy(
-                budgetClean = b.clean, reconcileAgeDays = b.reconcileAgeDays, budgetChecked = true,
+                budgetClean = b.clean, budgetHadWork = b.hadWork, reconcileAgeDays = b.reconcileAgeDays, budgetChecked = true,
                 budgetUncategorized = b.uncategorized, budgetUnapproved = b.unapproved,
                 budgetOverspent = overspent?.takeIf { it.first == date }?.second,
                 budgetCheckedAt = b.checkedAt,

@@ -40,6 +40,13 @@ sealed interface AutoRule {
     /** Whether a hand check counts on [day]. Only the food diary waits for food to arrive. */
     fun allowsHand(day: HealthDay?): Boolean = true
 
+    /**
+     * True when the data shows the day asked nothing of you, so the quest isn't owed that day:
+     * no XP, no miss, streak kept, out of the day's count, like a weekly quest already done. Only
+     * [BudgetClean] uses it: YNAB clean all day with nothing ever coming in.
+     */
+    fun notNeeded(day: HealthDay?): Boolean = false
+
     data object None : AutoRule {
         override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) = 0
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String? = null
@@ -144,6 +151,7 @@ sealed interface AutoRule {
             if (day?.budgetClean == true) target else 0
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
             if (day?.budgetChecked != true) return "YNAB not checked yet today"
+            if (notNeeded(day)) return "Nothing came in today · not needed"
             if (day.budgetClean) return "All clear: nothing to categorize, approve or cover"
             val parts = listOfNotNull(
                 day.budgetUncategorized?.takeIf { it > 0 }?.let { "$it uncategorized" },
@@ -152,8 +160,11 @@ sealed interface AutoRule {
             )
             return if (parts.isEmpty()) "Not clean yet" else parts.joinToString(" · ")
         }
+        override fun notNeeded(day: HealthDay?) =
+            day?.budgetChecked == true && day.budgetClean && !day.budgetHadWork
         override val describe = "Auto: YNAB clean"
-        override val explain = "Done when YNAB has nothing to categorize or approve and no category is overspent."
+        override val explain = "Done when YNAB has nothing to categorize or approve and no category is overspent. " +
+            "A day nothing ever came in isn't needed: it's left out of the day's count."
         override val source get() = AutoSource.BUDGET
     }
 

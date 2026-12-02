@@ -14,12 +14,19 @@ data class BudgetAccount(val name: String, val lastReconciled: LocalDate?)
  * quiet check just after midnight can't finish a day before the bank imports land, and a purchase
  * importing at 5pm can't undo what you cleared in the morning. A day where nothing ever shows up
  * stays done.
+ *
+ * [hadWork] says whether any check that day found something to do. A day that stays clean from
+ * its first check to its last never asked anything of you: "categorize & cover" is then not
+ * needed that day, rather than done (see [AutoRule.notNeeded]).
  */
-data class CleanDay(val clean: Boolean = false, val reopened: Boolean = false) {
-    fun fold(nowClean: Boolean): CleanDay = when {
-        nowClean -> copy(clean = true)
-        clean && !reopened -> CleanDay(clean = false, reopened = true)
-        else -> this
+data class CleanDay(val clean: Boolean = false, val reopened: Boolean = false, val hadWork: Boolean = false) {
+    fun fold(nowClean: Boolean): CleanDay {
+        val next = when {
+            nowClean -> copy(clean = true)
+            clean && !reopened -> copy(clean = false, reopened = true)
+            else -> this
+        }
+        return next.copy(hadWork = hadWork || !nowClean)
     }
 }
 
