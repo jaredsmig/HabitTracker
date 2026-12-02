@@ -44,12 +44,14 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.app.ui.today.dueDateText
 import com.breakingbadhabits.app.ui.today.stateColors
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.QuestCalendar
 import com.breakingbadhabits.core.QuestDayState
 import com.breakingbadhabits.core.QuestHistory
+import com.breakingbadhabits.core.Schedule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -112,7 +114,10 @@ fun QuestHistoryScreen(onBack: () -> Unit, vm: QuestHistoryViewModel = hiltViewM
         ScreenHeader(
             title = habit?.let { "${it.emoji} ${it.name}" } ?: "History",
             onBack = onBack,
-            subtitle = habit?.let { "Full history · " + HabitCodec.describe(it.schedule) },
+            subtitle = habit?.let { h ->
+                "Full history · " + HabitCodec.describe(h.schedule) +
+                    (h.dueOn?.takeIf { h.schedule is Schedule.UntilDone }?.let { " · due " + dueDateText(it) } ?: "")
+            },
         )
         when {
             !ui.loaded -> Unit

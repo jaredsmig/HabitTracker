@@ -32,8 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -53,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -195,7 +194,8 @@ fun TodayScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val fabWatcher = remember { FabScrollWatcher() }
+    Box(Modifier.fillMaxSize().nestedScroll(fabWatcher)) {
         // Dragging reorders a local copy for instant feedback; the drop is then saved, and the
         // saved order flows back in. While a drag is in flight, incoming updates wait.
         var local by remember { mutableStateOf(ui.rows) }
@@ -282,8 +282,6 @@ fun TodayScreen(
                     // The eye shows what you see; tapping it makes the opposite the lasting choice.
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
-                    onAdd = { onEdit(0) },
-                    onQuickAdd = { quickOpen = true },
                     onAllQuests = onAllQuests,
                     onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                 )
@@ -402,6 +400,7 @@ fun TodayScreen(
                 }
             }
         }
+        AddFab(visible = fabWatcher.visible, onQuickTask = { quickOpen = true }, onNewQuest = { onEdit(0) })
         RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
     }
 
@@ -604,7 +603,7 @@ private fun HiddenRow(label: String, onClick: () -> Unit) {
     }
 }
 
-/** The day's name, how far along it is, and the hide-finished and new-quest buttons. */
+/** The day's name, how far along it is, and the all-quests and hide-finished buttons. Adding is the + at the bottom right. */
 @Composable
 private fun DayHeader(
     date: LocalDate,
@@ -618,9 +617,6 @@ private fun DayHeader(
     lost: Long,
     hideCompleted: Boolean,
     onToggleHide: () -> Unit,
-    onAdd: () -> Unit,
-    /** Quick add: a one-off task with an optional due date. */
-    onQuickAdd: (() -> Unit)? = null,
     onAllQuests: (() -> Unit)? = null,
     /** Opens "How today scores" (the numbers line under the title is the way in). */
     onWhy: (() -> Unit)? = null,
@@ -653,15 +649,6 @@ private fun DayHeader(
                     tint = if (hideCompleted) Bbh.Hazmat else Bbh.Muted,
                 )
             }
-            if (onQuickAdd != null) {
-                IconButton(onClick = onQuickAdd) {
-                    Icon(Icons.Filled.AddTask, "Quick task", tint = Bbh.Primary)
-                }
-            }
-            Box(
-                Modifier.size(Space.touch).clip(CircleShape).background(Bbh.Primary).clickable(onClick = onAdd),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Add, "New quest", tint = Color(0xFF00222F)) }
         }
         // The bar is the share the XP comes from, so it and the % always agree.
         if (due > 0) MeterBar((share ?: (done.toDouble() / due)).toFloat(), color = Bbh.Success, height = 4.dp)
