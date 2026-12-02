@@ -17,7 +17,7 @@ import java.time.LocalDate
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -156,6 +156,13 @@ abstract class BbhDatabase : RoomDatabase() {
                 rows.forEach { (id, reward) ->
                     db.execSQL("UPDATE `milestones` SET `rewardXp` = ? WHERE `id` = ?", arrayOf<Any>(reward, id))
                 }
+            }
+        }
+
+        /** v13: a one-off's due date (core Habit.dueOn). Nullable, so it matches HabitEntity.dueOn. */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `habits` ADD COLUMN `dueOn` TEXT")
             }
         }
 
