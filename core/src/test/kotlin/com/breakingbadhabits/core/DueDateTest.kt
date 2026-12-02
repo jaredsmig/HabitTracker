@@ -128,6 +128,19 @@ class DueDateTest {
         assertTrue(l.row(mon)!!.canSnooze)
     }
 
+    @Test fun `a paused due day doesn't count as the first miss`() {
+        val l = ledger(task(mon), today = mon.plusDays(1), paused = setOf(mon))
+        assertEquals(0, l.day(mon)!!.heatJudged)
+        assertEquals(1, l.judged(mon.plusDays(1)))
+    }
+
+    @Test fun `a future day doesn't list a far-off one-off`() {
+        val t = task(mon.plusDays(20))
+        val l = ledger(t, today = mon)
+        assertTrue(l.habitsOn(mon.plusDays(1), listOf(t, daily)).none { it.habit.id == 1L })
+        assertTrue(l.habitsOn(mon.plusDays(13), listOf(t, daily)).any { it.habit.id == 1L })
+    }
+
     @Test fun `knows when a one-off is finished`() {
         assertFalse(ledger(task(mon.plusDays(20)), today = mon).isFinished(1))
         assertTrue(ledger(task(mon.plusDays(20)), today = mon, extra = listOf(Checkin(1, mon, 1))).isFinished(1))

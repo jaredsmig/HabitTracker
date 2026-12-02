@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -91,6 +92,11 @@ fun QuickTaskSheet(onSave: (name: String, icon: String, due: LocalDate?) -> Unit
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("New task", style = BbhType.Title, color = Bbh.Text)
+            // Inside the sheet, so the box is there to take focus: the keyboard comes up with it.
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                runCatching { focus.requestFocus() }
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -142,7 +148,6 @@ fun QuickTaskSheet(onSave: (name: String, icon: String, due: LocalDate?) -> Unit
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     if (picking) {
         DueDateDialog(initial = due ?: today.plusDays(2), today = today,

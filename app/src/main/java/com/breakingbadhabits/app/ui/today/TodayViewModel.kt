@@ -263,14 +263,21 @@ class TodayViewModel @Inject constructor(
     /**
      * A drag ended: put [moved] next to its new neighbours, and keep your own order from now on.
      * The first drag starts from the usual-time order you were looking at, so nothing else jumps.
+     * Either way it starts from the order on screen, one-off tasks pinned on top, so a drop next
+     * to one lands where you see it.
      */
     fun reorder(moved: Long, after: Long?, before: Long?) {
         val game = lastGame
-        val shown = if (manual || game == null) null else UsualTime.order(
-            game.habits.filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id })),
-            usual = { game.usualTimes[it.id] },
-            automatic = { !it.checkableByHand },
-        ).map { it.id }
+        val shown = if (game == null) null else {
+            val stored = game.habits.filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val base = if (manual) stored else UsualTime.order(
+                stored,
+                usual = { game.usualTimes[it.id] },
+                automatic = { !it.checkableByHand },
+            )
+            QuickTask.pinOneOffs(base, { it.schedule is Schedule.UntilDone && !game.ledger.isFinished(it.id) }, { it.dueOn })
+                .map { it.id }
+        }
         viewModelScope.launch { repo.reorder(moved, after, before, shown) }
     }
 

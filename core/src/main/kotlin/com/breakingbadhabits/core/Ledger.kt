@@ -273,6 +273,11 @@ class Ledger private constructor(
         return habits
             .filter { !it.archived && !date.isBefore(it.createdOn) && (it.schedule.isDue(date) || (carry[it.id] ?: 0) > 0) }
             .filterNot { it.schedule is Schedule.UntilDone && it.id in finishedOnce }
+            // A dated one-off joins the list a week before it's due, as on Today.
+            .filterNot { h ->
+                h.schedule is Schedule.UntilDone && h.dueOn != null &&
+                    date.isBefore(maxOf(h.dueOn, h.createdOn).minusDays(QuickTask.LEAD_DAYS))
+            }
             .sortedWith(compareBy({ it.sortOrder }, { it.id }))
             .mapNotNull { h ->
                 val perWeek = h.schedule as? Schedule.TimesPerWeek
@@ -911,9 +916,10 @@ class Ledger private constructor(
                             if (owedNow) {
                                 if (complete) judge(habit.id, 1)
                                 else {
-                                    // One on the due day, one more each later day; pause days don't add.
-                                    var n = 1
-                                    var d = from!!.plusDays(1)
+                                    // One for each unpaused day from the due day to this one: one on the
+                                    // due day, one more each day after. A paused due day isn't the first.
+                                    var n = 0
+                                    var d = from!!
                                     while (!d.isAfter(date)) {
                                         if (d !in paused) n++
                                         d = d.plusDays(1)

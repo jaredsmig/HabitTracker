@@ -58,8 +58,8 @@ import javax.inject.Inject
 /** Null until the quests have loaded. */
 data class AllQuestsUi(
     val groups: List<QuestGroup>? = null,
-    /** One-offs not done yet: they get a ✓ to check them off early. */
-    val openOneOffs: Set<Long> = emptySet(),
+    /** One-offs not done yet, by id, with how many checks finish them: they get a ✓ to check off early. */
+    val openOneOffs: Map<Long, Int> = emptyMap(),
 )
 
 @HiltViewModel
@@ -68,16 +68,18 @@ class AllQuestsViewModel @Inject constructor(private val repo: HabitRepository) 
         .map { game ->
             AllQuestsUi(
                 QuestGroups.of(game.habits),
-                game.habits.filter { it.schedule is Schedule.UntilDone && !it.archived && !game.ledger.isFinished(it.id) }
-                    .map { it.id }.toSet(),
+                // Only ones you could check off by hand on Today.
+                game.habits.filter {
+                    it.schedule is Schedule.UntilDone && !it.archived && it.checkableByHand && !game.ledger.isFinished(it.id)
+                }.associate { it.id to it.target },
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AllQuestsUi())
 
     /** Check a one-off off today, early: a far-off task you got to before it showed on Today. */
-    fun checkOff(id: Long) {
+    fun checkOff(id: Long, target: Int) {
         val now = LocalTime.now()
-        viewModelScope.launch { repo.setCount(id, LocalDate.now(), 1, now.hour * 60 + now.minute) }
+        viewModelScope.launch { repo.setCount(id, LocalDate.now(), target, now.hour * 60 + now.minute) }
     }
 }
 
@@ -119,7 +121,7 @@ fun AllQuestsScreen(onBack: () -> Unit, onEdit: (Long) -> Unit, vm: AllQuestsVie
                         } else {
                             SystemPanel(Modifier.fillMaxWidth(), title = "${group.kind.title.uppercase()} · ${group.habits.size}") {
                                 group.habits.forEach { h ->
-                                    QuestLine(h, onEdit, onCheck = if (h.id in ui.openOneOffs) ({ vm.checkOff(h.id) }) else null)
+                                    QuestLine(h, onEdit, onCheck = ui.openOneOffs[h.id]?.let { target -> { vm.checkOff(h.id, target) } })
                                 }
                             }
                         }
