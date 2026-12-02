@@ -113,3 +113,15 @@ day's done share down, which cuts XP and triggers the tier's weak-day XP loss. T
 - The keyword table and icon grid contents.
 - Pause days don't grow `n`.
 - Skip/snooze aren't offered on an overdue or due-today dated one-off.
+
+## Added after review (owner approved)
+
+- **No past due dates.** The date pickers (quick add and edit screen) only offer today or later.
+  The core still counts from `max(due, createdOn)` as a guard.
+- **Off Today until 7 days before the due date.** A dated one-off has no row on Today before
+  `due − 7 days` (unless it was checked off that day). Coming up lists it from that day on.
+  It is always in **All quests**, where a one-off gets a ✓ button to check it off early (marks
+  it done today).
+- **Snooze on one-offs.** The usual snooze swipe (hide for today, back tomorrow, no cost):
+  any time on an undated one-off, and on a dated one only *before* its due date. From the due
+  date on there is no snooze, and a stored snooze is ignored, so the penalty can't be dodged.

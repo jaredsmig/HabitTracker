@@ -51,6 +51,10 @@
   - `archived is never judged`: `archived = true`, due `mon`, today `mon+3` → no `heatJudgedBy[1L]`.
   - `a snooze mark does not dodge it`: `DayMark(1, mon+1, MarkKind.SNOOZE)` (use the existing `DayMark` constructor), due `mon` → `day(mon+1).heatJudgedBy[1L] == 2`.
   - `due before it was created counts from the day it was created`: `createdOn = mon+2`, due `mon`, today `mon+3` → `day(mon+2).heatJudgedBy[1L] == 1`, `day(mon+3) == 2`.
+  - `hidden until seven days before the due date`: due `mon+10`, today `mon+3` → `l.day(mon+2)!!.habits` has no row for 1; `l.day(mon+3)` has one (`mon+3 == due−7`).
+  - `checked off early on a hidden day still shows as done`: due `mon+10`, checkin `(1, mon+1, 1)` → `day(mon+1)` has a complete row for 1, nothing judged.
+  - `coming up lists it from seven days before`: due `mon+10`, today `mon` → `l.upcoming(mon+2, hs)` has no ONE_OFF for 1, `l.upcoming(mon+3, hs)` does.
+  - `snooze works before the due date`: `DayMark(1, mon+1, SNOOZE)`, due `mon+3` → row on `mon+1` is `snoozed`, `canSnooze` true on an open row of `mon` (undated and before-due), false on the row of the due day.
   - `an overdue one-off spoils a perfect day and builds heat`: due `mon`, daily done each day, today `mon+1` → `!day(mon).perfect` and `l.heat > 0`.
 
 - [ ] **Step 2: Run to see them fail**
@@ -62,6 +66,9 @@ Expected: compile failure (`dueOn` unknown).
   - `val from = habit.dueOn?.let { maxOf(it, habit.createdOn) }`; `val owedNow = open && from != null && !date.isBefore(from)`.
   - The existing "mark → snoozed, continue" shortcut applies only when `!owedNow`.
   - When `owedNow`: if `complete` → `judge(id, 1)`; else `n = 1 + count of days d in (from, date] with d !in paused` → `judge(id, n)`, `miss(id, n)`.
+  - Hidden before the lead time: `if (from != null && date.isBefore(from.minusDays(QuickTask.LEAD_DAYS)) && progress == 0) continue` (constant `LEAD_DAYS = 7L` defined in this task in `QuickTask.kt`).
+  - `HabitDay.canSnooze` also true for `UntilDone` when `!complete` and (`dueOn == null` or the row's day is before `dueOn`) — add a `val dueAhead: Boolean = false` field set by the ledger to make this decidable without the date.
+  - `Ledger.upcoming`: the `UntilDone` case returns null while `date.isBefore(due − LEAD_DAYS)`.
   - Record the row with `strict = owedNow` (so an open overdue one-off spoils the perfect day and is counted as missed in the audit).
   - Update the KDoc lines: "until done: never, unless it has a due date (see [Habit.dueOn])".
 
@@ -123,6 +130,9 @@ Expected: BUILD SUCCESSFUL, no other test changed.
 - [ ] **Step 2: Due line.** In `subline`, add before the final `else`: an open one-off with `habit.dueOn != null` and not complete → `"📅 " + QuickTask.dueLabel(due, today)`. `subline` gains a `today: LocalDate` parameter (pass the shown date from the caller). Use `Bbh.Danger` for the line when `QuickTask.isOverdue(due, today)`.
 - [ ] **Step 3: `addQuickTask`.** Saves `Habit(id = 0, name = name.trim(), emoji = emoji, schedule = Schedule.UntilDone, createdOn = LocalDate.now(), dueOn = due)` through `repo.save`. Blank names are ignored.
 - [ ] **Step 4: `QuickTaskSheet`.** A `ModalBottomSheet` with: title "New task"; a name `OutlinedTextField` focused on open (`FocusRequester`), `ImeAction.Done` saves; chips **Today**, **Tomorrow**, **Pick a day…** (Material 3 `DatePickerDialog`, as in `PauseControl.kt`) — tapping the selected chip again clears it, and "Pick a day…" shows the picked date ("Fri, Dec 18") once chosen; an icon button showing the current icon (follows `guessIcon(name)` until tapped, then the chosen one sticks) that opens a grid of `QuickTask.ICONS` (`LazyVerticalGrid`, 6 columns); a **Save** button, disabled for a blank name. Saving calls `onSave(name, icon, due)` and closes.
+- [ ] **Step 4b: No past dates.** Both date pickers use `SelectableDates` allowing only today or later.
+- [ ] **Step 4c: Snooze.** The row's snooze uses `row.canSnooze` already; check the snooze handler in `TodayViewModel` stores a `MarkKind.SNOOZE` mark for a one-off and that the subline shows "💤 snoozed · back tomorrow, no cost" for it.
+- [ ] **Step 4d: All quests.** One-off rows in `AllQuestsScreen` get a ✓ button that checks it off today (`repo.setCount(id, today, 1, minute)`), shown only while it isn't finished.
 - [ ] **Step 5: Header button.** In the Today header (`TodayScreen.kt` ~line 636, beside the `+` circle), add an `IconButton` with `Icons.Filled.AddTask`, content description "Quick task", that opens the sheet. The existing `+` still opens the full new-quest screen.
 - [ ] **Step 6:** `sh scripts/check-no-secrets.sh`, commit `Quick task: add from Today, one-offs on top, due line`.
 
