@@ -26,6 +26,8 @@ import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
 import com.breakingbadhabits.core.UsualTime
+import com.breakingbadhabits.core.QuickTask
+import com.breakingbadhabits.core.Habit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.breakingbadhabits.core.SwipePreview
@@ -261,15 +263,34 @@ class TodayViewModel @Inject constructor(
     /**
      * A drag ended: put [moved] next to its new neighbours, and keep your own order from now on.
      * The first drag starts from the usual-time order you were looking at, so nothing else jumps.
+     * Either way it starts from the order on screen, one-off tasks pinned on top, so a drop next
+     * to one lands where you see it.
      */
     fun reorder(moved: Long, after: Long?, before: Long?) {
         val game = lastGame
-        val shown = if (manual || game == null) null else UsualTime.order(
-            game.habits.filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id })),
-            usual = { game.usualTimes[it.id] },
-            automatic = { !it.checkableByHand },
-        ).map { it.id }
+        val shown = if (game == null) null else {
+            val stored = game.habits.filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val base = if (manual) stored else UsualTime.order(
+                stored,
+                usual = { game.usualTimes[it.id] },
+                automatic = { !it.checkableByHand },
+            )
+            QuickTask.pinOneOffs(base, { it.schedule is Schedule.UntilDone && !game.ledger.isFinished(it.id) }, { it.dueOn })
+                .map { it.id }
+        }
         viewModelScope.launch { repo.reorder(moved, after, before, shown) }
+    }
+
+    /** Quick add: a one-off task, with a due date or none. A blank name does nothing. */
+    fun addQuickTask(name: String, emoji: String, due: LocalDate?) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val today = LocalDate.now()
+        viewModelScope.launch {
+            repo.save(Habit(id = 0, name = clean, emoji = emoji, schedule = Schedule.UntilDone, createdOn = today,
+                // Never in the past: the picker doesn't offer it, and this keeps it so.
+                dueOn = due?.let { maxOf(it, today) }))
+        }
     }
 
     /** Drop your own order and go back to the usual-time order. */
@@ -302,11 +323,14 @@ class TodayViewModel @Inject constructor(
         fun isOpen(row: HabitDay) = !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed)
         // Unless you've dragged your own order: the still-to-do quests by the time you usually
         // do them, no-history ones after, automatic ones last. The rest keep their groups.
-        val rows = if (manualOrder) grouped else UsualTime.order(
+        val ordered = if (manualOrder) grouped.filter(::isOpen) else UsualTime.order(
             grouped.filter(::isOpen),
             usual = { game.usualTimes[it.habit.id] },
             automatic = { !it.habit.checkableByHand },
-        ) + grouped.filterNot(::isOpen)
+        )
+        // One-off tasks always sit on top of what's still to do: overdue first, then by due date.
+        val rows = QuickTask.pinOneOffs(ordered, { it.habit.schedule is Schedule.UntilDone }, { it.habit.dueOn }) +
+            grouped.filterNot(::isOpen)
         val done = rows.count { it.due && it.complete }
         // What the rules see: the day's data plus whether the food diary was checked complete.
         val day = game.health[date]?.copy(diaryComplete = game.ledger.day(date)?.diaryComplete)

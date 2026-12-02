@@ -55,6 +55,10 @@ import com.breakingbadhabits.app.ui.components.Stepper
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.today.DueDateDialog
+import com.breakingbadhabits.app.ui.today.dueDateText
+import java.time.LocalDate
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.ExerciseKind
 import com.breakingbadhabits.core.Supplements
@@ -69,6 +73,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
     val f by vm.form.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     var pickApp by remember { mutableStateOf(false) }
+    var pickingDue by remember { mutableStateOf(false) }
     val context = LocalContext.current
     if (!f.loaded) return
 
@@ -120,6 +125,16 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                                     onClick = { vm.edit { it.copy(slides = slides) } }, label = { Text(label) })
                             }
                     }
+                }
+                if (f.scheduleKind == ScheduleKind.ONCE) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Due date", style = BbhType.Body, color = Bbh.Text, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { pickingDue = true }) { Text(f.dueOn?.let(::dueDateText) ?: "None") }
+                        if (f.dueOn != null) TextButton(onClick = { vm.edit { it.copy(dueOn = null) } }) { Text("Clear") }
+                    }
+                    HintLine("If it's not done by then", "Not done by the end of this day counts as a missed quest, " +
+                        "and one more each day after, until it's done. It shows on Today from a week before. " +
+                        "No due date: it stays on your list, no pressure.")
                 }
                 if (f.scheduleKind == ScheduleKind.PER_WEEK) {
                     Stepper(
@@ -271,6 +286,11 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
         }
     }
 
+    if (pickingDue) {
+        val today = remember { LocalDate.now() }
+        DueDateDialog(initial = f.dueOn ?: today.plusDays(2), today = today,
+            onPick = { d -> vm.edit { it.copy(dueOn = d) }; pickingDue = false }, onDismiss = { pickingDue = false })
+    }
     if (pickApp) {
         val apps = remember { Links.launchableApps(context) }
         AlertDialog(

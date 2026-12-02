@@ -90,6 +90,8 @@ import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.SwipePreview
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.breakingbadhabits.core.QuickTask
+import com.breakingbadhabits.core.Schedule
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -270,9 +272,15 @@ fun QuestRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 verticalArrangement = Arrangement.spacedBy(Space.xxs),
             ) {
+                val due = row.habit.dueOn?.takeIf { row.habit.schedule is Schedule.UntilDone && !row.complete }
+                val overdue = due != null && QuickTask.isOverdue(due, LocalDate.now())
                 val warn = row.lateFor != null || row.carried
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(subline(row, skipHeat), style = BbhType.Caption, color = if (warn) Bbh.Warning else Bbh.Muted,
+                    Text(subline(row, skipHeat), style = BbhType.Caption, color = when {
+                        overdue -> Bbh.Danger
+                        warn -> Bbh.Warning
+                        else -> Bbh.Muted
+                    }, fontWeight = if (overdue) FontWeight.SemiBold else null,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     notOwedWhy(row)?.let { InfoTip(it, title = "Not in today's count", size = 14.dp) }
                 }
@@ -299,7 +307,7 @@ fun QuestRow(
 }
 
 /** The short line under a quest's name: what's special about today, or how often it's due. */
-fun subline(row: HabitDay, skipHeat: Int): String = when {
+fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = LocalDate.now()): String = when {
     row.notNeeded && row.weekTarget != null -> "○ not needed today · done this ${row.period}"
     row.notOwed && row.weekTarget != null -> "✓ done this ${row.period}"
     row.notNeeded && row.habit.autoRule == AutoRule.BudgetClean -> "○ not needed today · nothing came in"
@@ -308,7 +316,8 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
     row.skipped -> "⏭ skipped · +$skipHeat heat"
     // N a week / N a month and can-slide quests are snoozed, never "moved".
-    row.snoozed && (row.flexible || row.periodQuest) -> "💤 snoozed · back tomorrow, no cost"
+    row.snoozed && (row.flexible || row.periodQuest || row.habit.schedule is Schedule.UntilDone) ->
+        "💤 snoozed · back tomorrow, no cost"
     row.moved -> "➡ moved to tomorrow"
     row.snoozed -> "💤 snoozed to tomorrow"
     row.carried && row.owed > row.habit.target -> "⏩ 2× today · snoozed from yesterday"
@@ -316,6 +325,8 @@ fun subline(row: HabitDay, skipHeat: Int): String = when {
     row.lateFor != null -> "⏰ sliding since " +
         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
+    row.habit.dueOn != null && row.habit.schedule is Schedule.UntilDone && !row.complete ->
+        "📅 " + QuickTask.dueLabel(row.habit.dueOn!!, today)
     row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)
     else -> "↻ " + HabitCodec.describe(row.habit.schedule)
 }

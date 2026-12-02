@@ -36,6 +36,7 @@ private fun HabitEntity.toHabit(rule: AutoRule) = Habit(
     link = link,
     handToo = HabitCodec.decodeHandToo(autoRule),
     appGate = HabitCodec.decodeAppGate(autoRule),
+    dueOn = dueOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
 )
 
 fun Habit.toEntity() = HabitEntity(
@@ -50,6 +51,7 @@ fun Habit.toEntity() = HabitEntity(
     archived = archived,
     sortOrder = sortOrder,
     link = link?.takeIf { it.isNotBlank() },
+    dueOn = dueOn?.toString(),
 )
 
 fun CheckinEntity.toCheckin() = Checkin(habitId, date(date), count)

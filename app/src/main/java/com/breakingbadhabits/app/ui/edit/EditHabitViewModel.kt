@@ -94,6 +94,8 @@ data class EditForm(
     val liftRoutine: Long? = null,
     val createdOn: LocalDate = LocalDate.now(),
     val sortOrder: Int = 0,
+    /** Until done only: the day it must be done by; null for none. */
+    val dueOn: LocalDate? = null,
 ) {
     val valid: Boolean
         get() = name.isNotBlank() &&
@@ -212,6 +214,7 @@ class EditHabitViewModel @Inject constructor(
                 suppName = (h.autoRule as? AutoRule.SupplementLogged)?.nameContains.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
+                dueOn = h.dueOn,
             ).withLink(h.link)
         }
     }
@@ -252,6 +255,8 @@ class EditHabitViewModel @Inject constructor(
             createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
             sortOrder = f.sortOrder,
             link = f.link,
+            // A due date only means something on a one-off.
+            dueOn = if (f.scheduleKind == ScheduleKind.ONCE) f.dueOn else null,
             handToo = f.handToo && auto != AutoRule.None && !auto.manual,
             // The gate needs an app to wait for.
             appGate = f.appGate && LinkSpec.decode(f.link) is LinkSpec.App,

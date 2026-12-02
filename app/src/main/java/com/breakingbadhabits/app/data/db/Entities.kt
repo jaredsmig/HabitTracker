@@ -28,6 +28,8 @@ data class HabitEntity(
     val archived: Boolean = false,
     val sortOrder: Int = 0,
     val link: String? = null,
+    /** Added in v14: ISO date a one-off is due by; null = no due date. */
+    val dueOn: String? = null,
 )
 
 /** What you tapped for one habit on one day. One row per (habit, day). */

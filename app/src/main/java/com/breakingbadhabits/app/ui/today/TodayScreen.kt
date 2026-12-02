@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
@@ -130,6 +131,8 @@ fun TodayScreen(
     var detailId by remember { mutableStateOf<Long?>(null) }
     /** Whether the "Coming up" sheet for tomorrow is open. */
     var upcomingOpen by remember { mutableStateOf(false) }
+    /** Whether quick add (a one-off task) is open. */
+    var quickOpen by remember { mutableStateOf(false) }
     /** The quest whose video picker is open: its link is a `yt:` channel, not a page to open. */
     var pickerId by remember { mutableStateOf<Long?>(null) }
     fun openLink(row: HabitDay) {
@@ -280,6 +283,7 @@ fun TodayScreen(
                     hideCompleted = ui.hideCompleted,
                     onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
                     onAdd = { onEdit(0) },
+                    onQuickAdd = { quickOpen = true },
                     onAllQuests = onAllQuests,
                     onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                 )
@@ -404,6 +408,9 @@ fun TodayScreen(
     val game = ui.game
     if (whyOpen && game != null) {
         ScoreWhySheet(game.ledger, ui.date, onDismiss = { whyOpen = false })
+    }
+    if (quickOpen) {
+        QuickTaskSheet(onSave = vm::addQuickTask, onDismiss = { quickOpen = false })
     }
     if (upcomingOpen && game != null) {
         val tomorrow = game.ledger.today.plusDays(1)
@@ -612,6 +619,8 @@ private fun DayHeader(
     hideCompleted: Boolean,
     onToggleHide: () -> Unit,
     onAdd: () -> Unit,
+    /** Quick add: a one-off task with an optional due date. */
+    onQuickAdd: (() -> Unit)? = null,
     onAllQuests: (() -> Unit)? = null,
     /** Opens "How today scores" (the numbers line under the title is the way in). */
     onWhy: (() -> Unit)? = null,
@@ -643,6 +652,11 @@ private fun DayHeader(
                     if (hideCompleted) "Show done quests" else "Hide done quests",
                     tint = if (hideCompleted) Bbh.Hazmat else Bbh.Muted,
                 )
+            }
+            if (onQuickAdd != null) {
+                IconButton(onClick = onQuickAdd) {
+                    Icon(Icons.Filled.AddTask, "Quick task", tint = Bbh.Primary)
+                }
             }
             Box(
                 Modifier.size(Space.touch).clip(CircleShape).background(Bbh.Primary).clickable(onClick = onAdd),
