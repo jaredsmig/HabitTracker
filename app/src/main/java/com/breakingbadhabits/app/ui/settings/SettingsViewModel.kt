@@ -24,6 +24,7 @@ import com.breakingbadhabits.app.data.update.UpdateRepository
 import com.breakingbadhabits.app.data.update.UpdateStatus
 import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.AutoRule
@@ -250,6 +251,11 @@ class SettingsViewModel @Inject constructor(
     fun setRowDensity(density: RowDensity) {
         Bbh.density = density
         viewModelScope.launch { settings.setRowDensity(density) }
+    }
+
+    fun setDesign(design: Design) {
+        Bbh.design = design
+        viewModelScope.launch { settings.setDesign(design) }
     }
 
     fun setPanelFrame(frame: PanelFrame) {

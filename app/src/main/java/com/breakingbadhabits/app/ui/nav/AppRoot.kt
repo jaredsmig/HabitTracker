@@ -148,7 +148,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("[ SYSTEM ]", style = BbhType.Label, color = Bbh.Primary)
+                        Text(if (Bbh.fresh) "Update" else "[ SYSTEM ]", style = BbhType.Label, color = Bbh.Primary)
                         Text("Update ${offer!!.versionName} ready", style = BbhType.Body, fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = vm::dismissUpdate) { Text("Not now", color = Bbh.Text) }
@@ -164,8 +164,9 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 route?.startsWith("questHistory") != true && route?.startsWith("lift/") != true &&
                 route?.startsWith("day/") != true && route != "quests") {
                 Column {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
-                NavigationBar(containerColor = Bbh.Surface1, tonalElevation = 0.dp) {
+                // Fresh: no rule, and the bar sits on the page colour.
+                if (!Bbh.fresh) Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
+                NavigationBar(containerColor = if (Bbh.fresh) Bbh.Background else Bbh.Surface1, tonalElevation = 0.dp) {
                     tabs.forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
@@ -178,7 +179,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                             label = { Text(tab.label) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Bbh.Primary, selectedTextColor = Bbh.Primary,
-                                indicatorColor = Bbh.Primary.copy(alpha = .16f),
+                                indicatorColor = Bbh.Primary.copy(alpha = if (Bbh.fresh) .22f else .16f),
                                 unselectedIconColor = Bbh.Muted, unselectedTextColor = Bbh.Muted,
                             ),
                         )

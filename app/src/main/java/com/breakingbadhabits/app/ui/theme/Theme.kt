@@ -20,6 +20,17 @@ enum class AppTheme(val label: String, val blurb: String) {
     HEISENBERG("Heisenberg", "Desert night, periodic-table green, crystal blue"),
     SYSTEM("System", "Leveling-anime status windows: deep navy and electric blue"),
     DESERT("Desert", "Dusk over the RV: warm sand, rust and crystal blue"),
+    GRAPHITE("Graphite", "Quiet neutral greys with a soft sky blue and mint"),
+}
+
+/**
+ * The overall design language. Classic is the status-window look (corner brackets, console type,
+ * "[ TITLE ]" headers); Fresh is flat cards, big type and softer corners. Look-only, Settings →
+ * Look; every theme works with either.
+ */
+enum class Design(val label: String, val blurb: String) {
+    CLASSIC("Classic", "Status windows: corner brackets, console type, [ TITLE ] headers"),
+    FRESH("Fresh", "Flat cards, big type, rounder corners, plain headings"),
 }
 
 /** How tightly quest rows and cards are packed. Look-only; switchable in Settings → Look. */
@@ -94,10 +105,25 @@ private val desert = Palette(
     textDim = Color(0xFFB39C88),
 )
 
+private val graphite = Palette(
+    background = Color(0xFF0D0E10),
+    surface = Color(0xFF16181B),
+    surfaceHigh = Color(0xFF1E2125),
+    surfaceTop = Color(0xFF282C31),
+    outline = Color(0xFF30353B),
+    elementGreen = Color(0xFF2FB884),
+    elementGreenDark = Color(0xFF17694A),
+    crystal = Color(0xFF8CCBFF),
+    crystalDim = Color(0xFF2E5577),
+    text = Color(0xFFF1F3F5),
+    textDim = Color(0xFF9AA1A9),
+)
+
 fun paletteFor(theme: AppTheme): Palette = when (theme) {
     AppTheme.HEISENBERG -> heisenberg
     AppTheme.SYSTEM -> system
     AppTheme.DESERT -> desert
+    AppTheme.GRAPHITE -> graphite
 }
 
 /**
@@ -111,6 +137,9 @@ object Bbh {
     var theme by mutableStateOf(AppTheme.HEISENBERG)
     var density by mutableStateOf(RowDensity.COMFORTABLE)
     var frame by mutableStateOf(PanelFrame.BRACKETS)
+    var design by mutableStateOf(Design.CLASSIC)
+    /** The Fresh design is on: flat cards, big type, plain headings. */
+    val fresh: Boolean get() = design == Design.FRESH
     private val p: Palette get() = paletteFor(theme)
 
     val Background get() = p.background
@@ -191,7 +220,7 @@ private fun colorsFor(p: Palette) = darkColorScheme(
 )
 
 private val base = Typography()
-private val typography = base.copy(
+private fun typography() = base.copy(
     titleLarge = BbhType.ScreenTitle,
     titleMedium = BbhType.Title,
     bodyLarge = BbhType.Body,
@@ -202,7 +231,7 @@ private val typography = base.copy(
 )
 
 /** Every Material component takes its corners from here, so chips, fields and sheets agree. */
-private val shapes = Shapes(
+private fun shapes() = Shapes(
     extraSmall = RoundedCornerShape(Radius.xs),
     small = RoundedCornerShape(Radius.sm),
     medium = RoundedCornerShape(Radius.md),
@@ -214,8 +243,9 @@ private val shapes = Shapes(
 fun BbhTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = colorsFor(paletteFor(Bbh.theme)),
-        typography = typography,
-        shapes = shapes,
+        // Both read Bbh.design (Compose state), so switching the design restyles everything.
+        typography = typography(),
+        shapes = shapes(),
         content = content,
     )
 }

@@ -136,6 +136,11 @@ at a time.
   out of the day's count, no XP, no miss, streak kept, filed under "not needed". It counts as
   done only on a day something came in and you cleared it. Each budget day keeps one more fact,
   `hadWork` (database v13); rows from before it read as true, so past days score as they did.
+- Design (look-only, being tried in Lab): Settings → Look → Design switches between Classic (the
+  status-window look) and Fresh (flat cards with no border or brackets, bigger and bolder titles,
+  sentence-case headings instead of "[ TITLE ]", rounder corners, round emoji tiles, a flat nav
+  bar). A new Graphite theme (neutral greys, sky blue, mint) works with either. BBH Lab starts on
+  Fresh; the real app keeps Classic until it's picked.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 
