@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import com.breakingbadhabits.app.AppChannel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,8 +20,8 @@ import javax.inject.Singleton
  * always asks you to confirm; nothing installs silently. If the clever path fails, it falls back
  * to the release's web page, where the APK is one tap away.
  *
- * Only BBH Lab installs, and only new builds of itself. The real app has no permission to install
- * anything (see src/release/AndroidManifest.xml): its updates open the release page instead.
+ * Each app installs only new builds of itself: the real app its updates, BBH Lab its feature
+ * builds. The real app never installs BBH Lab (see LabViewModel.tryBuild).
  */
 @Singleton
 class ApkInstaller @Inject constructor(
@@ -30,8 +29,8 @@ class ApkInstaller @Inject constructor(
     private val client: OkHttpClient,
 ) {
     /** Android 8+ requires "install unknown apps" per app; this says whether we have it. */
-    fun canInstall(): Boolean = AppChannel.isLab && (
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls())
+    fun canInstall(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
     fun openInstallPermissionSettings() {
         runCatching {
@@ -43,9 +42,6 @@ class ApkInstaller @Inject constructor(
     }
 
     suspend fun install(apkAssetUrl: String, releaseUrl: String): Boolean {
-        // The real app has no permission to install (Play Protect blocks apps that can): its
-        // updates open the release page, where the APK is one tap away in the browser.
-        if (!AppChannel.isLab) return openUrl(releaseUrl)
         val apk = download(apkAssetUrl)
         if (apk != null && launchInstaller(apk)) return true
         return openUrl(releaseUrl)
