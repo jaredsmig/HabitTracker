@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
             Bbh.theme = settings.theme.first()
             Bbh.density = settings.rowDensity.first()
             Bbh.frame = settings.panelFrame.first()
+            Bbh.design = settings.design.first()
         }
         enableEdgeToEdge()
         setContent {

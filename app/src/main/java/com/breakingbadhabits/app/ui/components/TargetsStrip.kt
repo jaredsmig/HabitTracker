@@ -48,8 +48,9 @@ import com.breakingbadhabits.core.TargetProgress
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-private val RingSize = 66.dp
-private val RingStroke = 7.dp
+/** Fresh draws smaller rings with one word under each, so Today's quests start higher. */
+private val RingSize: Dp get() = if (Bbh.fresh) 54.dp else 66.dp
+private val RingStroke: Dp get() = if (Bbh.fresh) 6.dp else 7.dp
 
 /** What Cronometer logged for the day, shown when the calorie target sets no limit (Show only). */
 data class FoodLogged(val kcal: Double?)
@@ -78,7 +79,8 @@ fun TargetsStrip(
     fun hold(p: TargetProgress) = if (p.target.kind == TargetKind.CALORIES_MAX) onCaloriesHold else null
     // The food tile sits where the calorie ring would: after steps when steps are shown.
     val foodAt = if (targets.firstOrNull()?.target?.kind == TargetKind.STEPS) 1 else 0
-    BbhCard(modifier.fillMaxWidth(), contentPadding = Space.md, spacing = Space.sm) {
+    val fresh = Bbh.fresh
+    BbhCard(modifier.fillMaxWidth(), contentPadding = if (fresh) Space.sm + Space.xxs else Space.md, spacing = Space.sm) {
         when (style) {
             TargetStyle.RINGS -> {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -89,7 +91,8 @@ fun TargetsStrip(
                     }
                 }
                 // Under the rings there's no room beside each one, so a smart goal's line names it.
-                targets.forEach { p ->
+                // Fresh leaves these out: the goal's story is in Settings → Goals & targets.
+                if (!fresh) targets.forEach { p ->
                     goalCaption(p)?.let { SmartCaption("${p.target.kind.label} $it") }
                 }
             }
@@ -124,8 +127,10 @@ private fun FoodRing(food: FoodLogged, onClick: (() -> Unit)?, onHold: (() -> Un
             }
         }
         Text("Food", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(if (kcal != null) "%,d kcal logged".format(kcal.roundToInt()) else "no food yet", fontSize = 10.sp,
-            color = Bbh.TextDim, textAlign = TextAlign.Center, maxLines = 2)
+        if (!Bbh.fresh) {
+            Text(if (kcal != null) "%,d kcal logged".format(kcal.roundToInt()) else "no food yet", fontSize = 10.sp,
+                color = Bbh.TextDim, textAlign = TextAlign.Center, maxLines = 2)
+        }
     }
 }
 
@@ -230,9 +235,13 @@ private fun Ring(p: TargetProgress, modifier: Modifier = Modifier, onClick: (() 
             }
             Text(short(p.value), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
-        Text(p.target.kind.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(status(p), fontSize = 10.sp, color = if (p.hit || p.over) color else Bbh.TextDim,
-            textAlign = TextAlign.Center)
+        // Fresh: the label alone, tinted when hit or over; the ring's colour already says it.
+        Text(p.target.kind.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            color = if (Bbh.fresh && (p.hit || p.over)) color else Bbh.Text, maxLines = 1)
+        if (!Bbh.fresh) {
+            Text(status(p), fontSize = 10.sp, color = if (p.hit || p.over) color else Bbh.TextDim,
+                textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -270,13 +279,17 @@ private fun BudgetRing(p: TargetProgress, modifier: Modifier = Modifier, onClick
                     if (over) "+%,d".format(p.overBy.roundToInt()) else "%,d".format(p.left.roundToInt()),
                     fontWeight = FontWeight.Bold, fontSize = 13.sp, color = if (over) heat else Bbh.Text,
                 )
-                Text(if (over) "kcal over" else "kcal left", fontSize = 9.sp, lineHeight = 10.sp,
+                Text(if (Bbh.fresh) (if (over) "over" else "left") else if (over) "kcal over" else "kcal left",
+                    fontSize = 9.sp, lineHeight = 10.sp,
                     color = if (over) heat else Bbh.Muted)
             }
         }
-        Text(p.target.kind.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(budgetStatus(p), fontSize = 10.sp, textAlign = TextAlign.Center,
-            color = when { over -> heat; p.hit -> Bbh.Cash; else -> Bbh.TextDim })
+        Text(p.target.kind.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            color = if (Bbh.fresh && over) heat else Bbh.Text, maxLines = 1)
+        if (!Bbh.fresh) {
+            Text(budgetStatus(p), fontSize = 10.sp, textAlign = TextAlign.Center,
+                color = when { over -> heat; p.hit -> Bbh.Cash; else -> Bbh.TextDim })
+        }
     }
 }
 

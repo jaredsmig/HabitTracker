@@ -236,9 +236,34 @@ fun TodayScreen(
                             " · your score is worked out again from them",
                     )
                 }
+            } else if (Bbh.fresh) {
+                // Fresh: one compact block for the player, the day and sync, so quests start higher.
+                ui.game?.let { game ->
+                    val top = ledger?.day(ui.date)
+                    item(key = "fresh-header") {
+                        FreshHeader(
+                            title = dayTitle(ui.date),
+                            game = game,
+                            done = ui.doneCount,
+                            due = ui.dueCount,
+                            xp = top?.xp ?: 0L,
+                            share = top?.paidShare,
+                            lost = top?.xpLost ?: 0L,
+                            sync = if (ui.rows.any { it.habit.autoRule != AutoRule.None }) sync else null,
+                            onSync = vm::syncNow,
+                            onSyncDetails = onOpenSync,
+                            hideCompleted = ui.hideCompleted,
+                            onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
+                            onAllQuests = onAllQuests,
+                            onWhy = { whyOpen = true },
+                        )
+                    }
+                }
             } else {
                 ui.game?.let { game -> item { PlayerBar(game, onWhy = { whyOpen = true }) } }
             }
+            // Under Fresh the header above already holds the day line and sync.
+            val freshTop = Bbh.fresh && editing == null && ui.game != null
             val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
             // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
             // food can be read or has ever arrived.
@@ -256,7 +281,7 @@ fun TodayScreen(
             }
             // The one or two milestones closest to their date; the rest are under Settings → Goals & targets → Milestones.
             val openMilestones = if (editing != null) emptyList() else ledger?.milestones.orEmpty().forDisplay()
-                .filter { it.state == MilestoneState.OPEN }.take(2)
+                .filter { it.state == MilestoneState.OPEN }.take(if (Bbh.fresh) 1 else 2)
             items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
                 MilestoneCard(status, onClick = onMilestones)
             }
@@ -267,10 +292,10 @@ fun TodayScreen(
                     DayStatusCards(daySummary, isToday = ui.date == today, onResume = vm::resumeFromPause)
                 }
             }
-            if (ui.rows.any { it.habit.autoRule != AutoRule.None }) {
+            if (!freshTop && ui.rows.any { it.habit.autoRule != AutoRule.None }) {
                 item { QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync) }
             }
-            item {
+            if (!freshTop) item {
                 DayHeader(
                     date = ui.date,
                     done = ui.doneCount,

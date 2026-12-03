@@ -157,6 +157,16 @@ at a time.
   and a shield. The XP line shows only when it needs more than that number.
 - "Send a test notification" sends the nudge the app would send at that very moment; when it
   wouldn't send one, a made-up one marked "Example" stands in.
+- Design (look-only, being tried in Lab): Settings → Look → Design switches between Classic (the
+  status-window look) and Fresh (flat cards with no border or brackets, bigger and bolder titles,
+  sentence-case headings instead of "[ TITLE ]", rounder corners, round emoji tiles, a flat nav
+  bar). A new Graphite theme (neutral greys, sky blue, mint) works with either. BBH Lab starts on
+  Fresh; the real app keeps Classic until it's picked.
+  Under Fresh, Today's top is compact so quests start higher: one header (day, level, rank,
+  done/due and XP on one line; sync, all quests and hide-done as icons; one day bar; only the
+  tonight chips, on one line), smaller rings with just a label under each (no status or smart-goal
+  lines), and one slim milestone row instead of two cards. Sync moved into the header: tap to
+  sync, press and hold for the details.
 - Categorize & cover is a hand check (asked for by the owner, Dec 2026), replacing the automatic
   version, which could finish a day and then stay done after a second import with no sign it had
   been checked. Tapping it looks at YNAB first and only checks off if nothing is uncategorized,

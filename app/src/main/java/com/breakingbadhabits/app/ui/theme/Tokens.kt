@@ -40,11 +40,11 @@ object Space {
 
 /** Corner radii. Cards use [lg]; things inside cards use [md] or [sm]. */
 object Radius {
-    val xs = 6.dp
-    val sm = 10.dp
-    val md = 12.dp
-    val lg = 16.dp
-    val xl = 24.dp
+    val xs: Dp get() = if (Bbh.fresh) 8.dp else 6.dp
+    val sm: Dp get() = if (Bbh.fresh) 12.dp else 10.dp
+    val md: Dp get() = if (Bbh.fresh) 16.dp else 12.dp
+    val lg: Dp get() = if (Bbh.fresh) 24.dp else 16.dp
+    val xl: Dp get() = if (Bbh.fresh) 28.dp else 24.dp
 }
 
 /**
@@ -52,16 +52,45 @@ object Radius {
  * monospace [SYSTEM] label (the only place [SystemFont] is used).
  */
 object BbhType {
-    val ScreenTitle = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
-    val Title = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-    val Body = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
+    private val classicScreenTitle = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+    private val freshScreenTitle = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp)
+    private val classicTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+    private val freshTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp)
+    private val classicBody = TextStyle(fontSize = 15.sp, lineHeight = 21.sp)
+    private val freshBody = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
+    private val classicFigure = TextStyle(fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+    private val freshFigure = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+    private val classicLabel = TextStyle(fontFamily = SystemFont, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 2.sp,
+        fontWeight = FontWeight.Bold)
+    private val freshLabel = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp, fontWeight = FontWeight.SemiBold)
+
+    val ScreenTitle: TextStyle get() = if (Bbh.fresh) freshScreenTitle else classicScreenTitle
+    val Title: TextStyle get() = if (Bbh.fresh) freshTitle else classicTitle
+    val Body: TextStyle get() = if (Bbh.fresh) freshBody else classicBody
     val BodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp)
     val Caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
     /** Big numbers on stat tiles. */
-    val Figure = TextStyle(fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
-    /** "[ STATUS ]", "QUEST CLEARED": the [SYSTEM] voice. */
-    val Label = TextStyle(fontFamily = SystemFont, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 2.sp,
-        fontWeight = FontWeight.Bold)
+    val Figure: TextStyle get() = if (Bbh.fresh) freshFigure else classicFigure
+    /**
+     * "[ STATUS ]", "QUEST CLEARED": the [SYSTEM] voice. Under the Fresh design it is plain
+     * semibold type instead of the console font.
+     */
+    val Label: TextStyle get() = if (Bbh.fresh) freshLabel else classicLabel
+}
+
+/**
+ * "XP POPUPS" → "XP popups" for Fresh headings: words in lower case after the first, short
+ * abbreviations kept in capitals.
+ */
+fun sentenceCase(text: String): String {
+    val keep = setOf("XP", "YNAB", "HC", "AM", "PM", "PR", "API", "ID", "BBH", "TV")
+    return text.split(" ").mapIndexed { i, word ->
+        when {
+            word.uppercase() in keep -> word.uppercase()
+            i == 0 -> word.lowercase().replaceFirstChar { it.uppercase() }
+            else -> word.lowercase()
+        }
+    }.joinToString(" ")
 }
 
 /** Motion: short and quiet. Numbers in milliseconds. */

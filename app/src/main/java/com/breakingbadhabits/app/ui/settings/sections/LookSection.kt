@@ -25,6 +25,7 @@ import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.RowDensity
@@ -42,6 +43,15 @@ fun LookSection(vm: SettingsViewModel) {
     val manualOrder by vm.manualOrder.collectAsStateWithLifecycle()
     val showParked by vm.showParked.collectAsStateWithLifecycle()
     val showNotNeeded by vm.showNotNeeded.collectAsStateWithLifecycle()
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "DESIGN",
+        info = "The overall style: card shapes, headings and type. Each theme's colours work with either.",
+    ) {
+        Design.entries.forEach { d ->
+            OptionRow(d.label, d.blurb, selected = Bbh.design == d, onClick = { vm.setDesign(d) })
+        }
+    }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "THEME") {
         AppTheme.entries.forEach { theme ->
@@ -111,9 +121,12 @@ fun LookSection(vm: SettingsViewModel) {
         }
     }
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "CARD FRAMES") {
-        PanelFrame.entries.forEach { f ->
-            OptionRow(f.label, f.blurb, selected = Bbh.frame == f, onClick = { vm.setPanelFrame(f) })
+    // Fresh cards have no frame, so the switch only matters under Classic.
+    if (!Bbh.fresh) {
+        SystemPanel(Modifier.fillMaxWidth(), title = "CARD FRAMES") {
+            PanelFrame.entries.forEach { f ->
+                OptionRow(f.label, f.blurb, selected = Bbh.frame == f, onClick = { vm.setPanelFrame(f) })
+            }
         }
     }
 

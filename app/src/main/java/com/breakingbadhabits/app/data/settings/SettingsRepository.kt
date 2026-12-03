@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.Pause
@@ -73,6 +74,7 @@ class SettingsRepository @Inject constructor(
         val theme = stringPreferencesKey("theme")
         val rowDensity = stringPreferencesKey("row_density")
         val panelFrame = stringPreferencesKey("panel_frame")
+        val design = stringPreferencesKey("design")
         val popupStyle = stringPreferencesKey("popup_style")
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
@@ -384,6 +386,19 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPanelFrame(frame: PanelFrame) {
         context.dataStore.edit { it[Keys.panelFrame] = frame.name }
+    }
+
+    /**
+     * Classic or Fresh. Look-only. BBH Lab starts on Fresh so a test build shows it at once; the
+     * real app keeps Classic until it is picked.
+     */
+    val design: Flow<Design> = context.dataStore.data.map { prefs ->
+        Design.entries.firstOrNull { it.name == prefs[Keys.design] }
+            ?: if (AppChannel.isLab) Design.FRESH else Design.CLASSIC
+    }
+
+    suspend fun setDesign(design: Design) {
+        context.dataStore.edit { it[Keys.design] = design.name }
     }
 
     /** First day the game counts — set once, on first launch. Days before it can't build heat. */
