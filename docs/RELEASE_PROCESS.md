@@ -28,10 +28,9 @@ back the fast/full speed selection if it's worth having.
    feature's name. A badge on the tab counts builds you haven't seen. The real app never installs
    a Lab build: **Open in Lab** opens BBH Lab on its own build list, and you install or update
    there (**Try it**), replacing whichever PR Lab had before. Google Play Protect blocked an
-   update of the real app as "can install potentially harmful apps", since it could install
-   apps. So the real app installs nothing at all and has no permission to (removed in
-   `app/src/release/AndroidManifest.xml`): its update banner opens the release page, and you
-   download the APK there in the browser. Only BBH Lab keeps the permission. Without BBH Lab yet, **Download** opens the
+   update of the real app as "can install potentially harmful apps", since it installed
+   another app (BBH Lab). So the real app installs only its own updates, and BBH Lab only its own
+   builds. Neither installs the other. Without BBH Lab yet, **Download** opens the
    build's release page in the browser, once.
 3. **You test in BBH Lab.** The banner names the feature and PR. On every launch Lab copies your
    real progress into an in-memory database, so you test against real data and nothing is saved.

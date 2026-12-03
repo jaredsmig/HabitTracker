@@ -163,7 +163,6 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Text(if (Bbh.fresh) "Update" else "[ SYSTEM ]", style = BbhType.Label, color = Bbh.Primary)
                         Text("Update ${offer!!.versionName} ready", style = BbhType.Body, fontWeight = FontWeight.Bold)
-                        Text("Opens in your browser: tap the .apk to install", style = BbhType.Caption, color = Bbh.Muted)
                     }
                     TextButton(onClick = vm::dismissUpdate) { Text("Not now", color = Bbh.Text) }
                     TextButton(onClick = vm::installUpdate, enabled = !installing) {
