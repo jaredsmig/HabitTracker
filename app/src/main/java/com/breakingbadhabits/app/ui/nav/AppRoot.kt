@@ -1,5 +1,7 @@
 package com.breakingbadhabits.app.ui.nav
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,6 +121,17 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
     fun openLabBuilds() {
         go("settings")
         nav.navigate(SettingsSection.LAB.route) { launchSingleTop = true }
+    }
+
+    // Opened from the real app's Lab list: go straight to the builds, where installs happen.
+    val openBuilds by vm.openBuilds.collectAsStateWithLifecycle()
+    LaunchedEffect(openBuilds) {
+        if (openBuilds) {
+            // The screens appear once Lab's copy of your progress has loaded: wait for them.
+            snapshotFlow { nav.currentBackStackEntry }.first { it != null }
+            runCatching { openLabBuilds() }
+            vm.openBuildsShown()
+        }
     }
 
     // Everything about syncing lives in Settings → Sync & connections; Today and Stats link there.

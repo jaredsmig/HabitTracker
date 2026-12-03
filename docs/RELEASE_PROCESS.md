@@ -25,9 +25,12 @@ back the fast/full speed selection if it's worth having.
 1. **A PR opens.** CI runs the tests, builds a BBH Lab APK, publishes it as the prerelease
    `preview-pr-<N>`, and posts a comment on the PR (updated on every push).
 2. **You open Breaking Bad Habits → Lab.** Every open PR is listed by its title, which is the
-   feature's name. A badge on the tab counts builds you haven't seen. **Try it** downloads that
-   build and hands it to Android's installer. It installs into *BBH Lab*, replacing whichever PR
-   Lab had before.
+   feature's name. A badge on the tab counts builds you haven't seen. The real app never installs
+   a Lab build: **Open in Lab** opens BBH Lab on its own build list, and you install or update
+   there (**Try it**), replacing whichever PR Lab had before. Google Play Protect blocked an
+   update of the real app as "can install potentially harmful apps", since it installed another
+   app (Lab); now it only installs its own updates. Without BBH Lab yet, **Download** opens the
+   build's release page in the browser, once.
 3. **You test in BBH Lab.** The banner names the feature and PR. On every launch Lab copies your
    real progress into an in-memory database, so you test against real data and nothing is saved.
    **Switch build** picks another PR (A/B: flip between two). **← Back to main** opens the real app.

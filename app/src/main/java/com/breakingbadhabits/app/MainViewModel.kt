@@ -159,4 +159,10 @@ class MainViewModel @Inject constructor(
     }
 
     fun openProduction(): Boolean = switcher.openProduction()
+
+    private val _openBuilds = MutableStateFlow(false)
+    /** True when Lab was opened from the real app to pick a build: show the builds list once. */
+    val openBuilds: StateFlow<Boolean> = _openBuilds.asStateFlow()
+    fun requestOpenBuilds() { _openBuilds.value = true }
+    fun openBuildsShown() { _openBuilds.value = false }
 }
