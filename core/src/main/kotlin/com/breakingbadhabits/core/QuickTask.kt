@@ -13,33 +13,6 @@ object QuickTask {
     /** A dated one-off shows on Today (and in Coming up) from this many days before it's due. */
     const val LEAD_DAYS = 7L
 
-    private const val DEFAULT_ICON = "✅"
-
-    /** Words a name starts a word with, and the icon they pick. First match wins. */
-    private val guesses: List<Pair<List<String>, String>> = listOf(
-        listOf("buy", "shop", "order", "pick up") to "🛒",
-        listOf("gift", "present", "birthday") to "🎁",
-        listOf("call", "phone", "text") to "📞",
-        listOf("email", "mail", "send") to "✉️",
-        listOf("pay", "bill", "rent") to "💳",
-        listOf("doctor", "dentist", "appointment", "pharmacy") to "🩺",
-        listOf("book", "schedule", "reserve") to "📅",
-        listOf("clean", "tidy", "wash") to "🧹",
-        listOf("fix", "repair") to "🔧",
-    )
-
-    /** The icon grid in quick add: every guess first, then common extras. */
-    val ICONS: List<String> = (listOf(DEFAULT_ICON) + guesses.map { it.second } + listOf(
-        "📝", "📦", "🏠", "🚗", "✈️", "💊", "🐶", "🌱", "🍽️", "🧺", "💻", "📚",
-        "💡", "🎉", "❤️", "⭐", "🔑", "🏦", "🧾", "👕", "✂️",
-    )).distinct()
-
-    /** An icon from the task's name ("Buy contacts" → 🛒), or ✅ when nothing matches. */
-    fun guessIcon(name: String): String {
-        val text = " " + name.lowercase(Locale.ROOT).trim().replace(Regex("\\s+"), " ")
-        return guesses.firstOrNull { (words, _) -> words.any { text.contains(" $it") } }?.second ?: DEFAULT_ICON
-    }
-
     fun isOverdue(due: LocalDate, today: LocalDate): Boolean = today.isAfter(due)
 
     /** "Due today", "Due tomorrow", "Due Fri", "Due Dec 18", "Overdue · 3 days". */

@@ -49,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.height
 import com.breakingbadhabits.app.Features
 import com.breakingbadhabits.app.ui.components.HintLine
+import com.breakingbadhabits.app.ui.components.IconPickerSheet
+import com.breakingbadhabits.app.ui.components.IconTile
 import com.breakingbadhabits.app.ui.components.LabelWithInfo
 import com.breakingbadhabits.app.ui.components.ScreenHeader
 import com.breakingbadhabits.app.ui.components.Stepper
@@ -74,6 +76,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
     var confirmDelete by remember { mutableStateOf(false) }
     var pickApp by remember { mutableStateOf(false) }
     var pickingDue by remember { mutableStateOf(false) }
+    var pickIcon by remember { mutableStateOf(false) }
+    val yourIcons by vm.yourIcons.collectAsStateWithLifecycle()
     val context = LocalContext.current
     if (!f.loaded) return
 
@@ -89,9 +93,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
         ) {
 
             SystemPanel(title = "QUEST") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(f.emoji, { v -> vm.edit { it.copy(emoji = v.take(4)) } }, label = { Text("Icon") },
-                        modifier = Modifier.width(84.dp), singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(f.emoji, selected = true, size = 56.dp) { pickIcon = true }
                     OutlinedTextField(f.name, { v -> vm.edit { it.copy(name = v) } }, label = { Text("Name") },
                         modifier = Modifier.weight(1f), singleLine = true)
                 }
@@ -286,6 +289,10 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
         }
     }
 
+    if (pickIcon) {
+        IconPickerSheet(current = f.emoji, name = f.name, yours = yourIcons,
+            onPick = { icon -> vm.edit { it.copy(emoji = icon) }; pickIcon = false }, onDismiss = { pickIcon = false })
+    }
     if (pickingDue) {
         val today = remember { LocalDate.now() }
         DueDateDialog(initial = f.dueOn ?: today.plusDays(2), today = today,

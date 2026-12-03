@@ -155,6 +155,9 @@ class HabitRepository @Inject constructor(
         GameState(habits, ledger, health, usual, replay)
     }
 
+    /** The icon on every quest, archived ones too: the picker's "Yours" row. */
+    val icons: Flow<List<String>> = db.habits().observeAll().map { rows -> rows.map { it.emoji } }
+
     val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }
 
     suspend fun habit(id: Long): Habit? = db.habits().byId(id)?.toHabit()
