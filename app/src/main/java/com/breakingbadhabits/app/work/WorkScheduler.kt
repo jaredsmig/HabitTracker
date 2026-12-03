@@ -51,7 +51,16 @@ class WorkScheduler @Inject constructor(
      */
     fun applyReminders(settings: ReminderSettings, replace: Boolean) {
         val policy = if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
-        schedule(ReminderKind.MORNING, settings.morningOn, settings.morningMinutes, policy)
+        // The nudge starts looking at its start time, or now if that has already passed today.
+        if (settings.morningOn) {
+            enqueue(
+                ReminderKind.MORNING,
+                Reminders.nudgeNextCheck(LocalDateTime.now(), settings.morningMinutes, settings.eveningMinutes, sentToday = false),
+                policy,
+            )
+        } else {
+            work.cancelUniqueWork(ReminderKind.MORNING.workName)
+        }
         schedule(ReminderKind.EVENING, settings.eveningOn, settings.eveningMinutes, policy)
     }
 
@@ -61,11 +70,23 @@ class WorkScheduler @Inject constructor(
      */
     fun scheduleNext(kind: ReminderKind, settings: ReminderSettings) {
         when (kind) {
-            ReminderKind.MORNING ->
-                if (settings.morningOn) schedule(kind, true, settings.morningMinutes, ExistingWorkPolicy.APPEND_OR_REPLACE)
+            // The nudge queues its own next look with [scheduleNudgeAt].
+            ReminderKind.MORNING -> Unit
             ReminderKind.EVENING ->
                 if (settings.eveningOn) schedule(kind, true, settings.eveningMinutes, ExistingWorkPolicy.APPEND_OR_REPLACE)
         }
+    }
+
+    /** Called by the nudge as it finishes: its next look, chained after the running job. */
+    fun scheduleNudgeAt(at: LocalDateTime) = enqueue(ReminderKind.MORNING, at, ExistingWorkPolicy.APPEND_OR_REPLACE)
+
+    private fun enqueue(kind: ReminderKind, at: LocalDateTime, policy: ExistingWorkPolicy) {
+        val delay = java.time.Duration.between(LocalDateTime.now(), at).toMillis().coerceAtLeast(1)
+        val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf(ReminderWorker.KEY_KIND to kind.name))
+            .build()
+        work.enqueueUniqueWork(kind.workName, policy, request)
     }
 
     private fun schedule(kind: ReminderKind, on: Boolean, minutesOfDay: Int, policy: ExistingWorkPolicy) {

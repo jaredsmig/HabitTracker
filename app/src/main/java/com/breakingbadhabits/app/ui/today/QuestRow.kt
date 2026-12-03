@@ -242,7 +242,11 @@ fun QuestRow(
             .shadow(if (lifted) 12.dp else 0.dp, shape)
             .clip(shape)
             .background(if (lifted) Bbh.Surface3 else Bbh.Surface1)
-            .border(if (lifted) 2.dp else 1.dp, if (lifted) Bbh.Primary else Bbh.Outline, shape)
+            // Fresh: flat rows, a border only while one is being dragged.
+            .then(
+                if (Bbh.fresh && !lifted) Modifier
+                else Modifier.border(if (lifted) 2.dp else 1.dp, if (lifted) Bbh.Primary else Bbh.Outline, shape)
+            )
             .drawBehind { drawRect(stripColor, size = Size(3.dp.toPx(), size.height)) }
             .clickable(onClickLabel = "Open details", onClick = onOpen)
             .padding(top = Space.rowV, bottom = Space.rowV, end = Space.xs),
@@ -250,7 +254,8 @@ fun QuestRow(
     ) {
         handle()
         Box(
-            Modifier.size(Space.emojiTile).clip(RoundedCornerShape(Radius.md)).background(Bbh.Surface2)
+            Modifier.size(Space.emojiTile).clip(if (Bbh.fresh) CircleShape else RoundedCornerShape(Radius.md))
+                .background(Bbh.Surface2)
                 .alpha(if (future || parked) .6f else 1f),
             contentAlignment = Alignment.Center,
         ) {

@@ -10,6 +10,7 @@ import com.breakingbadhabits.app.data.settings.CalorieRingStyle
 import com.breakingbadhabits.app.data.settings.PopupStyle
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.settings.TargetStyle
+import com.breakingbadhabits.app.data.settings.TodaySort
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
 import com.breakingbadhabits.app.util.Links
@@ -93,6 +94,8 @@ data class TodayUi(
      * quests last.
      */
     val manualOrder: Boolean = false,
+    /** How the quests still to do are sorted (the picker above the list). */
+    val sort: TodaySort = TodaySort.USUAL,
 )
 
 /** "[SYSTEM]" messages: quest progress, level ups, rank ups. */
@@ -272,11 +275,7 @@ class TodayViewModel @Inject constructor(
         val game = lastGame
         val shown = if (game == null) null else {
             val stored = game.habits.filter { !it.archived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
-            val base = if (manual) stored else UsualTime.order(
-                stored,
-                usual = { game.usualTimes[it.id] },
-                automatic = { !it.checkableByHand },
-            )
+            val base = if (manual) stored else sorted(stored, sort, game, { it })
             QuickTask.pinOneOffs(base, { it.schedule is Schedule.UntilDone && !game.ledger.isFinished(it.id) }, { it.dueOn })
                 .map { it.id }
         }
@@ -302,12 +301,38 @@ class TodayViewModel @Inject constructor(
 
     /** The order setting as last seen, for [reorder]. */
     private var manual = false
+    private var sort = TodaySort.USUAL
+
+    /** Pick how Today sorts what's still to do. "My order" is the last one you dragged. */
+    fun setSort(next: TodaySort) {
+        viewModelScope.launch { settingsRepo.setTodaySort(next) }
+    }
+
+    /**
+     * [items] in [by]'s order. Usual time: the times you usually check them off, no-history ones
+     * after, automatic ones last. Streak: longest first. A–Z: by name. Ties keep your own order.
+     */
+    private fun <T> sorted(items: List<T>, by: TodaySort, game: GameState, habit: (T) -> Habit): List<T> {
+        val streaks = game.ledger.day(game.ledger.today)?.habits?.associate { it.habit.id to it.streak }.orEmpty()
+        return when (by) {
+            TodaySort.MINE -> items
+            TodaySort.USUAL -> UsualTime.order(
+                items,
+                usual = { game.usualTimes[habit(it).id] },
+                automatic = { !habit(it).checkableByHand },
+            )
+            TodaySort.STREAK -> items.sortedByDescending { streaks[habit(it).id] ?: 0 }
+            TodaySort.NAME -> items.sortedBy { habit(it).name.lowercase() }
+        }
+    }
 
     val ui: StateFlow<TodayUi> = combine(
-        repo.state, hideCompleted, peek, settingsRepo.manualOrder,
+        repo.state, hideCompleted, peek, settingsRepo.todaySort,
         combine(settingsRepo.showParked, settingsRepo.showNotNeeded) { a, b -> a to b },
-    ) { game, setting, peeking, manualOrder, (showParked, showNotNeeded) ->
+    ) { game, setting, peeking, todaySort, (showParked, showNotNeeded) ->
+        val manualOrder = todaySort == TodaySort.MINE
         manual = manualOrder
+        sort = todaySort
         val hide = setting && !peeking
         announce(game)
         val date = editing ?: game.ledger.today
@@ -323,13 +348,9 @@ class TodayViewModel @Inject constructor(
             }
         }
         fun isOpen(row: HabitDay) = !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed)
-        // Unless you've dragged your own order: the still-to-do quests by the time you usually
-        // do them, no-history ones after, automatic ones last. The rest keep their groups.
-        val ordered = if (manualOrder) grouped.filter(::isOpen) else UsualTime.order(
-            grouped.filter(::isOpen),
-            usual = { game.usualTimes[it.habit.id] },
-            automatic = { !it.habit.checkableByHand },
-        )
+        // The still-to-do quests in the order picked above the list (see sorted). The rest keep
+        // their groups.
+        val ordered = sorted(grouped.filter(::isOpen), todaySort, game) { it.habit }
         // One-off tasks always sit on top of what's still to do: overdue first, then by due date.
         val rows = QuickTask.pinOneOffs(ordered, { it.habit.schedule is Schedule.UntilDone }, { it.habit.dueOn }) +
             grouped.filterNot(::isOpen)
@@ -352,6 +373,7 @@ class TodayViewModel @Inject constructor(
         TodayUi(
             autoStatus = status,
             manualOrder = manualOrder,
+            sort = todaySort,
             game = game, date = date,
             rows = rows.filterNot(::tucked),
             allRows = rows,

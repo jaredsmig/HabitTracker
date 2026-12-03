@@ -136,6 +136,37 @@ at a time.
   out of the day's count, no XP, no miss, streak kept, filed under "not needed". It counts as
   done only on a day something came in and you cleared it. Each budget day keeps one more fact,
   `hadWork` (database v13); rows from before it read as true, so past days score as they did.
+- Notification look (look-only): reminders come in three styles under Settings → Reminders:
+  Progress (default: a ring with today's done/total, a bar and plain words), Logo (the full-colour
+  app logo inside the same ring, plus the bar) and Classic (the old "[SYSTEM]" text). Same counts-only rule. "Send a test
+  notification" posts both reminders at once with today's counts, or made-up ones on a day with
+  nothing left; tests use their own ids, so they never replace a real reminder. The status-bar
+  icon is the whole launcher mark (tile, hat, glasses) in one colour, not just the hat.
+- Nudge replaces the morning count (asked for by the owner): at most one notification a day,
+  about one quest. From the nudge's start time until the evening reminder's time it looks every
+  half hour: an open quest 30 minutes past its usual time is named ("You're usually done by
+  9:10am. Your 4-day streak ends at midnight."), the one highest on Today's list first (usual
+  time, or your dragged order); from halfway through that window, with nothing late, the
+  longest open streak of 2+ days among quests with no usual time yet is named instead. A quest
+  is never named before its usual time.
+  Otherwise it stays quiet. Only the day it last went out is stored (DataStore), nothing else.
+  If the phone hides private notifications on the lock screen, it reads "A quest is waiting".
+- The evening reminder leads with one number (asked for by the owner): "Finish N more to keep
+  heat down tonight", the fewest quests that stop midnight raising heat. Worked out by replaying
+  today with quests ticked (core `Reminders.toKeepHeatDown`), so it includes the night's cooling
+  and a shield. The XP line shows only when it needs more than that number.
+- "Send a test notification" sends the nudge the app would send at that very moment; when it
+  wouldn't send one, a made-up one marked "Example" stands in.
+- Design (look-only, being tried in Lab): Settings → Look → Design switches between Classic (the
+  status-window look) and Fresh (flat cards with no border or brackets, bigger and bolder titles,
+  sentence-case headings instead of "[ TITLE ]", rounder corners, round emoji tiles, a flat nav
+  bar). A new Graphite theme (neutral greys, sky blue, mint) works with either. BBH Lab starts on
+  Fresh; the real app keeps Classic until it's picked.
+  Under Fresh, Today's top is compact so quests start higher: one header (day, level, rank,
+  done/due and XP on one line; sync, all quests and hide-done as icons; one day bar; only the
+  tonight chips, on one line), smaller rings with just a label under each (no status or smart-goal
+  lines), and one slim milestone row instead of two cards. Sync moved into the header: tap to
+  sync, press and hold for the details.
 - Categorize & cover is a hand check (asked for by the owner, Dec 2026), replacing the automatic
   version, which could finish a day and then stay done after a second import with no sign it had
   been checked. Tapping it looks at YNAB first and only checks off if nothing is uncategorized,

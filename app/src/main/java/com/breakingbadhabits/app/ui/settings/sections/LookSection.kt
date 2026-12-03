@@ -25,6 +25,7 @@ import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.RowDensity
@@ -42,6 +43,15 @@ fun LookSection(vm: SettingsViewModel) {
     val manualOrder by vm.manualOrder.collectAsStateWithLifecycle()
     val showParked by vm.showParked.collectAsStateWithLifecycle()
     val showNotNeeded by vm.showNotNeeded.collectAsStateWithLifecycle()
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "DESIGN",
+        info = "The overall style: card shapes, headings and type. Each theme's colours work with either.",
+    ) {
+        Design.entries.forEach { d ->
+            OptionRow(d.label, d.blurb, selected = Bbh.design == d, onClick = { vm.setDesign(d) })
+        }
+    }
 
     SystemPanel(Modifier.fillMaxWidth(), title = "THEME") {
         AppTheme.entries.forEach { theme ->
@@ -71,13 +81,14 @@ fun LookSection(vm: SettingsViewModel) {
         info = "By usual time: the quests you still have to do are sorted by the time you usually check " +
             "them off (the middle time of your last 30 days, once there are 3). Quests with no times yet " +
             "come next in your own order, and automatic quests go last. Drag a quest on Today and your " +
-            "own order is kept from then on, until you reset it here or on Today.",
+            "own order is kept from then on. Pick another order with Sort above the list on Today: " +
+            "usual time, my order, longest streak or A–Z.",
     ) {
         if (manualOrder) {
             Text("Your own order: the one you dragged on Today.", style = BbhType.Body)
             OutlinedButton(onClick = vm::resetOrder) { Text("Reset to usual-time order") }
         } else {
-            Text("By usual time. Drag a quest on Today to set your own order instead.", style = BbhType.Body)
+            Text("Pick the order with Sort above the list on Today. Drag a quest to set your own.", style = BbhType.Body)
         }
     }
 
@@ -111,9 +122,12 @@ fun LookSection(vm: SettingsViewModel) {
         }
     }
 
-    SystemPanel(Modifier.fillMaxWidth(), title = "CARD FRAMES") {
-        PanelFrame.entries.forEach { f ->
-            OptionRow(f.label, f.blurb, selected = Bbh.frame == f, onClick = { vm.setPanelFrame(f) })
+    // Fresh cards have no frame, so the switch only matters under Classic.
+    if (!Bbh.fresh) {
+        SystemPanel(Modifier.fillMaxWidth(), title = "CARD FRAMES") {
+            PanelFrame.entries.forEach { f ->
+                OptionRow(f.label, f.blurb, selected = Bbh.frame == f, onClick = { vm.setPanelFrame(f) })
+            }
         }
     }
 

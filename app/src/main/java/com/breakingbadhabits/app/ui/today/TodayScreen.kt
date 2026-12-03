@@ -1,5 +1,8 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.data.settings.TodaySort
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import android.widget.Toast
 import androidx.compose.foundation.background
 import com.breakingbadhabits.core.Targets
@@ -236,9 +239,34 @@ fun TodayScreen(
                             " · your score is worked out again from them",
                     )
                 }
+            } else if (Bbh.fresh) {
+                // Fresh: one compact block for the player, the day and sync, so quests start higher.
+                ui.game?.let { game ->
+                    val top = ledger?.day(ui.date)
+                    item(key = "fresh-header") {
+                        FreshHeader(
+                            title = dayTitle(ui.date),
+                            game = game,
+                            done = ui.doneCount,
+                            due = ui.dueCount,
+                            xp = top?.xp ?: 0L,
+                            share = top?.paidShare,
+                            lost = top?.xpLost ?: 0L,
+                            sync = if (ui.rows.any { it.habit.autoRule != AutoRule.None }) sync else null,
+                            onSync = vm::syncNow,
+                            onSyncDetails = onOpenSync,
+                            hideCompleted = ui.hideCompleted,
+                            onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
+                            onAllQuests = onAllQuests,
+                            onWhy = { whyOpen = true },
+                        )
+                    }
+                }
             } else {
                 ui.game?.let { game -> item { PlayerBar(game, onWhy = { whyOpen = true }) } }
             }
+            // Under Fresh the header above already holds the day line and sync.
+            val freshTop = Bbh.fresh && editing == null && ui.game != null
             val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
             // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
             // food can be read or has ever arrived.
@@ -256,7 +284,7 @@ fun TodayScreen(
             }
             // The one or two milestones closest to their date; the rest are under Settings → Goals & targets → Milestones.
             val openMilestones = if (editing != null) emptyList() else ledger?.milestones.orEmpty().forDisplay()
-                .filter { it.state == MilestoneState.OPEN }.take(2)
+                .filter { it.state == MilestoneState.OPEN }.take(if (Bbh.fresh) 1 else 2)
             items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
                 MilestoneCard(status, onClick = onMilestones)
             }
@@ -267,10 +295,10 @@ fun TodayScreen(
                     DayStatusCards(daySummary, isToday = ui.date == today, onResume = vm::resumeFromPause)
                 }
             }
-            if (ui.rows.any { it.habit.autoRule != AutoRule.None }) {
+            if (!freshTop && ui.rows.any { it.habit.autoRule != AutoRule.None }) {
                 item { QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync) }
             }
-            item {
+            if (!freshTop) item {
                 DayHeader(
                     date = ui.date,
                     done = ui.doneCount,
@@ -286,13 +314,9 @@ fun TodayScreen(
                     onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                 )
             }
-            // Your own dragged order is on: a way back to the usual-time order, right by the list.
-            if (ui.manualOrder && editing == null) {
-                item(key = "reset-order") {
-                    TextButton(onClick = vm::resetOrder) {
-                        Text("↺ Reset to usual-time order", style = BbhType.Caption, color = Bbh.Primary)
-                    }
-                }
+            // How the quests still to do are sorted, right by the list.
+            if (editing == null && local.isNotEmpty()) {
+                item(key = "sort-order") { SortPicker(ui.sort, vm::setSort) }
             }
             if (local.isEmpty()) {
                 item {
@@ -786,4 +810,26 @@ private fun DayLimitDialog(current: Int?, onSet: (String) -> Boolean, onDismiss:
         },
         containerColor = Bbh.Surface1,
     )
+}
+
+/** "Sort: Usual time ▾" above the list; tap for the choices. Dragging a quest picks My order. */
+@Composable
+private fun SortPicker(current: TodaySort, onPick: (TodaySort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text("Sort: ${current.label} ▾", style = BbhType.Caption, color = Bbh.Primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            TodaySort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text((if (option == current) "✓ " else "") + option.label) },
+                    onClick = {
+                        open = false
+                        onPick(option)
+                    },
+                )
+            }
+        }
+    }
 }

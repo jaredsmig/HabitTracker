@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.ui.theme.AppTheme
+import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
 import com.breakingbadhabits.core.Pause
@@ -43,6 +44,21 @@ enum class CalorieRingStyle(val label: String, val blurb: String) {
     EATEN("Eaten (fills)", "Fills up as you eat, like the other rings"),
 }
 
+/** How Today sorts the quests still to do. Look-only; picked on Today above the list. */
+enum class TodaySort(val label: String) {
+    USUAL("Usual time"),
+    MINE("My order"),
+    STREAK("Longest streak"),
+    NAME("A–Z"),
+}
+
+/** How a reminder looks in the notification shade. Look-only; Settings → Reminders. */
+enum class NotificationStyle(val label: String, val blurb: String) {
+    PROGRESS("Progress", "A ring with a filling beaker, a bar and plain words"),
+    CLEAN("Logo", "The app's logo inside the ring, a bar and plain words"),
+    CLASSIC("Classic", "The old [SYSTEM] wording"),
+}
+
 /** The two daily reminders. Times are minutes after midnight. */
 data class ReminderSettings(
     val morningOn: Boolean,
@@ -66,6 +82,7 @@ class SettingsRepository @Inject constructor(
         val theme = stringPreferencesKey("theme")
         val rowDensity = stringPreferencesKey("row_density")
         val panelFrame = stringPreferencesKey("panel_frame")
+        val design = stringPreferencesKey("design")
         val popupStyle = stringPreferencesKey("popup_style")
         val targets = stringPreferencesKey("targets")
         val targetStyle = stringPreferencesKey("target_style")
@@ -74,6 +91,7 @@ class SettingsRepository @Inject constructor(
         val showParked = booleanPreferencesKey("show_parked")
         val showNotNeeded = booleanPreferencesKey("show_not_needed")
         val manualOrder = booleanPreferencesKey("manual_order")
+        val todaySort = stringPreferencesKey("today_sort")
         val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
         val ynabPlanName = stringPreferencesKey("ynab_plan_name")
@@ -82,6 +100,8 @@ class SettingsRepository @Inject constructor(
         val eveningOn = booleanPreferencesKey("reminder_evening_on")
         val eveningAt = intPreferencesKey("reminder_evening_at")
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
+        val notificationStyle = stringPreferencesKey("notification_style")
+        val nudgeSentOn = stringPreferencesKey("nudge_sent_on")
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         val ynabHandDone = booleanPreferencesKey("ynab_hand_done")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
@@ -223,6 +243,23 @@ class SettingsRepository @Inject constructor(
         }
     }
 
+    val notificationStyle: Flow<NotificationStyle> = context.dataStore.data.map { prefs ->
+        NotificationStyle.entries.firstOrNull { it.name == prefs[Keys.notificationStyle] } ?: NotificationStyle.PROGRESS
+    }
+
+    suspend fun setNotificationStyle(style: NotificationStyle) {
+        context.dataStore.edit { it[Keys.notificationStyle] = style.name }
+    }
+
+    /** The day the nudge last went out: it sends at most one a day. Bookkeeping only. */
+    val nudgeSentOn: Flow<LocalDate?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.nudgeSentOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+
+    suspend fun setNudgeSentOn(date: LocalDate) {
+        context.dataStore.edit { it[Keys.nudgeSentOn] = date.toString() }
+    }
+
     /** Whether the app has already asked for the notification permission once, unprompted. */
     val notificationsAsked: Flow<Boolean> = context.dataStore.data.map { it[Keys.notificationsAsked] ?: false }
 
@@ -299,7 +336,26 @@ class SettingsRepository @Inject constructor(
     val manualOrder: Flow<Boolean> = context.dataStore.data.map { it[Keys.manualOrder] ?: false }
 
     suspend fun setManualOrder(manual: Boolean) {
-        context.dataStore.edit { it[Keys.manualOrder] = manual }
+        context.dataStore.edit {
+            it[Keys.manualOrder] = manual
+            it[Keys.todaySort] = (if (manual) TodaySort.MINE else TodaySort.USUAL).name
+        }
+    }
+
+    /**
+     * How Today sorts what's still to do. Before this existed only [manualOrder] was kept, so
+     * with nothing saved it follows that. [manualOrder] stays true exactly when this is MINE.
+     */
+    val todaySort: Flow<TodaySort> = context.dataStore.data.map { prefs ->
+        TodaySort.entries.firstOrNull { it.name == prefs[Keys.todaySort] }
+            ?: if (prefs[Keys.manualOrder] == true) TodaySort.MINE else TodaySort.USUAL
+    }
+
+    suspend fun setTodaySort(sort: TodaySort) {
+        context.dataStore.edit {
+            it[Keys.todaySort] = sort.name
+            it[Keys.manualOrder] = sort == TodaySort.MINE
+        }
     }
 
     /** Daily targets (steps, calories, …) and their goals. */
@@ -358,6 +414,19 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPanelFrame(frame: PanelFrame) {
         context.dataStore.edit { it[Keys.panelFrame] = frame.name }
+    }
+
+    /**
+     * Classic or Fresh. Look-only. BBH Lab starts on Fresh so a test build shows it at once; the
+     * real app keeps Classic until it is picked.
+     */
+    val design: Flow<Design> = context.dataStore.data.map { prefs ->
+        Design.entries.firstOrNull { it.name == prefs[Keys.design] }
+            ?: if (AppChannel.isLab) Design.FRESH else Design.CLASSIC
+    }
+
+    suspend fun setDesign(design: Design) {
+        context.dataStore.edit { it[Keys.design] = design.name }
     }
 
     /** First day the game counts — set once, on first launch. Days before it can't build heat. */

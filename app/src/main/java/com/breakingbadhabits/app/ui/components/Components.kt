@@ -58,6 +58,7 @@ import com.breakingbadhabits.app.ui.theme.Motion
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.app.ui.theme.sentenceCase
 
 /**
  * Draws the "[SYSTEM] window" corner brackets over a card: each rounded corner traced in the
@@ -98,12 +99,18 @@ fun BbhCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(Radius.lg)
-    val brackets = Bbh.frame == PanelFrame.BRACKETS
+    val fresh = Bbh.fresh
+    // Fresh: a flat card with no border or brackets; the surface step alone sets it apart.
+    val brackets = !fresh && Bbh.frame == PanelFrame.BRACKETS
     Column(
         modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Bbh.Surface2, Bbh.Surface1)))
-            .border(1.dp, if (brackets) accent.copy(alpha = .28f) else Bbh.Outline, shape)
+            .then(
+                if (fresh) Modifier.background(Bbh.Surface1)
+                else Modifier
+                    .background(Brush.verticalGradient(listOf(Bbh.Surface2, Bbh.Surface1)))
+                    .border(1.dp, if (brackets) accent.copy(alpha = .28f) else Bbh.Outline, shape)
+            )
             .systemFrame(accent, Radius.lg, brackets)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(contentPadding),
@@ -123,7 +130,14 @@ fun SystemPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BbhCard(modifier, accent = accent, spacing = Space.sm + Space.xxs) {
-        if (title != null) {
+        if (title != null && Bbh.fresh) {
+            // Fresh: a plain heading in sentence case, in the text colour.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(sentenceCase(title), color = Bbh.Text, style = BbhType.Title,
+                    modifier = Modifier.weight(1f, fill = false))
+                if (!info.isNullOrBlank()) InfoTip(info, title = sentenceCase(title))
+            }
+        } else if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
                 Spacer(Modifier.width(Space.sm))
@@ -147,9 +161,14 @@ fun SectionLabel(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), color = color, style = BbhType.Label)
-        Spacer(Modifier.width(Space.sm))
-        Box(Modifier.weight(1f).height(1.dp).background(Bbh.Outline))
+        if (Bbh.fresh) {
+            // Fresh: a quiet heading, no capitals and no rule.
+            Text(sentenceCase(text), color = color, style = BbhType.Label, modifier = Modifier.weight(1f))
+        } else {
+            Text(text.uppercase(), color = color, style = BbhType.Label)
+            Spacer(Modifier.width(Space.sm))
+            Box(Modifier.weight(1f).height(1.dp).background(Bbh.Outline))
+        }
         if (trailing != null) {
             Spacer(Modifier.width(Space.xs))
             trailing()
@@ -242,8 +261,11 @@ fun OptionRow(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) Bbh.Primary.copy(alpha = .10f) else Bbh.Surface2)
-            .border(1.dp, if (selected) Bbh.Primary.copy(alpha = .8f) else Bbh.Outline, shape)
+            .background(if (selected) Bbh.Primary.copy(alpha = if (Bbh.fresh) .16f else .10f) else Bbh.Surface2)
+            .then(
+                if (Bbh.fresh) Modifier
+                else Modifier.border(1.dp, if (selected) Bbh.Primary.copy(alpha = .8f) else Bbh.Outline, shape)
+            )
             .clickable(onClick = onClick)
             .padding(start = Space.md, top = Space.sm, bottom = Space.sm, end = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -281,14 +303,15 @@ fun NavRow(
             .fillMaxWidth()
             .clip(shape)
             .background(Bbh.Surface1)
-            .border(1.dp, Bbh.Outline, shape)
+            .then(if (Bbh.fresh) Modifier else Modifier.border(1.dp, Bbh.Outline, shape))
             .clickable(onClick = onClick)
             .padding(horizontal = Space.lg, vertical = if (Bbh.compact) Space.sm + Space.xxs else Space.md + Space.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
     ) {
         Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(Radius.sm)).background(tint.copy(alpha = .14f)),
+            Modifier.size(36.dp).clip(if (Bbh.fresh) CircleShape else RoundedCornerShape(Radius.sm))
+                .background(tint.copy(alpha = .14f)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp)) }
         Column(Modifier.weight(1f)) {
@@ -312,8 +335,8 @@ fun StatTile(value: String, label: String, modifier: Modifier = Modifier, color:
             .padding(horizontal = Space.md, vertical = Space.sm + Space.xxs),
         verticalArrangement = Arrangement.spacedBy(Space.xxs),
     ) {
-        Text(value, color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis)
+        Text(value, color = color, fontWeight = if (Bbh.fresh) FontWeight.ExtraBold else FontWeight.Bold,
+            fontSize = if (Bbh.fresh) 20.sp else 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(label, style = BbhType.Caption, color = Bbh.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -368,7 +391,10 @@ fun MeterBar(fraction: Float, modifier: Modifier = Modifier, color: Color = Bbh.
                     .fillMaxWidth(shown)
                     .height(height)
                     .clip(RoundedCornerShape(height / 2))
-                    .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color)))
+                    .background(
+                        if (Bbh.fresh) Brush.horizontalGradient(listOf(color, color))
+                        else Brush.horizontalGradient(listOf(color.copy(alpha = 0.55f), color))
+                    )
             )
         }
     }
@@ -386,8 +412,8 @@ fun Chip(text: String, color: Color, modifier: Modifier = Modifier) {
         maxLines = 1,
         modifier = modifier
             .clip(shape)
-            .background(color.copy(alpha = .12f))
-            .border(1.dp, color.copy(alpha = .35f), shape)
+            .background(color.copy(alpha = if (Bbh.fresh) .18f else .12f))
+            .then(if (Bbh.fresh) Modifier else Modifier.border(1.dp, color.copy(alpha = .35f), shape))
             .padding(horizontal = Space.sm, vertical = Space.xxs),
     )
 }
@@ -418,7 +444,8 @@ fun Stepper(label: String, value: Int, onMinus: () -> Unit, onPlus: () -> Unit, 
 @Composable
 private fun StepButton(symbol: String, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Bbh.Surface3).border(1.dp, Bbh.Outline, CircleShape)
+        Modifier.size(44.dp).clip(CircleShape).background(Bbh.Surface3)
+            .then(if (Bbh.fresh) Modifier else Modifier.border(1.dp, Bbh.Outline, CircleShape))
             .clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(symbol, color = Bbh.Primary, fontWeight = FontWeight.Bold, fontSize = 20.sp) }
