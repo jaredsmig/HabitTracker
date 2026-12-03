@@ -138,4 +138,67 @@ class RemindersTest {
     @Test fun `evening with the stakes says nothing when all is done`() {
         assertNull(Reminders.evening(ten(10)))
     }
+
+    // ---- cards: the newer notification styles (a count ring and plain words)
+
+    @Test fun `morning card counts what is left and what is done`() {
+        val c = Reminders.morningCard(day(listOf(habit(1), habit(2), habit(3)), listOf(Checkin(1, mon, 1))))!!
+        assertEquals("2 quests today", c.title)
+        assertEquals("1 of 3 done already.", c.body)
+        assertEquals(1, c.done)
+        assertEquals(3, c.total)
+        assertEquals("[SYSTEM] Daily quests available", c.classic.title)
+    }
+
+    @Test fun `morning card with nothing done yet`() {
+        val c = Reminders.morningCard(day(listOf(habit(1))))!!
+        assertEquals("1 quest today", c.title)
+        assertEquals("Nothing checked off yet.", c.body)
+        assertEquals(0, c.done)
+        assertEquals(1, c.total)
+    }
+
+    @Test fun `cards leave skipped and snoozed quests out of the count`() {
+        val marks = listOf(DayMark(2, mon, MarkKind.SKIP))
+        val c = Reminders.morningCard(day(listOf(habit(1), habit(2), habit(3)), marks = marks))!!
+        assertEquals(0, c.done)
+        assertEquals(2, c.total)
+    }
+
+    @Test fun `cards say nothing when the classic message would say nothing`() {
+        assertNull(Reminders.morningCard(day(emptyList())))
+        assertNull(Reminders.morningCard(null))
+        assertNull(Reminders.eveningCard(ten(10)))
+    }
+
+    @Test fun `evening card keeps the stakes and is urgent when heat is coming`() {
+        val c = Reminders.eveningCard(ten(5))!!
+        assertEquals("5 quests left today", c.title)
+        assertEquals("+20 heat at midnight. Finish 3 more to keep your level.", c.body)
+        assertEquals(5, c.done)
+        assertEquals(10, c.total)
+        assertTrue(c.urgent)
+        assertEquals("[SYSTEM] 5 quests left", c.classic.title)
+    }
+
+    @Test fun `evening card with no heat at stake is calm`() {
+        val c = Reminders.eveningCard(
+            Ledger.compute(listOf(habit(1, Schedule.TimesPerWeek(3))), emptyList(), emptyMap(), mon, mon)
+        )!!
+        assertEquals("No heat at stake tonight.", c.body)
+        assertTrue(!c.urgent)
+    }
+
+    @Test fun `samples are made up and complete`() {
+        listOf(Reminders.sampleMorning, Reminders.sampleEvening).forEach {
+            assertTrue(it.total > 0)
+            assertTrue(it.done in 0 until it.total)
+            assertTrue(it.title.isNotBlank() && it.body.isNotBlank() && it.classic.title.isNotBlank())
+        }
+    }
+
+    @Test fun `cards carry counts only`() {
+        val c = Reminders.eveningCard(ten(5))!!
+        assertTrue((c.title + c.body).none { it == '$' || it == '%' })
+    }
 }

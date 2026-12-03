@@ -7,21 +7,41 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.MainActivity
 import com.breakingbadhabits.app.R
+import com.breakingbadhabits.app.data.settings.NotificationStyle
 import com.breakingbadhabits.core.Reminders
 
 /**
  * Posts a reminder. Reminders carry quest counts and nothing else: no budget or health figures
  * ever reach the lock screen. In BBH Lab the title is marked TEST so a Lab reminder can't be
  * taken for the real app's.
+ *
+ * Three looks (Settings → Reminders → Style): Progress draws today's count as a ring and a bar,
+ * Clean is plain words in the app's colours, Classic is the old "[SYSTEM]" text.
  */
 object Notifier {
     private const val CHANNEL = "reminders"
+
+    /** Crystal blue: the app's primary colour. Tints the small icon and the app name. */
+    private const val ACCENT = 0xFF5CC8F5.toInt()
+    /** Heat red: an evening reminder when midnight would add heat. */
+    private const val URGENT = 0xFFE5533D.toInt()
+    private const val RING_BACK = 0xFF101814.toInt()
+    private const val RING_TRACK = 0xFF2A3F33.toInt()
+    private const val RING_TEXT = 0xFFE8F2ED.toInt()
+
+    /** Test notifications get their own ids, so they never replace a real reminder. */
+    private const val TEST_ID_OFFSET = 8000
 
     /** Whether Android will let this app show notifications at all. */
     fun allowed(context: Context): Boolean {
@@ -32,7 +52,17 @@ object Notifier {
             PackageManager.PERMISSION_GRANTED
     }
 
-    fun show(context: Context, kind: ReminderKind, message: Reminders.Message) {
+    /**
+     * Shows [card] in [style]. [test] marks it as a test from Settings (its own id, and a
+     * "Test notification" line) so it never stands in for, or replaces, a real reminder.
+     */
+    fun show(
+        context: Context,
+        kind: ReminderKind,
+        card: Reminders.Card,
+        style: NotificationStyle,
+        test: Boolean = false,
+    ) {
         if (!allowed(context)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         // minSdk is 26, so channels always exist.
@@ -41,22 +71,87 @@ object Notifier {
                 description = "A morning heads-up and an evening warning before the day closes"
             }
         )
+        val id = kind.notificationId + if (test) TEST_ID_OFFSET else 0
         val open = PendingIntent.getActivity(
             context,
-            kind.notificationId,
+            id,
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = if (AppChannel.isLab) "TEST · ${message.title}" else message.title
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(message.body)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-        manager.notify(kind.notificationId, notification)
+
+        when (style) {
+            NotificationStyle.CLASSIC -> {
+                val title = if (AppChannel.isLab) "TEST · ${card.classic.title}" else card.classic.title
+                builder.setContentTitle(title).setContentText(card.classic.body)
+                if (test) builder.setSubText("Test notification")
+            }
+            NotificationStyle.CLEAN, NotificationStyle.PROGRESS -> {
+                val title = if (AppChannel.isLab) "TEST · ${card.title}" else card.title
+                val color = if (card.urgent) URGENT else ACCENT
+                builder
+                    .setContentTitle(title)
+                    .setContentText(card.body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(card.body))
+                    .setColor(color)
+                    .setSubText(subText(kind, test))
+                if (style == NotificationStyle.PROGRESS && card.total > 0) {
+                    builder.setLargeIcon(ring(context, card.done, card.total, color))
+                    builder.setProgress(card.total, card.done, false)
+                }
+            }
+        }
+        manager.notify(id, builder.build())
+    }
+
+    private fun subText(kind: ReminderKind, test: Boolean): String {
+        val part = when (kind) {
+            ReminderKind.MORNING -> "Morning"
+            ReminderKind.EVENING -> "Evening"
+        }
+        return if (test) "$part · test" else part
+    }
+
+    /** Today's count drawn as a ring with "done/total" in the middle, for the large icon. */
+    private fun ring(context: Context, done: Int, total: Int, color: Int): Bitmap {
+        val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+            .coerceAtLeast(96)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        paint.style = Paint.Style.FILL
+        paint.color = RING_BACK
+        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+
+        val stroke = size * 0.10f
+        val inset = stroke / 2 + size * 0.06f
+        val box = RectF(inset, inset, size - inset, size - inset)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = RING_TRACK
+        canvas.drawArc(box, 0f, 360f, false, paint)
+        val sweep = 360f * done.coerceIn(0, total) / total
+        if (sweep > 0f) {
+            paint.color = color
+            canvas.drawArc(box, -90f, sweep, false, paint)
+        }
+
+        paint.style = Paint.Style.FILL
+        paint.color = RING_TEXT
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val label = "$done/$total"
+        paint.textSize = size * if (label.length > 4) 0.22f else 0.28f
+        val y = size / 2f - (paint.descent() + paint.ascent()) / 2
+        canvas.drawText(label, size / 2f, y, paint)
+        return bitmap
     }
 }

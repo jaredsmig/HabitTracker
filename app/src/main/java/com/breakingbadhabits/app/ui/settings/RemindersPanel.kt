@@ -34,7 +34,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
+import android.content.Context
 import com.breakingbadhabits.app.AppChannel
+import com.breakingbadhabits.app.data.HabitRepository
+import com.breakingbadhabits.app.data.settings.NotificationStyle
+import com.breakingbadhabits.app.ui.components.OptionRow
+import com.breakingbadhabits.app.work.ReminderKind
+import java.time.LocalDate
 import com.breakingbadhabits.app.data.settings.ReminderSettings
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.ui.components.SystemPanel
@@ -44,6 +50,7 @@ import com.breakingbadhabits.app.work.WorkScheduler
 import com.breakingbadhabits.core.Reminders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -54,7 +61,35 @@ import com.breakingbadhabits.app.ui.components.HintLine
 class RemindersViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val scheduler: WorkScheduler,
+    private val habits: HabitRepository,
 ) : ViewModel() {
+    val style: StateFlow<NotificationStyle> =
+        settings.notificationStyle.stateIn(viewModelScope, SharingStarted.Eagerly, NotificationStyle.PROGRESS)
+
+    fun setStyle(style: NotificationStyle) {
+        viewModelScope.launch { settings.setNotificationStyle(style) }
+    }
+
+    /**
+     * Posts both reminders right now, in the chosen style, saying what they would say today. On
+     * a day with nothing left to remind about, made-up counts stand in, so there is always
+     * something to look at. Marked as a test; real reminders are untouched.
+     */
+    fun sendTest(context: Context) {
+        val app = context.applicationContext
+        viewModelScope.launch {
+            val ledger = runCatching {
+                habits.refreshToday()
+                habits.state.first().ledger
+            }.getOrNull()
+            val morning = ledger?.let { Reminders.morningCard(it.day(LocalDate.now())) }
+            val evening = ledger?.let { Reminders.eveningCard(it) }
+            val style = style.value
+            Notifier.show(app, ReminderKind.MORNING, morning ?: Reminders.sampleMorning, style, test = true)
+            Notifier.show(app, ReminderKind.EVENING, evening ?: Reminders.sampleEvening, style, test = true)
+        }
+    }
+
     /** Null until the saved settings have loaded. */
     val reminders: StateFlow<ReminderSettings?> =
         settings.reminders.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -78,6 +113,7 @@ class RemindersViewModel @Inject constructor(
 @Composable
 fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
     val saved by vm.reminders.collectAsStateWithLifecycle()
+    val style by vm.style.collectAsStateWithLifecycle()
     val r = saved ?: return
     val context = LocalContext.current
 
@@ -90,11 +126,24 @@ fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
 
     // A switch-on that is waiting for the permission dialog to be answered.
     var pending by remember { mutableStateOf<((ReminderSettings) -> ReminderSettings)?>(null) }
+    // A test notification waiting for the same dialog.
+    var testPending by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         allowed = Notifier.allowed(context)
         // Switch it on either way. If permission was refused, the note below says what's missing.
         pending?.let(vm::update)
         pending = null
+        if (testPending && allowed) vm.sendTest(context)
+        testPending = false
+    }
+
+    fun sendTest() {
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.allowed(context)) {
+            testPending = true
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            vm.sendTest(context)
+        }
     }
 
     fun switchOn(change: (ReminderSettings) -> ReminderSettings) {
@@ -137,7 +186,18 @@ fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
             },
             onTime = { pickTime(r.eveningMinutes) { m -> vm.update { it.copy(eveningMinutes = m) } } },
         )
-        if (r.anyOn && !allowed) {
+        Text("Style", fontWeight = FontWeight.SemiBold)
+        NotificationStyle.entries.forEach { s ->
+            OptionRow(s.label, s.blurb, selected = style == s, onClick = { vm.setStyle(s) })
+        }
+        OutlinedButton(onClick = { sendTest() }, modifier = Modifier.fillMaxWidth()) {
+            Text("Send a test notification")
+        }
+        Text(
+            "Sends the morning and evening reminders now, with today's counts. Nothing left today? Made-up numbers stand in.",
+            color = Bbh.TextDim, fontSize = 11.sp,
+        )
+        if (!allowed) {
             Text("Notifications are blocked for this app, so reminders can't show.", color = Bbh.Hazmat, fontSize = 12.sp)
             OutlinedButton(onClick = {
                 runCatching {

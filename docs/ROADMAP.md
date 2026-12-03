@@ -136,6 +136,11 @@ at a time.
   out of the day's count, no XP, no miss, streak kept, filed under "not needed". It counts as
   done only on a day something came in and you cleared it. Each budget day keeps one more fact,
   `hadWork` (database v13); rows from before it read as true, so past days score as they did.
+- Notification look (look-only): reminders come in three styles under Settings → Reminders:
+  Progress (default: a ring with today's done/total, a bar and plain words), Clean (plain words,
+  no ring) and Classic (the old "[SYSTEM]" text). Same counts-only rule. "Send a test
+  notification" posts both reminders at once with today's counts, or made-up ones on a day with
+  nothing left; tests use their own ids, so they never replace a real reminder.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 

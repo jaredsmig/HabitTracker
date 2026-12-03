@@ -43,6 +43,13 @@ enum class CalorieRingStyle(val label: String, val blurb: String) {
     EATEN("Eaten (fills)", "Fills up as you eat, like the other rings"),
 }
 
+/** How a reminder looks in the notification shade. Look-only; Settings → Reminders. */
+enum class NotificationStyle(val label: String, val blurb: String) {
+    PROGRESS("Progress", "A ring with today's count, a bar and plain words"),
+    CLEAN("Clean", "Plain words in the app's colours, no ring"),
+    CLASSIC("Classic", "The old [SYSTEM] wording"),
+}
+
 /** The two daily reminders. Times are minutes after midnight. */
 data class ReminderSettings(
     val morningOn: Boolean,
@@ -82,6 +89,7 @@ class SettingsRepository @Inject constructor(
         val eveningOn = booleanPreferencesKey("reminder_evening_on")
         val eveningAt = intPreferencesKey("reminder_evening_at")
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
+        val notificationStyle = stringPreferencesKey("notification_style")
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -220,6 +228,14 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.eveningOn] = value.eveningOn
             prefs[Keys.eveningAt] = value.eveningMinutes
         }
+    }
+
+    val notificationStyle: Flow<NotificationStyle> = context.dataStore.data.map { prefs ->
+        NotificationStyle.entries.firstOrNull { it.name == prefs[Keys.notificationStyle] } ?: NotificationStyle.PROGRESS
+    }
+
+    suspend fun setNotificationStyle(style: NotificationStyle) {
+        context.dataStore.edit { it[Keys.notificationStyle] = style.name }
     }
 
     /** Whether the app has already asked for the notification permission once, unprompted. */

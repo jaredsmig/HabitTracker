@@ -29,11 +29,12 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // This process may have been alive since yesterday; make "today" today.
             deps.habits().refreshToday()
             val ledger = deps.habits().state.first().ledger
-            val message = when (kind) {
-                ReminderKind.MORNING -> Reminders.morning(ledger.day(LocalDate.now()))
-                ReminderKind.EVENING -> Reminders.evening(ledger)
+            val card = when (kind) {
+                ReminderKind.MORNING -> Reminders.morningCard(ledger.day(LocalDate.now()))
+                ReminderKind.EVENING -> Reminders.eveningCard(ledger)
             }
-            if (message != null) Notifier.show(applicationContext, kind, message)
+            val style = deps.settings().notificationStyle.first()
+            if (card != null) Notifier.show(applicationContext, kind, card, style)
         }
 
         deps.scheduler().scheduleNext(kind, settings)

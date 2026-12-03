@@ -76,6 +76,56 @@ object Reminders {
 
     private fun more(n: Int) = if (n == 1) "1 more" else "$n more"
 
+    /**
+     * A reminder for the newer notification styles: plain words, plus the counts that draw the
+     * ring and bar ([done] of [total] quests asked of you today). [classic] is the same reminder
+     * in the old "[SYSTEM]" wording, for the Classic style. Counts only, like every reminder.
+     */
+    data class Card(
+        val title: String,
+        val body: String,
+        val done: Int,
+        val total: Int,
+        /** Midnight would add heat: the notification is tinted as a warning. */
+        val urgent: Boolean,
+        val classic: Message,
+    )
+
+    /** Done today, among quests asked of you today (skipped and snoozed ones are left out). */
+    private fun doneToday(day: DaySummary): Int =
+        if (day.paused) 0 else day.habits.count { it.due && it.complete }
+
+    /** Morning card: null exactly when [morning] would say nothing. */
+    fun morningCard(day: DaySummary?): Card? {
+        val classic = morning(day) ?: return null
+        val left = open(day).size
+        val done = doneToday(day!!)
+        val body = if (done == 0) "Nothing checked off yet." else "$done of ${done + left} done already."
+        return Card("${quests(left)} today", body, done, done + left, urgent = false, classic = classic)
+    }
+
+    /** Evening card, with the same stakes as [evening]: null exactly when it would say nothing. */
+    fun eveningCard(ledger: Ledger): Card? {
+        val classic = evening(ledger) ?: return null
+        val day = ledger.day(ledger.today)!!
+        val left = open(day).size
+        val done = doneToday(day)
+        return Card(
+            "${quests(left)} left today", classic.body, done, done + left,
+            urgent = ledger.pendingHeat > 0, classic = classic,
+        )
+    }
+
+    /** Made-up reminders for "Send a test notification" on a day with nothing left to remind about. */
+    val sampleMorning = Card(
+        "5 quests today", "2 of 7 done already.", 2, 7, urgent = false,
+        classic = Message("[SYSTEM] Daily quests available", "5 quests today."),
+    )
+    val sampleEvening = Card(
+        "3 quests left today", "+16 heat at midnight. Finish 2 more to keep your level.", 4, 7, urgent = true,
+        classic = Message("[SYSTEM] 3 quests left", "+16 heat at midnight. Finish 2 more to keep your level."),
+    )
+
     private fun clamp(minutesOfDay: Int) = minutesOfDay.coerceIn(0, 24 * 60 - 1)
 
     /** The next moment strictly after [now] when the clock reads [minutesOfDay]. */
