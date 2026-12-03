@@ -105,15 +105,84 @@ object Reminders {
     }
 
     /** Evening card, with the same stakes as [evening]: null exactly when it would say nothing. */
-    fun eveningCard(ledger: Ledger): Card? {
+    fun eveningCard(ledger: Ledger, replay: Replay? = null): Card? {
         val classic = evening(ledger) ?: return null
         val day = ledger.day(ledger.today)!!
         val left = open(day).size
         val done = doneToday(day)
-        return Card(
-            "${quests(left)} left today", classic.body, done, done + left,
-            urgent = ledger.pendingHeat > 0, classic = classic,
-        )
+        val total = done + left
+        val rise = (ledger.tonightHeat - day.heatAtStart).coerceAtLeast(0)
+        val toCool = replay?.let { toKeepHeatDown(it, ledger) }
+        val toSafe = toSafe(ledger)
+        val xpLine = xpLine(ledger, toSafe)
+        val (title, body) = when {
+            // No replay to work it out from: the plain count.
+            replay == null -> "${quests(left)} left today" to classic.body
+            toCool == 0 -> "Heat won't rise tonight" to listOfNotNull(
+                "${quests(left)} left.",
+                xpLine ?: "No XP lost tonight either.",
+            ).joinToString(" ")
+            toCool != null -> "Finish ${more(toCool)} to keep heat down tonight" to listOfNotNull(
+                "Otherwise heat goes up $rise at midnight.",
+                if (xpLine != null && toSafe <= toCool && !shielded(ledger)) "That keeps your XP too." else xpLine,
+            ).joinToString(" ")
+            else -> "Heat goes up tonight" to
+                "+$rise at midnight. Each quest you finish makes it less."
+        }
+        return Card(title, body, done, total, urgent = toCool != 0 && rise > 0, classic = classic)
+    }
+
+    /** More quests to reach the safe line (no XP lost tonight); 0 when already there. */
+    private fun toSafe(ledger: Ledger): Int {
+        val day = ledger.day(ledger.today) ?: return 0
+        val share = day.doneShare
+        val judged = day.heatJudged
+        val safe = ledger.rules.safeShare
+        return if (share == null || judged == 0 || share >= safe - 1e-9) 0
+            else kotlin.math.ceil((safe - share) * judged - 1e-9).toInt().coerceIn(1, open(day).size.coerceAtLeast(1))
+    }
+
+    private fun shielded(ledger: Ledger) = ledger.rules.shields && ledger.shields > 0
+
+    /** "Finish 2 more to lose no XP tonight.", the shield line, or null when no XP is at stake. */
+    private fun xpLine(ledger: Ledger, toSafe: Int): String? = when {
+        toSafe == 0 -> null
+        shielded(ledger) -> "Your shield covers tonight's XP."
+        else -> "Finish ${more(toSafe)} to lose no XP tonight."
+    }
+
+    /**
+     * How many more of today's open quests you'd have to tick to keep heat from going up at
+     * midnight: 0 when it won't anyway, null when ticking every hand quest still leaves it up
+     * (something automatic is open). Worked out by replaying the day with quests ticked, so it
+     * is the number midnight will actually use, cooling and shields included. Quests are ticked
+     * in the order the day lists them; each counts once.
+     */
+    fun toKeepHeatDown(replay: Replay, base: Ledger): Int? {
+        val day = base.day(base.today) ?: return null
+        if (day.paused) return 0
+        val start = day.heatAtStart
+        if (base.tonightHeat <= start) return 0
+        val hand = open(day).filter { it.habit.checkableByHand }
+        fun coolWith(k: Int): Boolean {
+            var r = replay
+            for (row in hand.take(k)) {
+                val date = row.lateFor ?: base.today
+                r = r.withCount(row.habit.id, date, row.manual + (row.owed - row.progress).coerceAtLeast(1))
+            }
+            val l = runCatching { r.run() }.getOrNull() ?: return false
+            val d = l.day(base.today) ?: return false
+            return l.tonightHeat <= d.heatAtStart
+        }
+        if (hand.isEmpty() || !coolWith(hand.size)) return null
+        // Fewer done never cools more, so the smallest count that works can be searched for.
+        var lo = 1
+        var hi = hand.size
+        while (lo < hi) {
+            val mid = (lo + hi) / 2
+            if (coolWith(mid)) hi = mid else lo = mid + 1
+        }
+        return lo
     }
 
     // ------------------------------------------------------------------ nudge
@@ -202,8 +271,8 @@ object Reminders {
         classic = Message("[SYSTEM] Daily quests available", "5 quests today."),
     )
     val sampleEvening = Card(
-        "3 quests left today", "+16 heat at midnight, less with each one you finish. Finish 2 more to lose no XP tonight.", 4, 7, urgent = true,
-        classic = Message("[SYSTEM] 3 quests left", "+16 heat at midnight, less with each one you finish. Finish 2 more to lose no XP tonight."),
+        "Finish 3 more to keep heat down tonight", "Otherwise heat goes up 12 at midnight. That keeps your XP too.", 4, 9, urgent = true,
+        classic = Message("[SYSTEM] 5 quests left", "+16 heat at midnight, less with each one you finish. Finish 2 more to lose no XP tonight."),
     )
 
     private fun clamp(minutesOfDay: Int) = minutesOfDay.coerceIn(0, 24 * 60 - 1)

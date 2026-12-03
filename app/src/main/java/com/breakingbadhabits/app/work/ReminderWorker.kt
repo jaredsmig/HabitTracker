@@ -41,7 +41,8 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     deps.refreshMeasuredData()
                     // This process may have been alive since yesterday; make "today" today.
                     deps.habits().refreshToday()
-                    val card = Reminders.eveningCard(deps.habits().state.first().ledger)
+                    val state = deps.habits().state.first()
+                    val card = Reminders.eveningCard(state.ledger, state.replay)
                     val style = deps.settings().notificationStyle.first()
                     if (card != null) Notifier.show(applicationContext, kind, card, style)
                 }

@@ -268,4 +268,55 @@ class RemindersTest {
     @Test fun `the sample nudge is made up and complete`() {
         assertTrue(Reminders.sampleNudge.title.isNotBlank() && Reminders.sampleNudge.total > 0)
     }
+
+    // ---- evening: how many more keep heat from rising
+
+    private fun tenReplay(done: Int, rules: PenaltyRules = PenaltyRules.COOK): Replay {
+        val habits = (1L..10L).map { habit(it) }
+        return Replay(habits, (1L..done.toLong()).map { Checkin(it, mon, 1) }, emptyMap(), mon, mon, rules = rules)
+    }
+
+    @Test fun `the heat count is the fewest quests that keep heat from rising`() {
+        val r = tenReplay(2)
+        val base = r.run()
+        val k = Reminders.toKeepHeatDown(r, base)!!
+        assertTrue(k in 1..8)
+        fun heatUp(n: Int): Boolean {
+            val l = tenReplay(2 + n).run()
+            return l.tonightHeat > l.day(mon)!!.heatAtStart
+        }
+        assertTrue(!heatUp(k))
+        assertTrue(heatUp(k - 1))
+    }
+
+    @Test fun `the evening card leads with the one number`() {
+        val r = tenReplay(2)
+        val base = r.run()
+        val k = Reminders.toKeepHeatDown(r, base)!!
+        val c = Reminders.eveningCard(base, r)!!
+        assertEquals("Finish $k more to keep heat down tonight", c.title)
+        assertTrue(c.body, c.body.startsWith("Otherwise heat goes up "))
+        assertTrue(c.urgent)
+        assertEquals(2, c.done)
+        assertEquals(10, c.total)
+    }
+
+    @Test fun `when heat can't rise the card says so`() {
+        val r = tenReplay(9)
+        val base = r.run()
+        assertEquals(0, Reminders.toKeepHeatDown(r, base))
+        val c = Reminders.eveningCard(base, r)!!
+        assertEquals("Heat won't rise tonight", c.title)
+        assertEquals(false, c.urgent)
+    }
+
+    @Test fun `an automatic quest no tap can finish means heat rises regardless`() {
+        val steps = Habit(1, "Walk", "•", Schedule.Daily, autoRule = AutoRule.Steps(5000), createdOn = mon)
+        val r = Replay(listOf(steps, habit(2)), emptyList(), mapOf(mon to HealthDay(mon, steps = 100)), mon, mon,
+            rules = PenaltyRules.COOK)
+        val base = r.run()
+        assertTrue(base.tonightHeat > base.day(mon)!!.heatAtStart)
+        assertNull(Reminders.toKeepHeatDown(r, base))
+        assertEquals("Heat goes up tonight", Reminders.eveningCard(base, r)!!.title)
+    }
 }

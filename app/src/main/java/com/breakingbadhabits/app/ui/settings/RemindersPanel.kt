@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalTime
 import javax.inject.Inject
 import com.breakingbadhabits.app.ui.components.HintLine
 
@@ -70,10 +71,10 @@ class RemindersViewModel @Inject constructor(
     }
 
     /**
-     * Posts the nudge and the evening reminder right now, in the chosen style. The nudge names
-     * whichever open quest would be picked by the end of today (late ones first); with none, or
-     * nothing left today, made-up ones stand in, so there is always something to look at.
-     * Marked as a test; real reminders are untouched.
+     * Posts the nudge and the evening reminder right now, in the chosen style. The nudge is the
+     * one the app would send at this very moment; when it wouldn't send one now, a made-up one
+     * marked "Example" stands in, so there is always something to look at. Marked as a test;
+     * real reminders are untouched.
      */
     fun sendTest(context: Context) {
         val app = context.applicationContext
@@ -83,14 +84,17 @@ class RemindersViewModel @Inject constructor(
                 habits.state.first()
             }.getOrNull()
             val r = reminders.value
-            // As if it were the end of the nudge's window: whoever it would name today.
-            val end = r?.eveningMinutes ?: Reminders.DEFAULT_EVENING_MINUTES
+            val now = LocalTime.now().let { it.hour * 60 + it.minute }
             val nudge = game?.let {
-                Reminders.nudge(it.ledger, it.usualTimes, end, r?.morningMinutes ?: Reminders.DEFAULT_MORNING_MINUTES, end)
-            }
-            val evening = game?.let { Reminders.eveningCard(it.ledger) }
+                Reminders.nudge(
+                    it.ledger, it.usualTimes, now,
+                    r?.morningMinutes ?: Reminders.DEFAULT_MORNING_MINUTES,
+                    r?.eveningMinutes ?: Reminders.DEFAULT_EVENING_MINUTES,
+                )
+            } ?: Reminders.sampleNudge.let { it.copy(title = "Example: " + it.title) }
+            val evening = game?.let { Reminders.eveningCard(it.ledger, it.replay) }
             val style = style.value
-            Notifier.show(app, ReminderKind.MORNING, nudge ?: Reminders.sampleNudge, style, test = true)
+            Notifier.show(app, ReminderKind.MORNING, nudge, style, test = true)
             Notifier.show(app, ReminderKind.EVENING, evening ?: Reminders.sampleEvening, style, test = true)
         }
     }

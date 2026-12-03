@@ -149,6 +149,12 @@ at a time.
   through that window, with nothing late, the longest open streak of 2+ days is named instead.
   Otherwise it stays quiet. Only the day it last went out is stored (DataStore), nothing else.
   If the phone hides private notifications on the lock screen, it reads "A quest is waiting".
+- The evening reminder leads with one number (asked for by the owner): "Finish N more to keep
+  heat down tonight", the fewest quests that stop midnight raising heat. Worked out by replaying
+  today with quests ticked (core `Reminders.toKeepHeatDown`), so it includes the night's cooling
+  and a shield. The XP line shows only when it needs more than that number.
+- "Send a test notification" sends the nudge the app would send at that very moment; when it
+  wouldn't send one, a made-up one marked "Example" stands in.
 - Categorize & cover is a hand check (asked for by the owner, Dec 2026), replacing the automatic
   version, which could finish a day and then stay done after a second import with no sign it had
   been checked. Tapping it looks at YNAB first and only checks off if nothing is uncategorized,
