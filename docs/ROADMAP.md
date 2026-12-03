@@ -136,6 +136,14 @@ at a time.
   out of the day's count, no XP, no miss, streak kept, filed under "not needed". It counts as
   done only on a day something came in and you cleared it. Each budget day keeps one more fact,
   `hadWork` (database v13); rows from before it read as true, so past days score as they did.
+- Categorize & cover is a hand check (asked for by the owner, Dec 2026), replacing the automatic
+  version, which could finish a day and then stay done after a second import with no sign it had
+  been checked. Tapping it looks at YNAB first and only checks off if nothing is uncategorized,
+  unapproved or overspent right then; otherwise it says what's waiting. Once checked it stays
+  checked; later imports count tomorrow. A quiet day (nothing ever came in) is still "not
+  needed". Stored as `ynabclean:<date>`: from that date it's by hand; days before keep their
+  automatic credit, so the switch doesn't rewrite the past. Plain `ynabclean` (old backups) is
+  still the automatic rule. The app switches existing quests once, from the day it runs.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 

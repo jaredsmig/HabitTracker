@@ -80,6 +80,8 @@ data class EditForm(
     val appGate: Boolean = false,
     /** Reconcile quests only: YNAB account ids it watches; empty means all accounts. */
     val reconAccounts: Set<String> = emptySet(),
+    /** A YNAB "categorize & cover" quest's hand-check start, kept as is so saving never rewrites the past. */
+    val ynabHandFrom: LocalDate? = null,
     val linkKind: LinkKind = LinkKind.NONE,
     /** Kept per kind, so flicking between kinds doesn't lose what was typed. */
     val webUrl: String = "",
@@ -196,7 +198,7 @@ class EditHabitViewModel @Inject constructor(
                     is AutoRule.Steps -> AutoKind.STEPS
                     is AutoRule.CaloriesAtMost -> AutoKind.CALORIES
                     is AutoRule.Exercise -> AutoKind.EXERCISE
-                    AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
+                    is AutoRule.BudgetClean -> AutoKind.YNAB_CLEAN
                     is AutoRule.BudgetReconciled -> AutoKind.YNAB_RECONCILED
                     is AutoRule.WorkoutLogged -> AutoKind.LIFT
                     is AutoRule.SupplementLogged -> AutoKind.SUPPLEMENT
@@ -210,6 +212,7 @@ class EditHabitViewModel @Inject constructor(
                 handToo = h.handToo,
                 appGate = h.appGate,
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
+                ynabHandFrom = (h.autoRule as? AutoRule.BudgetClean)?.handFrom,
                 liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
                 suppName = (h.autoRule as? AutoRule.SupplementLogged)?.nameContains.orEmpty(),
                 createdOn = h.createdOn,
@@ -238,7 +241,8 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.STEPS -> AutoRule.Steps(f.autoNumber.toLong())
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
-            AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean
+            // Always a hand check now: an old automatic one switches from today when saved.
+            AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean(f.ynabHandFrom ?: LocalDate.now())
             AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
             AutoKind.LIFT -> AutoRule.WorkoutLogged(f.liftRoutine)
             AutoKind.SUPPLEMENT -> AutoRule.SupplementLogged(f.suppName.trim())

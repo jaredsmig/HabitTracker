@@ -44,7 +44,7 @@ class WorkoutLoggedTest {
         assertEquals(AutoRule.None, HabitCodec.decodeAutoRule("lift:legs"))
         // Everything that decoded before still does.
         assertEquals(AutoRule.Steps(8000), HabitCodec.decodeAutoRule("steps:8000"))
-        assertEquals(AutoRule.BudgetClean, HabitCodec.decodeAutoRule("ynabclean"))
+        assertEquals(AutoRule.BudgetClean(), HabitCodec.decodeAutoRule("ynabclean"))
     }
 
     @Test fun `a lift quest completes in the replay and a missed day is a real miss`() {

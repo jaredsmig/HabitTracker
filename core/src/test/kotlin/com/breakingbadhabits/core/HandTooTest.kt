@@ -16,7 +16,7 @@ class HandTooTest {
     }
 
     @Test fun `old stored rules read as sync-only`() {
-        assertEquals(AutoRule.BudgetClean, HabitCodec.decodeAutoRule("ynabclean"))
+        assertEquals(AutoRule.BudgetClean(), HabitCodec.decodeAutoRule("ynabclean"))
         assertFalse(HabitCodec.decodeHandToo("ynabclean"))
     }
 
@@ -28,14 +28,14 @@ class HandTooTest {
         val day = LocalDate.of(2026, 1, 5)
         fun habit(rule: AutoRule, hand: Boolean) = Habit(1, "x", "x", Schedule.Daily, autoRule = rule, createdOn = day, handToo = hand)
         assertTrue(habit(AutoRule.None, false).checkableByHand)
-        assertFalse(habit(AutoRule.BudgetClean, false).checkableByHand)
+        assertFalse(habit(AutoRule.BudgetClean(), false).checkableByHand)
         assertTrue(habit(yoga, true).checkableByHand)
     }
 
     @Test fun `starter workouts allow a tap, synced chores do not`() {
         val starters = StarterHabits.list(LocalDate.of(2026, 1, 5))
         assertTrue(starters.filter { it.autoRule is AutoRule.Exercise }.all { it.handToo })
-        assertTrue(starters.filter { it.autoRule == AutoRule.BudgetClean }.none { it.handToo })
+        assertTrue(starters.filter { it.autoRule is AutoRule.BudgetClean }.none { it.handToo })
         // The food diary is a hand check by nature, without the switch.
         val diary = starters.single { it.autoRule == AutoRule.FoodDiaryComplete }
         assertFalse(diary.handToo)

@@ -283,7 +283,7 @@ private fun YnabPanel(vm: SettingsViewModel) {
             LabelWithInfo("QUESTS", "These complete themselves from what YNAB says; they can't be checked by " +
                 "hand. To change how often or which accounts, edit the quest on Today.",
                 color = Bbh.Crystal, style = BbhType.Caption, fontWeight = FontWeight.Bold, infoTitle = "YNAB quests")
-            val clean = ynabQuests.filter { it.autoRule == AutoRule.BudgetClean }
+            val clean = ynabQuests.filter { it.autoRule is AutoRule.BudgetClean }
             val recon = ynabQuests.filter { it.autoRule is AutoRule.BudgetReconciled }
             (clean + recon).forEach { h ->
                 Text("✓ ${h.emoji} ${h.name} · ${HabitCodec.describe(h.schedule)}" +
@@ -293,7 +293,7 @@ private fun YnabPanel(vm: SettingsViewModel) {
             if (clean.isEmpty()) {
                 LabelWithInfo("💰 Categorize & cover", "Done once you clear what came in: nothing uncategorized, " +
                     "unapproved or overspent. A day nothing comes in is \"not needed\" and isn't counted.", style = BbhType.BodySmall)
-                OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetClean, Schedule.Daily) }) {
+                OutlinedButton(onClick = { vm.addYnabQuest(AutoRule.BudgetClean(AutoRule.BudgetClean.ALWAYS), Schedule.Daily) }) {
                     Text("Add daily quest")
                 }
             }
