@@ -175,6 +175,8 @@ at a time.
   needed". Stored as `ynabclean:<date>`: from that date it's by hand; days before keep their
   automatic credit, so the switch doesn't rewrite the past. Plain `ynabclean` (old backups) is
   still the automatic rule. The app switches existing quests once, from the day it runs.
+- Pull down on Today to sync (asked for by the owner, Dec 2026), same as the sync icon. The spinner
+  shows while any sync runs.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 
