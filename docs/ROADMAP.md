@@ -161,7 +161,7 @@ at a time.
   status-window look) and Fresh (flat cards with no border or brackets, bigger and bolder titles,
   sentence-case headings instead of "[ TITLE ]", rounder corners, round emoji tiles, a flat nav
   bar). A new Graphite theme (neutral greys, sky blue, mint) works with either. BBH Lab starts on
-  Fresh; the real app keeps Classic until it's picked.
+  Fresh, and so does the real app (the owner chose it, Dec 2026); Classic stays one tap away.
   Under Fresh, Today's top is compact so quests start higher: one header (day, level, rank,
   done/due and XP on one line; sync, all quests and hide-done as icons; one day bar; only the
   tonight chips, on one line), smaller rings with just a label under each (no status or smart-goal
