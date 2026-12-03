@@ -1,6 +1,7 @@
 package com.breakingbadhabits.core
 
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /**
  * How a habit's schedule and auto rule are stored: short strings in one column each, readable in
@@ -46,7 +47,8 @@ object HabitCodec {
         is AutoRule.Steps -> "steps:${rule.min}"
         is AutoRule.CaloriesAtMost -> "kcalmax:${rule.maxKcal}"
         is AutoRule.Exercise -> "exercise:" + rule.kinds.sorted().joinToString(",") { it.name }
-        AutoRule.BudgetClean -> "ynabclean"
+        // "ynabclean" alone is the automatic rule; with a date it's a hand check from that day.
+        is AutoRule.BudgetClean -> "ynabclean" + (rule.handFrom?.let { ":$it" } ?: "")
         is AutoRule.BudgetReconciled -> "ynabrecon" + rule.accounts.sorted().joinToString(",").let { if (it.isEmpty()) "" else ":$it" }
         is AutoRule.WorkoutLogged -> "lift" + (rule.routineId?.let { ":$it" } ?: "")
         // The name URL-encoded, with spaces as %20 so a name never ends in the "+hand" suffix.
@@ -77,7 +79,7 @@ object HabitCodec {
             // "meals" was the old meal-count rule; those quests are the food diary now.
             "diary", "meals" -> AutoRule.FoodDiaryComplete
             "steps" -> arg.toLongOrNull()?.takeIf { it > 0 }?.let { AutoRule.Steps(it) } ?: AutoRule.None
-            "ynabclean" -> AutoRule.BudgetClean
+            "ynabclean" -> AutoRule.BudgetClean(runCatching { LocalDate.parse(arg) }.getOrNull())
             // "ynabrecon:N" was the old "within N days" form; it now means "since this period began",
             // for every account. Otherwise the argument lists the account ids the quest watches.
             "ynabrecon" -> AutoRule.BudgetReconciled(

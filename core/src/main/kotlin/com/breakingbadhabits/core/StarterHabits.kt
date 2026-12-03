@@ -32,7 +32,7 @@ object StarterHabits {
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.FoodDiaryComplete,
                 link = "app:com.cronometer.android.gold|https://cronometer.com"),
         Triple("Categorize & cover overspending", "💰", Schedule.Daily) to
-            Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetClean,
+            Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetClean(AutoRule.BudgetClean.ALWAYS),
                 link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com"),
         Triple("Reconcile accounts", "🧾", Schedule.TimesPerWeek(1)) to
             Extra(stat = Stat.DISCIPLINE, auto = AutoRule.BudgetReconciled(),

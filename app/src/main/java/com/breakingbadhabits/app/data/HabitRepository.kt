@@ -20,6 +20,7 @@ import com.breakingbadhabits.app.data.lift.LiftRepository
 import com.breakingbadhabits.core.LiftDay
 import com.breakingbadhabits.core.BudgetCheck
 import com.breakingbadhabits.core.DiaryRename
+import com.breakingbadhabits.core.YnabByHand
 import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
@@ -203,6 +204,19 @@ class HabitRepository @Inject constructor(
         if (AppChannel.isLab || settings.diaryRenameDone()) return
         db.habits().all().map { it.toHabit() }.filter(DiaryRename::needsRename).forEach { save(DiaryRename.renamed(it)) }
         settings.markDiaryRenameDone()
+    }
+
+    /**
+     * The owner's switch of "categorize & cover" from automatic to a hand check (Dec 2026): each
+     * automatic one becomes a hand check from today, so earlier days keep their credit. Once in
+     * the real app. In BBH Lab on every start, since its data is a fresh copy of the real app's,
+     * which may not have switched yet.
+     */
+    suspend fun switchYnabToHandOnce() {
+        if (!AppChannel.isLab && settings.ynabHandDone()) return
+        val today = LocalDate.now()
+        db.habits().all().map { it.toHabit() }.filter(YnabByHand::needsSwitch).forEach { save(YnabByHand.switched(it, today)) }
+        if (!AppChannel.isLab) settings.markYnabHandDone()
     }
 
     suspend fun save(habit: Habit): Long =

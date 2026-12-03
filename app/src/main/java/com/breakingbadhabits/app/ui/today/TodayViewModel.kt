@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.breakingbadhabits.core.Targets
+import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.core.AppGate
 import com.breakingbadhabits.app.util.AppUsage
 import java.time.LocalDate
@@ -133,6 +134,7 @@ class TodayViewModel @Inject constructor(
     private val repo: HabitRepository,
     private val settingsRepo: SettingsRepository,
     private val syncCenter: SyncCenter,
+    private val ynab: YnabRepository,
     @ApplicationContext private val context: Context,
     handle: SavedStateHandle,
 ) : ViewModel() {
@@ -568,6 +570,36 @@ class TodayViewModel @Inject constructor(
                 AppGate.Verdict.OK -> Unit
             }
         }
+        // "Categorize & cover" by hand: today's check only goes through if YNAB is clear right now.
+        // A past day being edited can't be looked at again, so it isn't asked.
+        val budget = row.habit.autoRule as? AutoRule.BudgetClean
+        if (budget != null && budget.byHand(date) && date == LocalDate.now() && row.progress < row.target) {
+            viewModelScope.launch {
+                _linkError.trySend("Checking YNAB…")
+                ynab.sync(force = true)
+                val now = ynab.state.value
+                val check = now.lastCheck
+                when {
+                    now.error != null || check == null ->
+                        _linkError.trySend("${row.habit.name}: couldn't reach YNAB (${now.error ?: "no answer"}). Try again.")
+                    !check.clean -> {
+                        val waiting = listOfNotNull(
+                            check.uncategorized.takeIf { it > 0 }?.let { "$it uncategorized" },
+                            check.unapproved.takeIf { it > 0 }?.let { "$it unapproved" },
+                            check.overspent.takeIf { it > 0 }?.let { "$it overspent" },
+                        ).joinToString(", ")
+                        _linkError.trySend("Not yet: $waiting in YNAB. Clear it there, then check it off.")
+                    }
+                    else -> commitTap(row, date)
+                }
+            }
+            return
+        }
+        commitTap(row, date)
+    }
+
+    /** Record one more tap on [row] for [date] (or back to zero when it's complete). */
+    private fun commitTap(row: HabitDay, date: LocalDate) {
         val next = if (row.progress >= row.target) 0 else row.progress + 1
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row

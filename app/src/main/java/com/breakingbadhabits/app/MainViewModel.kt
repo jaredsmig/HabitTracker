@@ -94,6 +94,7 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             val seed = bootstrapper.ensure()
             runCatching { repo.renameOldMealQuestOnce() }
+            runCatching { repo.switchYnabToHandOnce() }
             _seed.value = seed
             ready.complete(Unit)
             syncHealth(force = true)
