@@ -201,4 +201,71 @@ class RemindersTest {
         val c = Reminders.eveningCard(ten(5))!!
         assertTrue((c.title + c.body).none { it == '$' || it == '%' })
     }
+
+    // ---- nudge: one quest, when it's late or its streak is at risk
+
+    /** Quests 1..n, [streakDays] perfect days before today, then the given check-ins today. */
+    private fun streaky(n: Int, streakDays: Int, today: List<Long> = emptyList(), flexible: Set<Long> = emptySet()): Ledger {
+        val start = mon.minusDays(streakDays.toLong())
+        val habits = (1L..n).map {
+            Habit(it, "Quest $it", "⭐", if (it in flexible) Schedule.TimesPerWeek(3) else Schedule.Daily, createdOn = start)
+        }
+        val checkins = (0 until streakDays).flatMap { d -> (1L..n).map { Checkin(it, start.plusDays(d.toLong()), 1) } } +
+            today.map { Checkin(it, mon, 1) }
+        return Ledger.compute(habits, checkins, emptyMap(), start, mon)
+    }
+
+    private val start = 8 * 60
+    private val end = 20 * 60
+
+    @Test fun `a quest past its usual time is named, with its streak`() {
+        val n = Reminders.nudge(streaky(2, 4), mapOf(1L to 9 * 60 + 10), nowMinute = 9 * 60 + 40, startMinute = start, endMinute = end)!!
+        assertEquals("⭐ Quest 1", n.title)
+        assertEquals("You're usually done by 9:10am. Your 4-day streak ends at midnight.", n.body)
+        assertTrue(n.urgent)
+        assertEquals("[SYSTEM] Quest 1", n.classic.title)
+    }
+
+    @Test fun `not late until the grace period has passed`() {
+        assertNull(Reminders.nudge(streaky(2, 4), mapOf(1L to 9 * 60), nowMinute = 9 * 60 + 29, startMinute = start, endMinute = end))
+    }
+
+    @Test fun `with no streak the late nudge just names the time`() {
+        val n = Reminders.nudge(streaky(1, 0), mapOf(1L to 7 * 60 + 40), nowMinute = 9 * 60, startMinute = start, endMinute = end)!!
+        assertEquals("You're usually done by 7:40am.", n.body)
+        assertTrue(!n.urgent)
+    }
+
+    @Test fun `among late quests the longest streak at risk wins`() {
+        // Quest 2 is flexible: its streak doesn't break tonight, so quest 1 is the one at risk.
+        val l = streaky(2, 5, flexible = setOf(2L))
+        val n = Reminders.nudge(l, mapOf(1L to 10 * 60, 2L to 7 * 60), nowMinute = 11 * 60, startMinute = start, endMinute = end)!!
+        assertEquals("⭐ Quest 1", n.title)
+    }
+
+    @Test fun `a done quest is never named`() {
+        assertNull(Reminders.nudge(streaky(2, 4, today = listOf(1L)), mapOf(1L to 9 * 60), nowMinute = 11 * 60, startMinute = start, endMinute = end))
+    }
+
+    @Test fun `with nothing late, the biggest streak is named from midday`() {
+        val l = streaky(2, 6)
+        assertNull(Reminders.nudge(l, emptyMap(), nowMinute = 13 * 60, startMinute = start, endMinute = end))
+        val n = Reminders.nudge(l, emptyMap(), nowMinute = 14 * 60, startMinute = start, endMinute = end)!!
+        assertEquals("6-day streak on the line. It ends at midnight if this stays open.", n.body)
+    }
+
+    @Test fun `no late quest and no streak means no nudge`() {
+        assertNull(Reminders.nudge(streaky(2, 1), emptyMap(), nowMinute = 19 * 60, startMinute = start, endMinute = end))
+    }
+
+    @Test fun `next check runs every half hour inside the window`() {
+        assertEquals(at(8, 0), Reminders.nudgeNextCheck(at(6, 0), start, end, sentToday = false))
+        assertEquals(at(10, 30), Reminders.nudgeNextCheck(at(10, 0), start, end, sentToday = false))
+        assertEquals(at(8, 0).plusDays(1), Reminders.nudgeNextCheck(at(19, 45), start, end, sentToday = false))
+        assertEquals(at(8, 0).plusDays(1), Reminders.nudgeNextCheck(at(10, 0), start, end, sentToday = true))
+    }
+
+    @Test fun `the sample nudge is made up and complete`() {
+        assertTrue(Reminders.sampleNudge.title.isNotBlank() && Reminders.sampleNudge.total > 0)
+    }
 }

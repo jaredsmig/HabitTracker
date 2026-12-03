@@ -199,7 +199,7 @@ private fun remindersSummary(r: ReminderSettings?): String = when {
     r == null -> ""
     !r.anyOn -> "Off"
     else -> listOfNotNull(
-        if (r.morningOn) "Morning ${Reminders.timeLabel(r.morningMinutes)}" else null,
+        if (r.morningOn) "Nudge from ${Reminders.timeLabel(r.morningMinutes)}" else null,
         if (r.eveningOn) "Evening ${Reminders.timeLabel(r.eveningMinutes)}" else null,
     ).joinToString(" · ")
 }

@@ -40,7 +40,6 @@ import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.settings.NotificationStyle
 import com.breakingbadhabits.app.ui.components.OptionRow
 import com.breakingbadhabits.app.work.ReminderKind
-import java.time.LocalDate
 import com.breakingbadhabits.app.data.settings.ReminderSettings
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.ui.components.SystemPanel
@@ -71,21 +70,27 @@ class RemindersViewModel @Inject constructor(
     }
 
     /**
-     * Posts both reminders right now, in the chosen style, saying what they would say today. On
-     * a day with nothing left to remind about, made-up counts stand in, so there is always
-     * something to look at. Marked as a test; real reminders are untouched.
+     * Posts the nudge and the evening reminder right now, in the chosen style. The nudge names
+     * whichever open quest would be picked by the end of today (late ones first); with none, or
+     * nothing left today, made-up ones stand in, so there is always something to look at.
+     * Marked as a test; real reminders are untouched.
      */
     fun sendTest(context: Context) {
         val app = context.applicationContext
         viewModelScope.launch {
-            val ledger = runCatching {
+            val game = runCatching {
                 habits.refreshToday()
-                habits.state.first().ledger
+                habits.state.first()
             }.getOrNull()
-            val morning = ledger?.let { Reminders.morningCard(it.day(LocalDate.now())) }
-            val evening = ledger?.let { Reminders.eveningCard(it) }
+            val r = reminders.value
+            // As if it were the end of the nudge's window: whoever it would name today.
+            val end = r?.eveningMinutes ?: Reminders.DEFAULT_EVENING_MINUTES
+            val nudge = game?.let {
+                Reminders.nudge(it.ledger, it.usualTimes, end, r?.morningMinutes ?: Reminders.DEFAULT_MORNING_MINUTES, end)
+            }
+            val evening = game?.let { Reminders.eveningCard(it.ledger) }
             val style = style.value
-            Notifier.show(app, ReminderKind.MORNING, morning ?: Reminders.sampleMorning, style, test = true)
+            Notifier.show(app, ReminderKind.MORNING, nudge ?: Reminders.sampleNudge, style, test = true)
             Notifier.show(app, ReminderKind.EVENING, evening ?: Reminders.sampleEvening, style, test = true)
         }
     }
@@ -167,8 +172,8 @@ fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
 
     SystemPanel(Modifier.fillMaxWidth(), title = "REMINDERS") {
         ReminderRow(
-            label = "Morning",
-            detail = "Today's quests are available",
+            label = "Nudge",
+            detail = "One quest you're usually done with by now, or a streak at risk. At most one a day, from this time",
             on = r.morningOn,
             minutes = r.morningMinutes,
             onToggle = { on ->
@@ -194,7 +199,7 @@ fun RemindersPanel(vm: RemindersViewModel = hiltViewModel()) {
             Text("Send a test notification")
         }
         Text(
-            "Sends the morning and evening reminders now, with today's counts. Nothing left today? Made-up numbers stand in.",
+            "Sends a nudge and the evening reminder now, from today's quests. Nothing to name? A made-up one stands in.",
             color = Bbh.TextDim, fontSize = 11.sp,
         )
         if (!allowed) {

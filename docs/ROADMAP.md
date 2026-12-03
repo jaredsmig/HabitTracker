@@ -142,6 +142,13 @@ at a time.
   notification" posts both reminders at once with today's counts, or made-up ones on a day with
   nothing left; tests use their own ids, so they never replace a real reminder. The status-bar
   icon is the whole launcher mark (tile, hat, glasses) in one colour, not just the hat.
+- Nudge replaces the morning count (asked for by the owner): at most one notification a day,
+  about one quest. From the nudge's start time until the evening reminder's time it looks every
+  half hour: an open quest 30 minutes past its usual time is named ("You're usually done by
+  9:10am. Your 4-day streak ends at midnight."), the longest streak at risk first; from halfway
+  through that window, with nothing late, the longest open streak of 2+ days is named instead.
+  Otherwise it stays quiet. Only the day it last went out is stored (DataStore), nothing else.
+  If the phone hides private notifications on the lock screen, it reads "A quest is waiting".
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 

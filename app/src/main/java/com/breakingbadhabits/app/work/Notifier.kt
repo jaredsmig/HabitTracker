@@ -22,8 +22,8 @@ import com.breakingbadhabits.app.data.settings.NotificationStyle
 import com.breakingbadhabits.core.Reminders
 
 /**
- * Posts a reminder. Reminders carry quest counts and nothing else: no budget or health figures
- * ever reach the lock screen. In BBH Lab the title is marked TEST so a Lab reminder can't be
+ * Posts a reminder. Reminders carry quest counts, and a nudge one quest's name, its usual time
+ * and its streak: no budget or health figures ever reach the lock screen. In BBH Lab the title is marked TEST so a Lab reminder can't be
  * taken for the real app's.
  *
  * Three looks (Settings → Reminders → Style): Progress draws today's count as a ring and a bar,
@@ -68,7 +68,7 @@ object Notifier {
         // minSdk is 26, so channels always exist.
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Quest reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A morning heads-up and an evening warning before the day closes"
+                description = "A nudge about one quest during the day, and an evening warning before the day closes"
             }
         )
         val id = kind.notificationId + if (test) TEST_ID_OFFSET else 0
@@ -111,12 +111,24 @@ object Notifier {
                 }
             }
         }
+        if (kind == ReminderKind.MORNING) {
+            // A nudge names a quest. If the phone hides private content on the lock screen, show
+            // this instead.
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            builder.setPublicVersion(
+                NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(if (AppChannel.isLab) "TEST · A quest is waiting" else "A quest is waiting")
+                    .setColor(if (card.urgent) URGENT else ACCENT)
+                    .build()
+            )
+        }
         manager.notify(id, builder.build())
     }
 
     private fun subText(kind: ReminderKind, test: Boolean): String {
         val part = when (kind) {
-            ReminderKind.MORNING -> "Morning"
+            ReminderKind.MORNING -> "Nudge"
             ReminderKind.EVENING -> "Evening"
         }
         return if (test) "$part · test" else part

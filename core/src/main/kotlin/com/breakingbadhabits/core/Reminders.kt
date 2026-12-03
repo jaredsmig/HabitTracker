@@ -116,6 +116,86 @@ object Reminders {
         )
     }
 
+    // ------------------------------------------------------------------ nudge
+
+    /** A quest counts as late this long after its usual time. */
+    const val NUDGE_GRACE_MINUTES = 30
+
+    /** How often the nudge looks again while nothing has been sent today. */
+    const val NUDGE_EVERY_MINUTES = 30L
+
+    /** A streak this long or longer is worth naming. */
+    const val NUDGE_MIN_STREAK = 2
+
+    /** A streak that midnight would break: fixed-schedule quests only, since flexible ones don't break daily. */
+    private fun atRisk(h: HabitDay): Int = if (h.strict) h.streak else 0
+
+    /**
+     * The one quest worth a nudge right now, or null to stay quiet. Replaces the morning count.
+     *
+     *  1. Late: still open, and [nowMinute] is at least [NUDGE_GRACE_MINUTES] past its usual time
+     *     ([usual], from [UsualTime]). The one with the longest streak at risk wins, then the
+     *     earliest usual time. "You're usually done by 7:40am. Your 4-day streak ends at midnight."
+     *  2. Streak: from halfway between [startMinute] and [endMinute], the open fixed-schedule
+     *     quest with the longest streak (at least [NUDGE_MIN_STREAK]) is named instead.
+     *
+     * Skipped, snoozed and done quests are never named, and a pause day says nothing.
+     */
+    fun nudge(ledger: Ledger, usual: Map<Long, Int>, nowMinute: Int, startMinute: Int, endMinute: Int): Card? {
+        val day = ledger.day(ledger.today) ?: return null
+        val left = open(day)
+        if (left.isEmpty()) return null
+        val done = doneToday(day)
+        val total = done + left.size
+        val now = UsualTime.sortKey(clamp(nowMinute))
+
+        val late = left
+            .filter { h -> usual[h.habit.id]?.let { now >= UsualTime.sortKey(it) + NUDGE_GRACE_MINUTES } == true }
+            .sortedWith(compareByDescending<HabitDay> { atRisk(it) }.thenBy { UsualTime.sortKey(usual[it.habit.id]!!) })
+            .firstOrNull()
+        if (late != null) {
+            val streak = atRisk(late)
+            val body = "You're usually done by ${UsualTime.format(usual[late.habit.id]!!)}." +
+                if (streak >= NUDGE_MIN_STREAK) " Your $streak-day streak ends at midnight." else ""
+            return nudgeCard(late, body, done, total, urgent = streak >= NUDGE_MIN_STREAK)
+        }
+
+        val half = (UsualTime.sortKey(clamp(startMinute)) + UsualTime.sortKey(clamp(endMinute))) / 2
+        if (now < half) return null
+        val streaky = left.filter { atRisk(it) >= NUDGE_MIN_STREAK }.maxByOrNull { atRisk(it) } ?: return null
+        val body = "${atRisk(streaky)}-day streak on the line. It ends at midnight if this stays open."
+        return nudgeCard(streaky, body, done, total, urgent = true)
+    }
+
+    private fun nudgeCard(h: HabitDay, body: String, done: Int, total: Int, urgent: Boolean) = Card(
+        title = "${h.habit.emoji} ${h.habit.name}".trim(),
+        body = body, done = done, total = total, urgent = urgent,
+        classic = Message("[SYSTEM] ${h.habit.name}", body),
+    )
+
+    /**
+     * When the nudge should look next. Every [NUDGE_EVERY_MINUTES] between [startMinute] and
+     * [endMinute] until one is sent; once one is sent (or the window has closed), tomorrow's start.
+     */
+    fun nudgeNextCheck(now: LocalDateTime, startMinute: Int, endMinute: Int, sentToday: Boolean): LocalDateTime {
+        val s = clamp(startMinute)
+        val start = now.toLocalDate().atTime(LocalTime.of(s / 60, s % 60))
+        val e = clamp(endMinute).let { if (it <= s) 24 * 60 - 1 else it }
+        val end = now.toLocalDate().atTime(LocalTime.of(e / 60, e % 60))
+        return when {
+            !sentToday && now.isBefore(start) -> start
+            !sentToday && !now.plusMinutes(NUDGE_EVERY_MINUTES).isAfter(end) -> now.plusMinutes(NUDGE_EVERY_MINUTES)
+            else -> start.plusDays(1)
+        }
+    }
+
+    /** A made-up nudge for "Send a test notification" when nothing real is late. */
+    val sampleNudge = Card(
+        "🧾 Categorize spending", "You're usually done by 9:10am. Your 4-day streak ends at midnight.", 2, 7,
+        urgent = true,
+        classic = Message("[SYSTEM] Categorize spending", "You're usually done by 9:10am. Your 4-day streak ends at midnight."),
+    )
+
     /** Made-up reminders for "Send a test notification" on a day with nothing left to remind about. */
     val sampleMorning = Card(
         "5 quests today", "2 of 7 done already.", 2, 7, urgent = false,

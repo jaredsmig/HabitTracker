@@ -90,6 +90,7 @@ class SettingsRepository @Inject constructor(
         val eveningAt = intPreferencesKey("reminder_evening_at")
         val notificationsAsked = booleanPreferencesKey("notifications_asked")
         val notificationStyle = stringPreferencesKey("notification_style")
+        val nudgeSentOn = stringPreferencesKey("nudge_sent_on")
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -236,6 +237,15 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setNotificationStyle(style: NotificationStyle) {
         context.dataStore.edit { it[Keys.notificationStyle] = style.name }
+    }
+
+    /** The day the nudge last went out: it sends at most one a day. Bookkeeping only. */
+    val nudgeSentOn: Flow<LocalDate?> = context.dataStore.data.map { prefs ->
+        prefs[Keys.nudgeSentOn]?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+
+    suspend fun setNudgeSentOn(date: LocalDate) {
+        context.dataStore.edit { it[Keys.nudgeSentOn] = date.toString() }
     }
 
     /** Whether the app has already asked for the notification permission once, unprompted. */
