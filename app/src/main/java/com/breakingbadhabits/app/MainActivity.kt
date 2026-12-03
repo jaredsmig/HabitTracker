@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.breakingbadhabits.app.ui.nav.AppRoot
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.data.update.AppSwitcher
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhTheme
 import kotlinx.coroutines.flow.first
@@ -29,6 +31,7 @@ class MainActivity : ComponentActivity() {
             Bbh.frame = settings.panelFrame.first()
             Bbh.design = settings.design.first()
         }
+        if (savedInstanceState == null) takeOpenBuilds(intent)
         enableEdgeToEdge()
         setContent {
             BbhTheme {
@@ -37,6 +40,19 @@ class MainActivity : ComponentActivity() {
                     if (vm.openProduction()) finishAndRemoveTask()
                 })
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeOpenBuilds(intent)
+    }
+
+    /** The real app sent you here to pick a feature build: Lab opens on its builds list. */
+    private fun takeOpenBuilds(intent: Intent?) {
+        if (AppChannel.isLab && intent?.getBooleanExtra(AppSwitcher.EXTRA_OPEN_BUILDS, false) == true) {
+            intent.removeExtra(AppSwitcher.EXTRA_OPEN_BUILDS)
+            vm.requestOpenBuilds()
         }
     }
 

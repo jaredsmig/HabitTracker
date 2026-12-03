@@ -28,9 +28,10 @@ data class LabUi(
 )
 
 /**
- * Feature builds: one per open PR. In the real app, picking one installs it into BBH Lab (a
- * separate app, so nothing touches your progress). In BBH Lab, picking one swaps the build Lab is
- * running. Either way Android asks you to confirm the install.
+ * Feature builds: one per open PR. The real app only lists them and hands you to BBH Lab, which
+ * does every install (Play Protect flags an app that installs other apps). Without BBH Lab yet, the
+ * build downloads in the browser, once; from then on Lab updates itself. In BBH Lab, picking one
+ * swaps the build Lab is running, and Android asks you to confirm.
  */
 @HiltViewModel
 class LabViewModel @Inject constructor(
@@ -77,11 +78,13 @@ class LabViewModel @Inject constructor(
     }
 
     fun tryBuild(build: PreviewBuild) {
-        val stale = isStale(build)
-        if (!isLab && isInLab(build) && !stale) {
-            switcher.openLab()
+        if (!isLab) {
+            // Never install from the real app: open Lab on its builds list, or fetch Lab once.
+            if (_ui.value.lab.installed) switcher.openLab(toBuilds = true)
+            else installer.openUrl(build.releaseUrl)
             return
         }
+        val stale = isStale(build)
         if (_ui.value.installingPr != null || (isLab && build.isCurrent && !stale)) return
         viewModelScope.launch {
             _ui.update { it.copy(installingPr = build.pr) }

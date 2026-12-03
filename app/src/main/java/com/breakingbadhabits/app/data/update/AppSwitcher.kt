@@ -34,12 +34,19 @@ class AppSwitcher @Inject constructor(
             context.packageManager.getPackageInfo(pkg, 0)
         }
 
-    fun openLab(): Boolean = launch(BuildConfig.LAB_PACKAGE)
+    /** Open BBH Lab; with [toBuilds], straight onto its list of feature builds. */
+    fun openLab(toBuilds: Boolean = false): Boolean = launch(BuildConfig.LAB_PACKAGE, toBuilds)
     fun openProduction(): Boolean = launch(BuildConfig.PRODUCTION_PACKAGE)
 
-    private fun launch(pkg: String): Boolean = runCatching {
+    private fun launch(pkg: String, toBuilds: Boolean = false): Boolean = runCatching {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        if (toBuilds) intent.putExtra(EXTRA_OPEN_BUILDS, true)
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         true
     }.getOrDefault(false)
+
+    companion object {
+        /** On the intent that opens BBH Lab: go to its feature builds list. */
+        const val EXTRA_OPEN_BUILDS = "com.breakingbadhabits.extra.OPEN_LAB_BUILDS"
+    }
 }

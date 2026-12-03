@@ -69,16 +69,20 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
                     Text("← Back to main app")
                 }
             } else {
-                Text("Every change I make arrives as a pull request with its own build. Pick one to try it in " +
-                    "BBH Lab — a separate test app with a hazard banner that starts from a copy of your progress " +
-                    "and saves nothing. Like it? Merge the PR and it ships here as an update.")
+                Text("Every change I make arrives as a pull request with its own build. They're listed here; " +
+                    "you install and update them inside BBH Lab, a separate test app with a hazard banner that " +
+                    "starts from a copy of your progress and saves nothing. Like one? Merge the PR and it ships " +
+                    "here as an update.")
                 if (ui.lab.installed) {
                     Text("BBH Lab is installed" + (ui.lab.labPr?.let { " · running PR #$it" } ?: ""),
                         color = Bbh.Hazmat, fontSize = 13.sp)
                     OutlinedButton(onClick = { vm.openLab() }) { Text("Open BBH Lab") }
+                } else {
+                    Text("BBH Lab isn't installed. Tap Download on a build: its page opens in your browser. Tap " +
+                        "the .apk file there, then open it to install. After that, builds install inside Lab.", color = Bbh.Hazmat, fontSize = 13.sp)
                 }
             }
-            if (!ui.canInstall) {
+            if (vm.isLab && !ui.canInstall) {
                 Text("First, allow this app to install apps (Android asks once).", color = Bbh.Hazmat, fontSize = 13.sp)
                 OutlinedButton(onClick = vm::allowInstalls) { Text("Allow installs") }
             }
@@ -104,6 +108,7 @@ fun LabScreen(onBackToMain: () -> Unit, vm: LabViewModel = hiltViewModel()) {
                 stale = vm.isStale(build),
                 isLab = vm.isLab,
                 installing = ui.installingPr == build.pr,
+                labInstalled = ui.lab.installed,
                 onTry = { vm.tryBuild(build) },
                 onPr = { vm.openPr(build.pr) },
             )
@@ -121,6 +126,7 @@ private fun BuildCard(
     stale: Boolean,
     isLab: Boolean,
     installing: Boolean,
+    labInstalled: Boolean,
     onTry: () -> Unit,
     onPr: () -> Unit,
     notesVm: BuildNotesViewModel = hiltViewModel(),
@@ -146,12 +152,14 @@ private fun BuildCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = when {
                 installing -> "Downloading…"
+                !isLab && !labInstalled -> "Download"
+                !isLab && stale -> "Update in Lab"
+                !isLab -> "Open in Lab"
                 stale -> "Update to newer build"
-                isLab && inLab -> "Running now"
-                inLab -> "Open in Lab"
+                inLab -> "Running now"
                 else -> "Try it"
             }
-            Button(onClick = onTry, enabled = !installing && (stale || !(isLab && inLab))) { Text(label) }
+            Button(onClick = onTry, enabled = !installing && (!isLab || stale || !inLab)) { Text(label) }
             OutlinedButton(onClick = onPr) { Text("Review & merge") }
         }
         TextButton(onClick = { showNotes = !showNotes }) {
