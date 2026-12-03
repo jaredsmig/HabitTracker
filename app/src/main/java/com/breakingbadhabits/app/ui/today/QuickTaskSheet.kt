@@ -2,22 +2,13 @@ package com.breakingbadhabits.app.ui.today
 
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -47,10 +38,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
-import com.breakingbadhabits.core.QuickTask
+import com.breakingbadhabits.app.ui.components.IconPickerPanel
+import com.breakingbadhabits.app.ui.components.IconTile
+import com.breakingbadhabits.core.IconCatalog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -63,12 +55,17 @@ fun dueDateText(date: LocalDate): String = date.format(chipDate)
 
 /**
  * Quick add: a one-off task in a few taps. A name, an optional due date (Today, Tomorrow, or a
- * picked day — never one in the past), and an icon picked from the name unless you choose one.
+ * picked day — never one in the past), and an icon picked from the name unless you choose one:
+ * the other icons that fit sit beside it, and More opens the full picker (search, or your own).
  * Enter or Save adds it.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun QuickTaskSheet(onSave: (name: String, icon: String, due: LocalDate?) -> Unit, onDismiss: () -> Unit) {
+fun QuickTaskSheet(
+    onSave: (name: String, icon: String, due: LocalDate?) -> Unit,
+    onDismiss: () -> Unit,
+    yours: List<String> = emptyList(),
+) {
     val today = remember { LocalDate.now() }
     var name by rememberSaveable { mutableStateOf("") }
     var due by remember { mutableStateOf<LocalDate?>(null) }
@@ -76,7 +73,8 @@ fun QuickTaskSheet(onSave: (name: String, icon: String, due: LocalDate?) -> Unit
     var chosenIcon by rememberSaveable { mutableStateOf<String?>(null) }
     var iconsOpen by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    val icon = chosenIcon ?: QuickTask.guessIcon(name)
+    val suggestions = remember(name) { IconCatalog.suggest(name) }
+    val icon = chosenIcon ?: suggestions.firstOrNull() ?: IconCatalog.DEFAULT
     val focus = remember { FocusRequester() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -121,30 +119,24 @@ fun QuickTaskSheet(onSave: (name: String, icon: String, due: LocalDate?) -> Unit
                 else "Not done by the end of that day counts as a missed quest, and one more each day after.",
                 style = BbhType.Caption, color = Bbh.Muted,
             )
+            // The icon follows the name; the others that fit are one tap away, the rest in More.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconTile(icon, selected = true) { iconsOpen = !iconsOpen }
+                suggestions.filter { it != icon }.take(3).forEach { other ->
+                    IconTile(other, selected = false, size = 40.dp) { chosenIcon = other }
+                }
+                TextButton(onClick = { iconsOpen = !iconsOpen }) { Text(if (iconsOpen) "Close" else "More icons") }
+            }
+            if (iconsOpen) {
+                IconPickerPanel(current = icon, name = name, yours = yours, gridHeight = 220.dp, onPick = {
+                    chosenIcon = it
+                    iconsOpen = false
+                })
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(48.dp).background(Bbh.Surface2, RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = "Choose icon") { iconsOpen = !iconsOpen },
-                    contentAlignment = Alignment.Center,
-                ) { Text(icon, fontSize = 24.sp) }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Button(onClick = { save() }, enabled = name.isNotBlank()) { Text("Save") }
-            }
-            if (iconsOpen) {
-                LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxWidth().height(200.dp)) {
-                    items(QuickTask.ICONS) { option ->
-                        Box(
-                            Modifier.size(48.dp)
-                                .background(if (option == icon) Bbh.Surface3 else Bbh.Surface1, RoundedCornerShape(12.dp))
-                                .clickable(onClickLabel = "Use $option") {
-                                    chosenIcon = option
-                                    iconsOpen = false
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(option, fontSize = 24.sp) }
-                    }
-                }
             }
         }
     }

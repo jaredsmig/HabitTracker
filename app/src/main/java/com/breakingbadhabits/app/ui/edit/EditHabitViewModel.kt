@@ -7,6 +7,7 @@ import com.breakingbadhabits.app.data.HabitRepository
 import com.breakingbadhabits.app.data.budget.YnabAccount
 import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.app.data.video.YoutubeRepository
+import com.breakingbadhabits.core.IconCatalog
 import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.KnownLinks
 import com.breakingbadhabits.core.NutritionEntry
@@ -158,6 +159,10 @@ class EditHabitViewModel @Inject constructor(
     fun loadYnabAccounts() {
         if (ynab.state.value.accounts.isEmpty()) viewModelScope.launch { ynab.sync() }
     }
+
+    /** Icons already on your quests, most used first: the picker's "Yours" row. */
+    val yourIcons: StateFlow<List<String>> =
+        repo.icons.map { IconCatalog.yours(it) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Whether a YouTube key is saved, for the video picker's preview line. */
     val youtubeConnected: StateFlow<Boolean> =

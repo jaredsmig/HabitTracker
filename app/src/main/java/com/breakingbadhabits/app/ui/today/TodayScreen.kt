@@ -7,6 +7,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import android.widget.Toast
 import androidx.compose.foundation.background
+import com.breakingbadhabits.core.IconCatalog
 import com.breakingbadhabits.core.Targets
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
@@ -442,7 +443,8 @@ fun TodayScreen(
         ScoreWhySheet(game.ledger, ui.date, onDismiss = { whyOpen = false })
     }
     if (quickOpen) {
-        QuickTaskSheet(onSave = vm::addQuickTask, onDismiss = { quickOpen = false })
+        val yours = remember(game) { IconCatalog.yours(game?.habits.orEmpty().map { it.emoji }) }
+        QuickTaskSheet(onSave = vm::addQuickTask, onDismiss = { quickOpen = false }, yours = yours)
     }
     if (upcomingOpen && game != null) {
         val tomorrow = game.ledger.today.plusDays(1)
