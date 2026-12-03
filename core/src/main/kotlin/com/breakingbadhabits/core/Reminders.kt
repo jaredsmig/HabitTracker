@@ -203,14 +203,23 @@ object Reminders {
      * The one quest worth a nudge right now, or null to stay quiet. Replaces the morning count.
      *
      *  1. Late: still open, and [nowMinute] is at least [NUDGE_GRACE_MINUTES] past its usual time
-     *     ([usual], from [UsualTime]). The one with the longest streak at risk wins, then the
-     *     earliest usual time. "You're usually done by 7:40am. Your 4-day streak ends at midnight."
-     *  2. Streak: from halfway between [startMinute] and [endMinute], the open fixed-schedule
-     *     quest with the longest streak (at least [NUDGE_MIN_STREAK]) is named instead.
+     *     ([usual], from [UsualTime]). The one highest on Today's list wins: the earliest usual
+     *     time, or with [manualOrder] (you dragged your own order) the first in the day's order.
+     *     "You're usually done by 7:40am. Your 4-day streak ends at midnight."
+     *  2. Streak: from halfway between [startMinute] and [endMinute], an open fixed-schedule
+     *     quest with no usual time yet and a streak of at least [NUDGE_MIN_STREAK] (the longest).
+     *     A quest with a usual time is only ever named once it's late, never ahead of its time.
      *
      * Skipped, snoozed and done quests are never named, and a pause day says nothing.
      */
-    fun nudge(ledger: Ledger, usual: Map<Long, Int>, nowMinute: Int, startMinute: Int, endMinute: Int): Card? {
+    fun nudge(
+        ledger: Ledger,
+        usual: Map<Long, Int>,
+        nowMinute: Int,
+        startMinute: Int,
+        endMinute: Int,
+        manualOrder: Boolean = false,
+    ): Card? {
         val day = ledger.day(ledger.today) ?: return null
         val left = open(day)
         if (left.isEmpty()) return null
@@ -220,7 +229,7 @@ object Reminders {
 
         val late = left
             .filter { h -> usual[h.habit.id]?.let { now >= UsualTime.sortKey(it) + NUDGE_GRACE_MINUTES } == true }
-            .sortedWith(compareByDescending<HabitDay> { atRisk(it) }.thenBy { UsualTime.sortKey(usual[it.habit.id]!!) })
+            .let { if (manualOrder) it else it.sortedBy { h -> UsualTime.sortKey(usual[h.habit.id]!!) } }
             .firstOrNull()
         if (late != null) {
             val streak = atRisk(late)
@@ -231,7 +240,8 @@ object Reminders {
 
         val half = (UsualTime.sortKey(clamp(startMinute)) + UsualTime.sortKey(clamp(endMinute))) / 2
         if (now < half) return null
-        val streaky = left.filter { atRisk(it) >= NUDGE_MIN_STREAK }.maxByOrNull { atRisk(it) } ?: return null
+        val streaky = left.filter { it.habit.id !in usual && atRisk(it) >= NUDGE_MIN_STREAK }
+            .maxByOrNull { atRisk(it) } ?: return null
         val body = "${atRisk(streaky)}-day streak on the line. It ends at midnight if this stays open."
         return nudgeCard(streaky, body, done, total, urgent = true)
     }

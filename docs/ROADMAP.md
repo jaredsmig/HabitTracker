@@ -145,8 +145,10 @@ at a time.
 - Nudge replaces the morning count (asked for by the owner): at most one notification a day,
   about one quest. From the nudge's start time until the evening reminder's time it looks every
   half hour: an open quest 30 minutes past its usual time is named ("You're usually done by
-  9:10am. Your 4-day streak ends at midnight."), the longest streak at risk first; from halfway
-  through that window, with nothing late, the longest open streak of 2+ days is named instead.
+  9:10am. Your 4-day streak ends at midnight."), the one highest on Today's list first (usual
+  time, or your dragged order); from halfway through that window, with nothing late, the
+  longest open streak of 2+ days among quests with no usual time yet is named instead. A quest
+  is never named before its usual time.
   Otherwise it stays quiet. Only the day it last went out is stored (DataStore), nothing else.
   If the phone hides private notifications on the lock screen, it reads "A quest is waiting".
 - The evening reminder leads with one number (asked for by the owner): "Finish N more to keep

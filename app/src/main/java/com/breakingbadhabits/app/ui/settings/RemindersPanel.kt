@@ -85,11 +85,13 @@ class RemindersViewModel @Inject constructor(
             }.getOrNull()
             val r = reminders.value
             val now = LocalTime.now().let { it.hour * 60 + it.minute }
+            val manualOrder = runCatching { settings.manualOrder.first() }.getOrDefault(false)
             val nudge = game?.let {
                 Reminders.nudge(
                     it.ledger, it.usualTimes, now,
                     r?.morningMinutes ?: Reminders.DEFAULT_MORNING_MINUTES,
                     r?.eveningMinutes ?: Reminders.DEFAULT_EVENING_MINUTES,
+                    manualOrder,
                 )
             } ?: Reminders.sampleNudge.let { it.copy(title = "Example: " + it.title) }
             val evening = game?.let { Reminders.eveningCard(it.ledger, it.replay) }

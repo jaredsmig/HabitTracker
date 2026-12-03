@@ -236,11 +236,25 @@ class RemindersTest {
         assertTrue(!n.urgent)
     }
 
-    @Test fun `among late quests the longest streak at risk wins`() {
-        // Quest 2 is flexible: its streak doesn't break tonight, so quest 1 is the one at risk.
+    @Test fun `among late quests the one highest on Today's list wins, not the biggest streak`() {
+        // Quest 2 is usually done first, so it sits above quest 1 on Today, even though
+        // quest 2 is flexible and only quest 1's streak breaks tonight.
         val l = streaky(2, 5, flexible = setOf(2L))
         val n = Reminders.nudge(l, mapOf(1L to 10 * 60, 2L to 7 * 60), nowMinute = 11 * 60, startMinute = start, endMinute = end)!!
+        assertEquals("⭐ Quest 2", n.title)
+    }
+
+    @Test fun `with your own dragged order, the first late quest in it wins`() {
+        val l = streaky(2, 5)
+        val n = Reminders.nudge(l, mapOf(1L to 10 * 60, 2L to 7 * 60), nowMinute = 11 * 60, startMinute = start,
+            endMinute = end, manualOrder = true)!!
         assertEquals("⭐ Quest 1", n.title)
+    }
+
+    @Test fun `a quest isn't named for its streak before its usual time`() {
+        // Quest 1 is usually done at 9pm: at 3pm it is neither late nor fair game for the streak nudge.
+        val l = streaky(1, 6)
+        assertNull(Reminders.nudge(l, mapOf(1L to 21 * 60), nowMinute = 15 * 60, startMinute = start, endMinute = end))
     }
 
     @Test fun `a done quest is never named`() {

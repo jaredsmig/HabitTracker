@@ -57,8 +57,10 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
         var sent = runCatching { deps.settings().nudgeSentOn.first() == today }.getOrDefault(false)
         if (!sent) runCatching {
             val now = LocalTime.now().let { it.hour * 60 + it.minute }
-            fun pick(state: GameState) =
-                Reminders.nudge(state.ledger, state.usualTimes, now, settings.morningMinutes, settings.eveningMinutes)
+            val manualOrder = runCatching { deps.settings().manualOrder.first() }.getOrDefault(false)
+            fun pick(state: GameState) = Reminders.nudge(
+                state.ledger, state.usualTimes, now, settings.morningMinutes, settings.eveningMinutes, manualOrder,
+            )
             deps.bootstrapper().ensure()
             deps.habits().refreshToday()
             // Only go to the network when there's someone to name.
