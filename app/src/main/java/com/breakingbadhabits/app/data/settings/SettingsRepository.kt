@@ -417,12 +417,11 @@ class SettingsRepository @Inject constructor(
     }
 
     /**
-     * Classic or Fresh. Look-only. BBH Lab starts on Fresh so a test build shows it at once; the
-     * real app keeps Classic until it is picked.
+     * Classic or Fresh. Look-only. Fresh unless Classic was picked (the owner chose Fresh, Dec 2026).
      */
     val design: Flow<Design> = context.dataStore.data.map { prefs ->
         Design.entries.firstOrNull { it.name == prefs[Keys.design] }
-            ?: if (AppChannel.isLab) Design.FRESH else Design.CLASSIC
+            ?: Design.FRESH
     }
 
     suspend fun setDesign(design: Design) {
