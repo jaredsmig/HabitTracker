@@ -152,12 +152,18 @@ sealed interface AutoRule {
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
             if (day?.budgetChecked != true) return "YNAB not checked yet today"
             if (notNeeded(day)) return "Nothing came in today · not needed"
-            if (day.budgetClean) return "All clear: nothing to categorize, approve or cover"
+            // What the day's last check found waiting, whether or not the day is already done.
             val parts = listOfNotNull(
                 day.budgetUncategorized?.takeIf { it > 0 }?.let { "$it uncategorized" },
                 day.budgetUnapproved?.takeIf { it > 0 }?.let { "$it unapproved" },
                 day.budgetOverspent?.takeIf { it > 0 }?.let { "$it overspent" },
             )
+            if (day.budgetClean) {
+                // Done earlier; something that imported later doesn't undo it (see CleanDay),
+                // but it isn't "all clear" either.
+                return if (parts.isEmpty()) "All clear: nothing to categorize, approve or cover"
+                else "Done for today · since then: ${parts.joinToString(", ")}, which counts tomorrow"
+            }
             return if (parts.isEmpty()) "Not clean yet" else parts.joinToString(" · ")
         }
         override fun notNeeded(day: HealthDay?) =

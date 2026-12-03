@@ -97,6 +97,16 @@ class BudgetTest {
             AutoRule.BudgetReconciled().status(old, 1, periodStart = today.minusDays(6)))
     }
 
+    @Test fun `a day already done says what came in after, instead of all clear`() {
+        // Cleared earlier, then a bill imported: the day stays done, but the status must not
+        // claim nothing is waiting.
+        val late = HealthDay(today, budgetChecked = true, budgetClean = true, budgetHadWork = true,
+            budgetUncategorized = 0, budgetUnapproved = 1, budgetOverspent = 0)
+        assertEquals(1, AutoRule.BudgetClean.progress(late, 1))
+        assertEquals("Done for today · since then: 1 unapproved, which counts tomorrow",
+            AutoRule.BudgetClean.status(late, 1))
+    }
+
     @Test fun `a weekly reconcile quest completes on the day reconciling happens, not before`() {
         val mon = LocalDate.of(2026, 11, 23)
         val h = Habit(1, "Reconcile", "•", Schedule.TimesPerWeek(1), autoRule = AutoRule.BudgetReconciled(), createdOn = mon)
