@@ -11,7 +11,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -26,7 +25,7 @@ import com.breakingbadhabits.core.Reminders
  * and its streak: no budget or health figures ever reach the lock screen. In BBH Lab the title is marked TEST so a Lab reminder can't be
  * taken for the real app's.
  *
- * Three looks (Settings → Reminders → Style): Progress draws today's count as a ring and a bar,
+ * Three looks (Settings → Reminders → Style): Progress draws today's share as a ring and a bar with a filling flask in the ring,
  * Logo puts the app's logo inside that ring, Classic is the old "[SYSTEM]" text.
  */
 object Notifier {
@@ -192,14 +191,49 @@ object Notifier {
             return bitmap
         }
 
-        paint.style = Paint.Style.FILL
-        paint.color = RING_TEXT
-        paint.textAlign = Paint.Align.CENTER
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        val label = "$done/$total"
-        paint.textSize = size * if (label.length > 4) 0.22f else 0.28f
-        val y = size / 2f - (paint.descent() + paint.ascent()) / 2
-        canvas.drawText(label, size / 2f, y, paint)
+        beaker(canvas, size, done.coerceIn(0, total).toFloat() / total, color)
         return bitmap
+    }
+
+    /**
+     * A small flask in the middle of the ring, filled to the day's share in [color]: empty in
+     * the morning, full when everything's done. The counts are in the words, not drawn here.
+     */
+    private fun beaker(canvas: Canvas, size: Int, fill: Float, color: Int) {
+        val side = size * 0.42f
+        val left = (size - side) / 2f
+        val top = (size - side) / 2f
+        fun x(u: Float) = left + side * u
+        fun y(v: Float) = top + side * v
+        val flask = android.graphics.Path().apply {
+            moveTo(x(0.38f), y(0.06f))
+            lineTo(x(0.38f), y(0.38f))
+            lineTo(x(0.10f), y(0.84f))
+            quadTo(x(0.05f), y(0.95f), x(0.18f), y(0.95f))
+            lineTo(x(0.82f), y(0.95f))
+            quadTo(x(0.95f), y(0.95f), x(0.90f), y(0.84f))
+            lineTo(x(0.62f), y(0.38f))
+            lineTo(x(0.62f), y(0.06f))
+            close()
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (fill > 0f) {
+            // Liquid rises from the bottom (y 0.95) to the top of the body (y 0.40) as the day fills.
+            val surface = 0.95f - fill * 0.55f
+            canvas.save()
+            canvas.clipPath(flask)
+            paint.style = Paint.Style.FILL
+            paint.color = color
+            canvas.drawRect(x(0f), y(surface), x(1f), y(1f), paint)
+            canvas.restore()
+        }
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = size * 0.035f
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = RING_TEXT
+        canvas.drawPath(flask, paint)
+        // The rim.
+        canvas.drawLine(x(0.30f), y(0.06f), x(0.70f), y(0.06f), paint)
     }
 }

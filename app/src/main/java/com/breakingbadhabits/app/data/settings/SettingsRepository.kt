@@ -45,7 +45,7 @@ enum class CalorieRingStyle(val label: String, val blurb: String) {
 
 /** How a reminder looks in the notification shade. Look-only; Settings → Reminders. */
 enum class NotificationStyle(val label: String, val blurb: String) {
-    PROGRESS("Progress", "A ring with today's count, a bar and plain words"),
+    PROGRESS("Progress", "A ring with a filling beaker, a bar and plain words"),
     CLEAN("Logo", "The app's logo inside the ring, a bar and plain words"),
     CLASSIC("Classic", "The old [SYSTEM] wording"),
 }

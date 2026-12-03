@@ -67,10 +67,10 @@ object Reminders {
         val parts = mutableListOf<String>()
         when {
             shieldCovers -> parts += "Your shield covers tonight. Finish ${more(toSafe)} to keep it."
-            toSafe > 0 -> parts += "Finish ${more(toSafe)} to keep your level."
+            toSafe > 0 -> parts += "Finish ${more(toSafe)} to lose no XP tonight."
         }
-        if (heat > 0) parts.add(0, "+$heat heat at midnight.")
-        if (parts.isEmpty()) parts += if (left.any { it.strict }) "Level is safe tonight." else "No heat at stake tonight."
+        if (heat > 0) parts.add(0, "+$heat heat at midnight, less with each one you finish.")
+        if (parts.isEmpty()) parts += if (left.any { it.strict }) "No XP lost tonight." else "No heat at stake tonight."
         return Message(title, parts.joinToString(" "))
     }
 
@@ -202,8 +202,8 @@ object Reminders {
         classic = Message("[SYSTEM] Daily quests available", "5 quests today."),
     )
     val sampleEvening = Card(
-        "3 quests left today", "+16 heat at midnight. Finish 2 more to keep your level.", 4, 7, urgent = true,
-        classic = Message("[SYSTEM] 3 quests left", "+16 heat at midnight. Finish 2 more to keep your level."),
+        "3 quests left today", "+16 heat at midnight, less with each one you finish. Finish 2 more to lose no XP tonight.", 4, 7, urgent = true,
+        classic = Message("[SYSTEM] 3 quests left", "+16 heat at midnight, less with each one you finish. Finish 2 more to lose no XP tonight."),
     )
 
     private fun clamp(minutesOfDay: Int) = minutesOfDay.coerceIn(0, 24 * 60 - 1)

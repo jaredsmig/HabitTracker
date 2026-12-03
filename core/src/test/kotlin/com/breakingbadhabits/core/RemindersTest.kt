@@ -121,11 +121,11 @@ class RemindersTest {
         val e = Reminders.evening(ten(5))!!
         assertEquals("[SYSTEM] 5 quests left", e.title)
         // 5 of 10 missed is half a blank day: +20. The Cook's safe line is 75%: 3 more.
-        assertEquals("+20 heat at midnight. Finish 3 more to keep your level.", e.body)
+        assertEquals("+20 heat at midnight, less with each one you finish. Finish 3 more to lose no XP tonight.", e.body)
     }
 
     @Test fun `evening above the safe line only names the heat`() {
-        assertEquals("+4 heat at midnight.", Reminders.evening(ten(9))!!.body)
+        assertEquals("+4 heat at midnight, less with each one you finish.", Reminders.evening(ten(9))!!.body)
     }
 
     @Test fun `evening with a banked shield says it covers tonight`() {
@@ -174,7 +174,7 @@ class RemindersTest {
     @Test fun `evening card keeps the stakes and is urgent when heat is coming`() {
         val c = Reminders.eveningCard(ten(5))!!
         assertEquals("5 quests left today", c.title)
-        assertEquals("+20 heat at midnight. Finish 3 more to keep your level.", c.body)
+        assertEquals("+20 heat at midnight, less with each one you finish. Finish 3 more to lose no XP tonight.", c.body)
         assertEquals(5, c.done)
         assertEquals(10, c.total)
         assertTrue(c.urgent)
