@@ -73,11 +73,13 @@ over CI builds.
 won't install them over the existing app. You'd have to uninstall it, which loses its data unless
 you export first.
 
-### Why Lab is debuggable
+### Lab build numbers
 
-`versionCode` is the commit count, so a PR branched from an older `main` has a lower one than the
-Lab build already installed. Android refuses that downgrade unless the installed app is
-debuggable, so Lab builds are, and switching back to an older PR still works.
+Production's `versionCode` is the commit count. A Lab build's is the minutes since 2026 plus a
+million instead, so each Lab build is newer than the last one built, whichever PR it's from.
+With the commit count, a PR branched from an older `main` had a lower number than the Lab build
+already on the phone, and Android's installer refused it as a downgrade, debuggable or not.
+The version name still carries the commit count. Lab builds stay debuggable.
 
 ### Fast and full Lab builds
 
