@@ -146,6 +146,14 @@ at a time.
   tonight chips, on one line), smaller rings with just a label under each (no status or smart-goal
   lines), and one slim milestone row instead of two cards. Sync moved into the header: tap to
   sync, press and hold for the details.
+- Categorize & cover is a hand check (asked for by the owner, Dec 2026), replacing the automatic
+  version, which could finish a day and then stay done after a second import with no sign it had
+  been checked. Tapping it looks at YNAB first and only checks off if nothing is uncategorized,
+  unapproved or overspent right then; otherwise it says what's waiting. Once checked it stays
+  checked; later imports count tomorrow. A quiet day (nothing ever came in) is still "not
+  needed". Stored as `ynabclean:<date>`: from that date it's by hand; days before keep their
+  automatic credit, so the switch doesn't rewrite the past. Plain `ynabclean` (old backups) is
+  still the automatic rule. The app switches existing quests once, from the day it runs.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 

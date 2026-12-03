@@ -114,8 +114,8 @@ class SettingsViewModel @Inject constructor(
     /** Add one of the two YNAB quests: categorize daily, or reconcile weekly / monthly. */
     fun addYnabQuest(rule: AutoRule, schedule: Schedule) {
         viewModelScope.launch {
-            val name = if (rule == AutoRule.BudgetClean) "Categorize & cover overspending" else "Reconcile accounts"
-            val emoji = if (rule == AutoRule.BudgetClean) "💰" else "🧾"
+            val name = if (rule is AutoRule.BudgetClean) "Categorize & cover overspending" else "Reconcile accounts"
+            val emoji = if (rule is AutoRule.BudgetClean) "💰" else "🧾"
             habits.save(
                 Habit(
                     id = 0, name = name, emoji = emoji, schedule = schedule, stat = Stat.DISCIPLINE,

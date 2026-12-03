@@ -94,3 +94,16 @@ data class BudgetCheck(
         }
     }
 }
+
+/**
+ * The owner's switch (Dec 2026) of "categorize & cover" from automatic to a hand check that only
+ * goes through when YNAB is clear right then. The app does it once to each automatic quest, from
+ * the day it runs, so earlier days keep the automatic credit they had.
+ */
+object YnabByHand {
+    fun needsSwitch(habit: Habit): Boolean =
+        (habit.autoRule as? AutoRule.BudgetClean)?.let { it.handFrom == null } == true
+
+    fun switched(habit: Habit, from: LocalDate): Habit =
+        habit.copy(autoRule = AutoRule.BudgetClean(from), handToo = false)
+}
