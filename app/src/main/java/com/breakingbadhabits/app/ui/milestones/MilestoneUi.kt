@@ -110,6 +110,22 @@ fun CheckpointBar(status: MilestoneStatus, modifier: Modifier = Modifier, height
 @Composable
 fun MilestoneCard(status: MilestoneStatus, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val color = stateColor(status)
+    if (Bbh.fresh) {
+        // Fresh: one slim row on Today; the full story is a tap away.
+        BbhCard(modifier.fillMaxWidth(), accent = color, onClick = onClick, contentPadding = Space.sm + Space.xxs,
+            spacing = Space.xs + Space.xxs) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(status.milestone.emoji, fontSize = 16.sp)
+                Text(
+                    "  " + status.milestone.name, Modifier.weight(1f), style = BbhType.Body,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text("${(status.best * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            CheckpointBar(status, height = 6.dp)
+        }
+        return
+    }
     BbhCard(modifier.fillMaxWidth(), accent = color, onClick = onClick, contentPadding = Space.md, spacing = Space.sm) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(status.milestone.emoji, fontSize = 20.sp)

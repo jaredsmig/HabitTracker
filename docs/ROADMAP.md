@@ -141,6 +141,11 @@ at a time.
   sentence-case headings instead of "[ TITLE ]", rounder corners, round emoji tiles, a flat nav
   bar). A new Graphite theme (neutral greys, sky blue, mint) works with either. BBH Lab starts on
   Fresh; the real app keeps Classic until it's picked.
+  Under Fresh, Today's top is compact so quests start higher: one header (day, level, rank,
+  done/due and XP on one line; sync, all quests and hide-done as icons; one day bar; only the
+  tonight chips, on one line), smaller rings with just a label under each (no status or smart-goal
+  lines), and one slim milestone row instead of two cards. Sync moved into the header: tap to
+  sync, press and hold for the details.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
 
