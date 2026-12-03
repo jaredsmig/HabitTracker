@@ -1,5 +1,7 @@
 package com.breakingbadhabits.app.ui.today
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.breakingbadhabits.app.data.settings.TodaySort
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -104,7 +106,7 @@ import java.util.Locale
 import com.breakingbadhabits.app.ui.character.ScoreWhySheet
 import androidx.compose.material.icons.outlined.Info
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     onEdit: (Long) -> Unit,
@@ -225,201 +227,208 @@ fun TodayScreen(
         val today = LocalDate.now()
         val future = ui.date.isAfter(today)
 
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.md, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(Space.stack),
+        // Pull down from the top of the list to sync, like the sync icon.
+        PullToRefreshBox(
+            isRefreshing = sync.busy,
+            onRefresh = vm::syncNow,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            val editing = vm.editing
-            if (editing != null) {
-                item(key = "editing") {
-                    ScreenHeader(
-                        "Edit check-ins", onBack = onBack, edge = 0.dp,
-                        subtitle = editing.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")) +
-                            " · your score is worked out again from them",
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.md, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(Space.stack),
+            ) {
+                val editing = vm.editing
+                if (editing != null) {
+                    item(key = "editing") {
+                        ScreenHeader(
+                            "Edit check-ins", onBack = onBack, edge = 0.dp,
+                            subtitle = editing.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")) +
+                                " · your score is worked out again from them",
+                        )
+                    }
+                } else if (Bbh.fresh) {
+                    // Fresh: one compact block for the player, the day and sync, so quests start higher.
+                    ui.game?.let { game ->
+                        val top = ledger?.day(ui.date)
+                        item(key = "fresh-header") {
+                            FreshHeader(
+                                title = dayTitle(ui.date),
+                                game = game,
+                                done = ui.doneCount,
+                                due = ui.dueCount,
+                                xp = top?.xp ?: 0L,
+                                share = top?.paidShare,
+                                lost = top?.xpLost ?: 0L,
+                                sync = if (ui.rows.any { it.habit.autoRule != AutoRule.None }) sync else null,
+                                onSync = vm::syncNow,
+                                onSyncDetails = onOpenSync,
+                                hideCompleted = ui.hideCompleted,
+                                onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
+                                onAllQuests = onAllQuests,
+                                onWhy = { whyOpen = true },
+                            )
+                        }
+                    }
+                } else {
+                    ui.game?.let { game -> item { PlayerBar(game, onWhy = { whyOpen = true }) } }
+                }
+                // Under Fresh the header above already holds the day line and sync.
+                val freshTop = Bbh.fresh && editing == null && ui.game != null
+                val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
+                // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
+                // food can be read or has ever arrived.
+                val health = ui.game?.health.orEmpty()
+                // A limit typed for the day puts the calorie ring back, so no food tile beside it.
+                val food = if (calorieTarget?.showOnly == true && dayTargets.calorieLimit() == null &&
+                    (foodAllowed || health.values.any { it.foodLogged })) FoodLogged(health[ui.date]?.caloriesIn) else null
+                if (dayTargets.isNotEmpty() || food != null) item {
+                    TargetsStrip(dayTargets, targetStyle, calorieStyle = calorieRing, food = food, onCalories = vm::openCronometer,
+                        onCaloriesHold = if (ui.date == today) ({ limitOpen = true }) else null)
+                }
+                // Past the calorie limit: a red warning right under the rings, whichever way they're drawn.
+                dayTargets.calorieLimit()?.takeIf { it.over }?.let { limit ->
+                    item(key = "calorie-over") { CalorieOverWarning(limit, isToday = ui.date == today) }
+                }
+                // The one or two milestones closest to their date; the rest are under Settings → Goals & targets → Milestones.
+                val openMilestones = if (editing != null) emptyList() else ledger?.milestones.orEmpty().forDisplay()
+                    .filter { it.state == MilestoneState.OPEN }.take(if (Bbh.fresh) 1 else 2)
+                items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
+                    MilestoneCard(status, onClick = onMilestones)
+                }
+                // What is special about this day's judging: paused, shielded, or a redemption quest.
+                val daySummary = ledger?.day(ui.date)
+                if (daySummary != null && (daySummary.paused || daySummary.shieldUsed || daySummary.redemption != null)) {
+                    item {
+                        DayStatusCards(daySummary, isToday = ui.date == today, onResume = vm::resumeFromPause)
+                    }
+                }
+                if (!freshTop && ui.rows.any { it.habit.autoRule != AutoRule.None }) {
+                    item { QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync) }
+                }
+                if (!freshTop) item {
+                    DayHeader(
+                        date = ui.date,
+                        done = ui.doneCount,
+                        due = ui.dueCount,
+                        parked = ui.parkedCount,
+                        xp = daySummary?.xp ?: 0L,
+                        share = daySummary?.paidShare,
+                        lost = daySummary?.xpLost ?: 0L,
+                        // The eye shows what you see; tapping it makes the opposite the lasting choice.
+                        hideCompleted = ui.hideCompleted,
+                        onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
+                        onAllQuests = onAllQuests,
+                        onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                     )
                 }
-            } else if (Bbh.fresh) {
-                // Fresh: one compact block for the player, the day and sync, so quests start higher.
-                ui.game?.let { game ->
-                    val top = ledger?.day(ui.date)
-                    item(key = "fresh-header") {
-                        FreshHeader(
-                            title = dayTitle(ui.date),
-                            game = game,
-                            done = ui.doneCount,
-                            due = ui.dueCount,
-                            xp = top?.xp ?: 0L,
-                            share = top?.paidShare,
-                            lost = top?.xpLost ?: 0L,
-                            sync = if (ui.rows.any { it.habit.autoRule != AutoRule.None }) sync else null,
-                            onSync = vm::syncNow,
-                            onSyncDetails = onOpenSync,
-                            hideCompleted = ui.hideCompleted,
-                            onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
-                            onAllQuests = onAllQuests,
-                            onWhy = { whyOpen = true },
-                        )
+                // How the quests still to do are sorted, right by the list.
+                if (editing == null && local.isNotEmpty()) {
+                    item(key = "sort-order") { SortPicker(ui.sort, vm::setSort) }
+                }
+                if (local.isEmpty()) {
+                    item {
+                        when {
+                            ui.game != null && ui.game!!.habits.none { !it.archived } -> EmptyState(
+                                emoji = "🧪",
+                                title = "No quests yet",
+                                body = "Add your first habit and start cooking. Each one you check off earns XP.",
+                                action = { Button(onClick = { onEdit(0) }) { Text("+ New quest") } },
+                            )
+                            // The row below says what's tucked away and shows it.
+                            ui.allRows.isNotEmpty() -> EmptyState(
+                                emoji = "✅",
+                                title = "All done for the day",
+                                body = "Nothing left to do. Finished quests are tucked away below.",
+                            )
+                            else -> EmptyState(
+                                emoji = "🏜️",
+                                title = "Nothing due",
+                                body = "A rest day. Nothing is on the list for this day.",
+                            )
+                        }
                     }
                 }
-            } else {
-                ui.game?.let { game -> item { PlayerBar(game, onWhy = { whyOpen = true }) } }
-            }
-            // Under Fresh the header above already holds the day line and sync.
-            val freshTop = Bbh.fresh && editing == null && ui.game != null
-            val dayTargets = ledger?.day(ui.date)?.targets.orEmpty()
-            // No calorie limit (Show only): a food tile shows what Cronometer logged instead, once
-            // food can be read or has ever arrived.
-            val health = ui.game?.health.orEmpty()
-            // A limit typed for the day puts the calorie ring back, so no food tile beside it.
-            val food = if (calorieTarget?.showOnly == true && dayTargets.calorieLimit() == null &&
-                (foodAllowed || health.values.any { it.foodLogged })) FoodLogged(health[ui.date]?.caloriesIn) else null
-            if (dayTargets.isNotEmpty() || food != null) item {
-                TargetsStrip(dayTargets, targetStyle, calorieStyle = calorieRing, food = food, onCalories = vm::openCronometer,
-                    onCaloriesHold = if (ui.date == today) ({ limitOpen = true }) else null)
-            }
-            // Past the calorie limit: a red warning right under the rings, whichever way they're drawn.
-            dayTargets.calorieLimit()?.takeIf { it.over }?.let { limit ->
-                item(key = "calorie-over") { CalorieOverWarning(limit, isToday = ui.date == today) }
-            }
-            // The one or two milestones closest to their date; the rest are under Settings → Goals & targets → Milestones.
-            val openMilestones = if (editing != null) emptyList() else ledger?.milestones.orEmpty().forDisplay()
-                .filter { it.state == MilestoneState.OPEN }.take(if (Bbh.fresh) 1 else 2)
-            items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
-                MilestoneCard(status, onClick = onMilestones)
-            }
-            // What is special about this day's judging: paused, shielded, or a redemption quest.
-            val daySummary = ledger?.day(ui.date)
-            if (daySummary != null && (daySummary.paused || daySummary.shieldUsed || daySummary.redemption != null)) {
-                item {
-                    DayStatusCards(daySummary, isToday = ui.date == today, onResume = vm::resumeFromPause)
-                }
-            }
-            if (!freshTop && ui.rows.any { it.habit.autoRule != AutoRule.None }) {
-                item { QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync) }
-            }
-            if (!freshTop) item {
-                DayHeader(
-                    date = ui.date,
-                    done = ui.doneCount,
-                    due = ui.dueCount,
-                    parked = ui.parkedCount,
-                    xp = daySummary?.xp ?: 0L,
-                    share = daySummary?.paidShare,
-                    lost = daySummary?.xpLost ?: 0L,
-                    // The eye shows what you see; tapping it makes the opposite the lasting choice.
-                    hideCompleted = ui.hideCompleted,
-                    onToggleHide = { vm.setHideCompleted(!ui.hideCompleted) },
-                    onAllQuests = onAllQuests,
-                    onWhy = if (ledger != null) ({ whyOpen = true }) else null,
-                )
-            }
-            // How the quests still to do are sorted, right by the list.
-            if (editing == null && local.isNotEmpty()) {
-                item(key = "sort-order") { SortPicker(ui.sort, vm::setSort) }
-            }
-            if (local.isEmpty()) {
-                item {
-                    when {
-                        ui.game != null && ui.game!!.habits.none { !it.archived } -> EmptyState(
-                            emoji = "🧪",
-                            title = "No quests yet",
-                            body = "Add your first habit and start cooking. Each one you check off earns XP.",
-                            action = { Button(onClick = { onEdit(0) }) { Text("+ New quest") } },
-                        )
-                        // The row below says what's tucked away and shows it.
-                        ui.allRows.isNotEmpty() -> EmptyState(
-                            emoji = "✅",
-                            title = "All done for the day",
-                            body = "Nothing left to do. Finished quests are tucked away below.",
-                        )
-                        else -> EmptyState(
-                            emoji = "🏜️",
-                            title = "Nothing due",
-                            body = "A rest day. Nothing is on the list for this day.",
-                        )
-                    }
-                }
-            }
-            items(local, key = { it.habit.id }) { row ->
-                ReorderableItem(reorderState, key = row.habit.id) { isDragging ->
-                    val skipHeat = skipHeatFor(ledger, row, ui.date)
-                    val canCheck = !future && !row.skipped && !row.snoozed && !row.complete && row.habit.checkableByHand
-                    val canSkip = canPark(row, future) && row.canSkip
-                    // Snoozing is for today only, and never for a quest already carried from yesterday.
-                    val canSnooze = canPark(row, future) && row.canSnooze && ui.date == today
-                    SwipeRow(
-                        canCheck = canCheck,
-                        canSkip = canSkip,
-                        canSnooze = canSnooze,
-                        skipHeat = skipHeat,
-                        period = row.period.takeIf { row.periodQuest },
-                        preview = { vm.preview(row, canCheck, canSkip, canSnooze) },
-                        onCheck = { vm.tap(row) },
-                        onSkip = { vm.mark(row, MarkKind.SKIP) },
-                        onSnooze = { vm.mark(row, MarkKind.SNOOZE) },
-                        // Swipe the same way again to take it back.
-                        undo = swipeUndoFor(row, future),
-                        onUndo = { if (row.skipped || row.snoozed) vm.mark(row, null) else vm.uncheck(row) },
-                    ) {
-                        QuestRow(
-                            row = row,
-                            future = future,
-                            autoStatus = ui.autoStatus[row.habit.id],
+                items(local, key = { it.habit.id }) { row ->
+                    ReorderableItem(reorderState, key = row.habit.id) { isDragging ->
+                        val skipHeat = skipHeatFor(ledger, row, ui.date)
+                        val canCheck = !future && !row.skipped && !row.snoozed && !row.complete && row.habit.checkableByHand
+                        val canSkip = canPark(row, future) && row.canSkip
+                        // Snoozing is for today only, and never for a quest already carried from yesterday.
+                        val canSnooze = canPark(row, future) && row.canSnooze && ui.date == today
+                        SwipeRow(
+                            canCheck = canCheck,
+                            canSkip = canSkip,
+                            canSnooze = canSnooze,
                             skipHeat = skipHeat,
-                            lifted = isDragging,
-                            onOpen = { detailId = row.habit.id },
+                            period = row.period.takeIf { row.periodQuest },
+                            preview = { vm.preview(row, canCheck, canSkip, canSnooze) },
                             onCheck = { vm.tap(row) },
-                            onLink = { openLink(row) },
-                            handle = {
-                                // Its own strip at the row's start, so reordering never lands on a tap target.
-                                Box(
-                                    Modifier.size(width = 30.dp, height = 44.dp).draggableHandle(
-                                        onDragStarted = { draggedId = row.habit.id },
-                                        onDragStopped = onDropped,
-                                    ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Filled.DragIndicator, "Drag to reorder",
-                                        tint = Bbh.Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp))
+                            onSkip = { vm.mark(row, MarkKind.SKIP) },
+                            onSnooze = { vm.mark(row, MarkKind.SNOOZE) },
+                            // Swipe the same way again to take it back.
+                            undo = swipeUndoFor(row, future),
+                            onUndo = { if (row.skipped || row.snoozed) vm.mark(row, null) else vm.uncheck(row) },
+                        ) {
+                            QuestRow(
+                                row = row,
+                                future = future,
+                                autoStatus = ui.autoStatus[row.habit.id],
+                                skipHeat = skipHeat,
+                                lifted = isDragging,
+                                onOpen = { detailId = row.habit.id },
+                                onCheck = { vm.tap(row) },
+                                onLink = { openLink(row) },
+                                handle = {
+                                    // Its own strip at the row's start, so reordering never lands on a tap target.
+                                    Box(
+                                        Modifier.size(width = 30.dp, height = 44.dp).draggableHandle(
+                                            onDragStarted = { draggedId = row.habit.id },
+                                            onDragStopped = onDropped,
+                                        ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Filled.DragIndicator, "Drag to reorder",
+                                            tint = Bbh.Muted.copy(alpha = .7f), modifier = Modifier.size(20.dp))
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                // The row at the end of the list, in parts that work on their own: done (shown for
+                // now, or tucked away again without scrolling back up to the eye), skipped & snoozed,
+                // and not needed (ticked, but nothing was asked of you today); the last two are
+                // lasting choices, the same ones as in Settings → Look. A part with nothing to count
+                // isn't there.
+                val parkedRows = ui.skippedRows + ui.snoozedRows
+                if (ui.doneRows > 0 || parkedRows > 0 || ui.notNeededRows > 0) {
+                    item(key = "hidden-row") {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            if (ui.doneRows > 0) {
+                                HiddenRow("✓ ${ui.doneRows} done — " + if (ui.hideCompleted) "Show" else "Hide") {
+                                    vm.showHidden(ui.hideCompleted)
                                 }
-                            },
-                        )
-                    }
-                }
-            }
-            // The row at the end of the list, in parts that work on their own: done (shown for
-            // now, or tucked away again without scrolling back up to the eye), skipped & snoozed,
-            // and not needed (ticked, but nothing was asked of you today); the last two are
-            // lasting choices, the same ones as in Settings → Look. A part with nothing to count
-            // isn't there.
-            val parkedRows = ui.skippedRows + ui.snoozedRows
-            if (ui.doneRows > 0 || parkedRows > 0 || ui.notNeededRows > 0) {
-                item(key = "hidden-row") {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        if (ui.doneRows > 0) {
-                            HiddenRow("✓ ${ui.doneRows} done — " + if (ui.hideCompleted) "Show" else "Hide") {
-                                vm.showHidden(ui.hideCompleted)
                             }
-                        }
-                        if (parkedRows > 0) {
-                            HiddenRow(parkedSummary(ui.skippedRows, ui.snoozedRows) + " — " + if (ui.showParked) "Hide" else "Show") {
-                                vm.setShowParked(!ui.showParked)
+                            if (parkedRows > 0) {
+                                HiddenRow(parkedSummary(ui.skippedRows, ui.snoozedRows) + " — " + if (ui.showParked) "Hide" else "Show") {
+                                    vm.setShowParked(!ui.showParked)
+                                }
                             }
-                        }
-                        if (ui.notNeededRows > 0) {
-                            HiddenRow("○ ${ui.notNeededRows} not needed — " + if (ui.showNotNeeded) "Hide" else "Show") {
-                                vm.setShowNotNeeded(!ui.showNotNeeded)
+                            if (ui.notNeededRows > 0) {
+                                HiddenRow("○ ${ui.notNeededRows} not needed — " + if (ui.showNotNeeded) "Hide" else "Show") {
+                                    vm.setShowNotNeeded(!ui.showNotNeeded)
+                                }
                             }
                         }
                     }
                 }
-            }
-            // A peek at tomorrow: what's due, what you moved there, what's still sliding.
-            if (editing == null && ledger != null && ui.date == ledger.today) {
-                item(key = "tomorrow") {
-                    TextButton(onClick = { upcomingOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Tomorrow ›", color = Bbh.Primary)
+                // A peek at tomorrow: what's due, what you moved there, what's still sliding.
+                if (editing == null && ledger != null && ui.date == ledger.today) {
+                    item(key = "tomorrow") {
+                        TextButton(onClick = { upcomingOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Tomorrow ›", color = Bbh.Primary)
+                        }
                     }
                 }
             }
