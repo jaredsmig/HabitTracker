@@ -137,8 +137,8 @@ at a time.
   done only on a day something came in and you cleared it. Each budget day keeps one more fact,
   `hadWork` (database v13); rows from before it read as true, so past days score as they did.
 - Notification look (look-only): reminders come in three styles under Settings → Reminders:
-  Progress (default: a ring with today's done/total, a bar and plain words), Clean (plain words
-  beside the full-colour app logo) and Classic (the old "[SYSTEM]" text). Same counts-only rule. "Send a test
+  Progress (default: a ring with today's done/total, a bar and plain words), Logo (the full-colour
+  app logo inside the same ring, plus the bar) and Classic (the old "[SYSTEM]" text). Same counts-only rule. "Send a test
   notification" posts both reminders at once with today's counts, or made-up ones on a day with
   nothing left; tests use their own ids, so they never replace a real reminder. The status-bar
   icon is the whole launcher mark (tile, hat, glasses) in one colour, not just the hat.

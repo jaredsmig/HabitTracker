@@ -27,7 +27,7 @@ import com.breakingbadhabits.core.Reminders
  * taken for the real app's.
  *
  * Three looks (Settings → Reminders → Style): Progress draws today's count as a ring and a bar,
- * Clean is plain words in the app's colours beside the app's logo, Classic is the old "[SYSTEM]" text.
+ * Logo puts the app's logo inside that ring, Classic is the old "[SYSTEM]" text.
  */
 object Notifier {
     private const val CHANNEL = "reminders"
@@ -101,8 +101,10 @@ object Notifier {
                     .setStyle(NotificationCompat.BigTextStyle().bigText(card.body))
                     .setColor(color)
                     .setSubText(subText(kind, test))
-                if (style == NotificationStyle.PROGRESS && card.total > 0) {
-                    builder.setLargeIcon(ring(context, card.done, card.total, color))
+                if (card.total > 0) {
+                    // Progress: the count in the ring. Logo: the app's logo in the ring.
+                    val center = if (style == NotificationStyle.CLEAN) logo(context) else null
+                    builder.setLargeIcon(ring(context, card.done, card.total, color, center))
                     builder.setProgress(card.total, card.done, false)
                 } else if (style == NotificationStyle.CLEAN) {
                     logo(context)?.let(builder::setLargeIcon)
@@ -134,8 +136,11 @@ object Notifier {
         bitmap
     }.getOrNull()
 
-    /** Today's count drawn as a ring with "done/total" in the middle, for the large icon. */
-    private fun ring(context: Context, done: Int, total: Int, color: Int): Bitmap {
+    /**
+     * Today's count drawn as a ring for the large icon, with "done/total" in the middle, or
+     * [center] (the app's logo) cut to a circle inside the ring when given.
+     */
+    private fun ring(context: Context, done: Int, total: Int, color: Int, center: Bitmap? = null): Bitmap {
         val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
             .coerceAtLeast(96)
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -158,6 +163,21 @@ object Notifier {
         if (sweep > 0f) {
             paint.color = color
             canvas.drawArc(box, -90f, sweep, false, paint)
+        }
+
+        if (center != null) {
+            // The logo fills the hole of the ring, with a small gap.
+            val hole = inset + stroke / 2 + size * 0.04f
+            val inner = RectF(hole, hole, size - hole, size - hole)
+            val clip = android.graphics.Path().apply { addOval(inner, android.graphics.Path.Direction.CW) }
+            canvas.save()
+            canvas.clipPath(clip)
+            // Zoom in on the middle of the logo, where the tile and hat are, so they stay legible.
+            val w = center.width
+            val crop = android.graphics.Rect((w * 0.18f).toInt(), (w * 0.18f).toInt(), (w * 0.82f).toInt(), (w * 0.82f).toInt())
+            canvas.drawBitmap(center, crop, inner, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            canvas.restore()
+            return bitmap
         }
 
         paint.style = Paint.Style.FILL
