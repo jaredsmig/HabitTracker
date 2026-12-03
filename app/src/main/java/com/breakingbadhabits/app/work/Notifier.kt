@@ -27,7 +27,7 @@ import com.breakingbadhabits.core.Reminders
  * taken for the real app's.
  *
  * Three looks (Settings → Reminders → Style): Progress draws today's count as a ring and a bar,
- * Clean is plain words in the app's colours, Classic is the old "[SYSTEM]" text.
+ * Clean is plain words in the app's colours beside the app's logo, Classic is the old "[SYSTEM]" text.
  */
 object Notifier {
     private const val CHANNEL = "reminders"
@@ -104,6 +104,8 @@ object Notifier {
                 if (style == NotificationStyle.PROGRESS && card.total > 0) {
                     builder.setLargeIcon(ring(context, card.done, card.total, color))
                     builder.setProgress(card.total, card.done, false)
+                } else if (style == NotificationStyle.CLEAN) {
+                    logo(context)?.let(builder::setLargeIcon)
                 }
             }
         }
@@ -117,6 +119,20 @@ object Notifier {
         }
         return if (test) "$part · test" else part
     }
+
+    /**
+     * The app's launcher logo in full colour (green tile, or hazard yellow in BBH Lab), for the
+     * large icon. Null if it can't be drawn, and the notification goes without.
+     */
+    private fun logo(context: Context): Bitmap? = runCatching {
+        val icon = ContextCompat.getDrawable(context, R.mipmap.ic_launcher) ?: return null
+        val size = context.resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
+            .coerceAtLeast(96)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, size, size)
+        icon.draw(Canvas(bitmap))
+        bitmap
+    }.getOrNull()
 
     /** Today's count drawn as a ring with "done/total" in the middle, for the large icon. */
     private fun ring(context: Context, done: Int, total: Int, color: Int): Bitmap {

@@ -1,15 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar icon: the pork-pie hat from the launcher mark, in the single flat colour Android
-     requires for notification icons. -->
+<!-- Status-bar icon: the launcher mark (element tile, atomic-number tick, pork-pie hat with its
+     band, glasses) in the single flat colour Android requires for notification icons. The band
+     is a gap in the crown rather than a dark fill, since only the shape shows. Same paths as
+     ic_launcher_foreground, cropped to the tile, with slightly heavier lines for the small size. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M7,14 L8,6.5 Q12,5 16,6.5 L17,14 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3,14.5 Q12,12.5 21,14.5 Q21.5,17 19.5,17 L4.5,17 Q2.5,17 3,14.5 Z" />
+    android:viewportWidth="52"
+    android:viewportHeight="52">
+    <group android:translateX="-28" android:translateY="-28">
+        <!-- tile outline -->
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.5"
+            android:pathData="M30,30 L78,30 L78,78 L30,78 Z" />
+        <!-- atomic number tick -->
+        <path android:fillColor="#FFFFFFFF" android:pathData="M34.5,35 h9 v3 h-9 z" />
+        <!-- hat crown, above and below the band -->
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M43.8,52.5 L45,44 Q54,40 63,44 L64.2,52.5 Z" />
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M43.4,56 L64.6,56 L65,58 L43,58 Z" />
+        <!-- brim -->
+        <path android:fillColor="#FFFFFFFF"
+            android:pathData="M35,58 Q54,54 73,58 Q74,62 70,62 L38,62 Q34,62 35,58 Z" />
+        <!-- glasses under the brim -->
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5"
+            android:pathData="M44,67 h8 v5 h-8 z M56,67 h8 v5 h-8 z M52,69 h4" />
+    </group>
 </vector>
