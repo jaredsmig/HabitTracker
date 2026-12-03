@@ -81,13 +81,14 @@ fun LookSection(vm: SettingsViewModel) {
         info = "By usual time: the quests you still have to do are sorted by the time you usually check " +
             "them off (the middle time of your last 30 days, once there are 3). Quests with no times yet " +
             "come next in your own order, and automatic quests go last. Drag a quest on Today and your " +
-            "own order is kept from then on, until you reset it here or on Today.",
+            "own order is kept from then on. Pick another order with Sort above the list on Today: " +
+            "usual time, my order, longest streak or A–Z.",
     ) {
         if (manualOrder) {
             Text("Your own order: the one you dragged on Today.", style = BbhType.Body)
             OutlinedButton(onClick = vm::resetOrder) { Text("Reset to usual-time order") }
         } else {
-            Text("By usual time. Drag a quest on Today to set your own order instead.", style = BbhType.Body)
+            Text("Pick the order with Sort above the list on Today. Drag a quest to set your own.", style = BbhType.Body)
         }
     }
 

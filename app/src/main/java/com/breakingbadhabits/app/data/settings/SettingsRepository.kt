@@ -44,6 +44,14 @@ enum class CalorieRingStyle(val label: String, val blurb: String) {
     EATEN("Eaten (fills)", "Fills up as you eat, like the other rings"),
 }
 
+/** How Today sorts the quests still to do. Look-only; picked on Today above the list. */
+enum class TodaySort(val label: String) {
+    USUAL("Usual time"),
+    MINE("My order"),
+    STREAK("Longest streak"),
+    NAME("A–Z"),
+}
+
 /** How a reminder looks in the notification shade. Look-only; Settings → Reminders. */
 enum class NotificationStyle(val label: String, val blurb: String) {
     PROGRESS("Progress", "A ring with a filling beaker, a bar and plain words"),
@@ -83,6 +91,7 @@ class SettingsRepository @Inject constructor(
         val showParked = booleanPreferencesKey("show_parked")
         val showNotNeeded = booleanPreferencesKey("show_not_needed")
         val manualOrder = booleanPreferencesKey("manual_order")
+        val todaySort = stringPreferencesKey("today_sort")
         val ynabOverspent = stringPreferencesKey("ynab_overspent")
         val ynabPlanId = stringPreferencesKey("ynab_plan_id")
         val ynabPlanName = stringPreferencesKey("ynab_plan_name")
@@ -327,7 +336,26 @@ class SettingsRepository @Inject constructor(
     val manualOrder: Flow<Boolean> = context.dataStore.data.map { it[Keys.manualOrder] ?: false }
 
     suspend fun setManualOrder(manual: Boolean) {
-        context.dataStore.edit { it[Keys.manualOrder] = manual }
+        context.dataStore.edit {
+            it[Keys.manualOrder] = manual
+            it[Keys.todaySort] = (if (manual) TodaySort.MINE else TodaySort.USUAL).name
+        }
+    }
+
+    /**
+     * How Today sorts what's still to do. Before this existed only [manualOrder] was kept, so
+     * with nothing saved it follows that. [manualOrder] stays true exactly when this is MINE.
+     */
+    val todaySort: Flow<TodaySort> = context.dataStore.data.map { prefs ->
+        TodaySort.entries.firstOrNull { it.name == prefs[Keys.todaySort] }
+            ?: if (prefs[Keys.manualOrder] == true) TodaySort.MINE else TodaySort.USUAL
+    }
+
+    suspend fun setTodaySort(sort: TodaySort) {
+        context.dataStore.edit {
+            it[Keys.todaySort] = sort.name
+            it[Keys.manualOrder] = sort == TodaySort.MINE
+        }
     }
 
     /** Daily targets (steps, calories, …) and their goals. */

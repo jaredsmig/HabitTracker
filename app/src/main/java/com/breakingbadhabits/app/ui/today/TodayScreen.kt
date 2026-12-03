@@ -1,5 +1,8 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.data.settings.TodaySort
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import android.widget.Toast
 import androidx.compose.foundation.background
 import com.breakingbadhabits.core.Targets
@@ -311,13 +314,9 @@ fun TodayScreen(
                     onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                 )
             }
-            // Your own dragged order is on: a way back to the usual-time order, right by the list.
-            if (ui.manualOrder && editing == null) {
-                item(key = "reset-order") {
-                    TextButton(onClick = vm::resetOrder) {
-                        Text("↺ Reset to usual-time order", style = BbhType.Caption, color = Bbh.Primary)
-                    }
-                }
+            // How the quests still to do are sorted, right by the list.
+            if (editing == null && local.isNotEmpty()) {
+                item(key = "sort-order") { SortPicker(ui.sort, vm::setSort) }
             }
             if (local.isEmpty()) {
                 item {
@@ -811,4 +810,26 @@ private fun DayLimitDialog(current: Int?, onSet: (String) -> Boolean, onDismiss:
         },
         containerColor = Bbh.Surface1,
     )
+}
+
+/** "Sort: Usual time ▾" above the list; tap for the choices. Dragging a quest picks My order. */
+@Composable
+private fun SortPicker(current: TodaySort, onPick: (TodaySort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text("Sort: ${current.label} ▾", style = BbhType.Caption, color = Bbh.Primary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            TodaySort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text((if (option == current) "✓ " else "") + option.label) },
+                    onClick = {
+                        open = false
+                        onPick(option)
+                    },
+                )
+            }
+        }
+    }
 }
