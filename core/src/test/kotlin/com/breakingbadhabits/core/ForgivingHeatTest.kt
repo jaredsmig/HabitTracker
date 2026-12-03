@@ -108,7 +108,7 @@ class ForgivingHeatTest {
     }
 
     @Test fun `a budget quest is excused only when ynab was never checked that day`() {
-        val h = habit(1, auto = AutoRule.BudgetClean)
+        val h = habit(1, auto = AutoRule.BudgetClean())
         assertEquals(0, ledger(listOf(h), today = tue).heat)
         val checked = mapOf(mon to HealthDay(mon, budgetChecked = true, budgetClean = false))
         assertEquals(blankDay, ledger(listOf(h), health = checked, today = tue).heat)

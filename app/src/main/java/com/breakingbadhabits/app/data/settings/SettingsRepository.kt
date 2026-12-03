@@ -92,6 +92,7 @@ class SettingsRepository @Inject constructor(
         val notificationStyle = stringPreferencesKey("notification_style")
         val nudgeSentOn = stringPreferencesKey("nudge_sent_on")
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
+        val ynabHandDone = booleanPreferencesKey("ynab_hand_done")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
         val difficulty = stringPreferencesKey("difficulty")
@@ -257,6 +258,13 @@ class SettingsRepository @Inject constructor(
 
     /** Whether the old meal quest has had its one rename to "Food diary complete" (real app only). */
     suspend fun diaryRenameDone(): Boolean = context.dataStore.data.first()[Keys.diaryRenameDone] ?: false
+
+    /** Whether "categorize & cover" has had its one switch to a hand check (real app only). */
+    suspend fun ynabHandDone(): Boolean = context.dataStore.data.first()[Keys.ynabHandDone] ?: false
+
+    suspend fun markYnabHandDone() {
+        context.dataStore.edit { it[Keys.ynabHandDone] = true }
+    }
 
     suspend fun markDiaryRenameDone() {
         context.dataStore.edit { it[Keys.diaryRenameDone] = true }

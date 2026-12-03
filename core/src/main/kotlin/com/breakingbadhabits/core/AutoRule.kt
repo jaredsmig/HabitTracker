@@ -143,32 +143,77 @@ sealed interface AutoRule {
     }
 
     /**
-     * Done once YNAB has been seen clean that day: nothing uncategorized, nothing unapproved, and
-     * no category overspent.
+     * "Categorize & cover": YNAB with nothing uncategorized, nothing unapproved and no category
+     * overspent.
+     *
+     * Two ways, by [handFrom]:
+     *  - null (quests made before Dec 2026, and old backups): automatic. Done once YNAB has been
+     *    seen clean that day; new work can uncheck it once (see [CleanDay]).
+     *  - a date: from that day on it's a hand check, like the food diary. The app only lets the
+     *    check through when a fresh look at YNAB is clean right then; once checked it stays
+     *    checked, whatever imports later. Days before [handFrom] keep the automatic credit they
+     *    had, so switching never rewrites the past.
+     *
+     * Either way, a day where nothing ever came in isn't needed ([notNeeded]).
      */
-    data object BudgetClean : AutoRule {
-        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) =
-            if (day?.budgetClean == true) target else 0
+    data class BudgetClean(val handFrom: LocalDate? = null) : AutoRule {
+        /** Whether [date] is judged by hand under this rule. */
+        fun byHand(date: LocalDate?): Boolean = handFrom != null && (date == null || !date.isBefore(handFrom))
+
+        override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?): Int = when {
+            day == null -> 0
+            // By hand, only a quiet day (nothing ever came in) reads as done, so it files under
+            // "not needed" as before; anything else waits for the tap.
+            byHand(day.date) -> if (notNeeded(day)) target else 0
+            day.budgetClean -> target
+            else -> 0
+        }
+
+        override val manual get() = handFrom != null
+
         override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?): String {
             if (day?.budgetChecked != true) return "YNAB not checked yet today"
             if (notNeeded(day)) return "Nothing came in today · not needed"
-            if (day.budgetClean) return "All clear: nothing to categorize, approve or cover"
+            // What the day's last check found waiting, whether or not the day is already done.
             val parts = listOfNotNull(
                 day.budgetUncategorized?.takeIf { it > 0 }?.let { "$it uncategorized" },
                 day.budgetUnapproved?.takeIf { it > 0 }?.let { "$it unapproved" },
                 day.budgetOverspent?.takeIf { it > 0 }?.let { "$it overspent" },
             )
+            if (byHand(day.date)) {
+                return if (parts.isEmpty()) "All clear in YNAB: check it off"
+                else "Waiting in YNAB: ${parts.joinToString(", ")}"
+            }
+            if (day.budgetClean) {
+                // Done earlier; something that imported later doesn't undo it (see CleanDay),
+                // but it isn't "all clear" either.
+                return if (parts.isEmpty()) "All clear: nothing to categorize, approve or cover"
+                else "Done for today · since then: ${parts.joinToString(", ")}, which counts tomorrow"
+            }
             return if (parts.isEmpty()) "Not clean yet" else parts.joinToString(" · ")
         }
         override fun notNeeded(day: HealthDay?) =
             day?.budgetChecked == true && day.budgetClean && !day.budgetHadWork
-        override val describe = "Auto: YNAB clean"
-        override val explain = "Done when YNAB has nothing to categorize or approve and no category is overspent. " +
-            "A day nothing ever came in isn't needed: it's left out of the day's count."
+        override val describe get() = if (handFrom != null) "Check off when YNAB is clear" else "Auto: YNAB clean"
+        override val explain get() =
+            if (handFrom != null) {
+                "Check it off once YNAB has nothing to categorize or approve and no category is overspent. " +
+                    "Tapping it looks at YNAB first and only checks off if it's clear right then. " +
+                    "Once checked it stays checked: anything that imports later counts tomorrow. " +
+                    "A day nothing ever came in isn't needed."
+            } else {
+                "Done when YNAB has nothing to categorize or approve and no category is overspent. " +
+                    "A day nothing ever came in isn't needed: it's left out of the day's count."
+            }
         override val source get() = AutoSource.BUDGET
+
+        companion object {
+            /** For quests made as hand checks from the start: every day is judged by hand. */
+            val ALWAYS: LocalDate = LocalDate.of(2000, 1, 1)
+        }
     }
 
-    /**
+        /**
      * Done once every account it watches has been reconciled since the quest's period began:
      * since Monday for a once-a-week quest, since the 1st for once a month. [accounts] holds YNAB
      * account ids; empty means every open budget account. One quest can watch a single account,

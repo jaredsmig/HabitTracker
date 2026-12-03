@@ -12,7 +12,7 @@ class QuietBudgetTest {
     private val tue = mon.plusDays(1)
     private val wed = mon.plusDays(2)
     private val read = Habit(1, "Read", "•", Schedule.Daily, createdOn = mon)
-    private val ynab = Habit(2, "Categorize", "•", Schedule.Daily, autoRule = AutoRule.BudgetClean, createdOn = mon)
+    private val ynab = Habit(2, "Categorize", "•", Schedule.Daily, autoRule = AutoRule.BudgetClean(), createdOn = mon)
 
     private fun clean(date: LocalDate, hadWork: Boolean) =
         HealthDay(date, budgetChecked = true, budgetClean = true, budgetHadWork = hadWork)
@@ -65,7 +65,7 @@ class QuietBudgetTest {
     }
 
     @Test fun `the status says nothing came in`() {
-        assertEquals("Nothing came in today · not needed", AutoRule.BudgetClean.status(clean(mon, false), 1))
-        assertEquals("All clear: nothing to categorize, approve or cover", AutoRule.BudgetClean.status(clean(mon, true), 1))
+        assertEquals("Nothing came in today · not needed", AutoRule.BudgetClean().status(clean(mon, false), 1))
+        assertEquals("All clear: nothing to categorize, approve or cover", AutoRule.BudgetClean().status(clean(mon, true), 1))
     }
 }
