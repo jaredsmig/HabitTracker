@@ -102,6 +102,14 @@ jobs:
         run: |
           set -euo pipefail
           CODE="$(git rev-list --count HEAD)"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Lab: minutes since 2026, plus a million, so every Lab build is newer than the one
+            # on the phone. Android's installer refuses an older number, and a PR from an older
+            # main has a lower commit count. The name keeps the commit count.
+            LAB_CODE=$(( ($(date -u +%s) - 1767225600) / 60 + 1000000 ))
+          else
+            LAB_CODE="$CODE"
+          fi
           SHORT_SHA="$(git rev-parse --short HEAD)"
           if [ "${{ github.ref_type }}" = "tag" ]; then
             TAG="${{ github.ref_name }}"; NAME="${TAG#v}"
@@ -109,7 +117,7 @@ jobs:
             TAG="v1.0.$CODE"; NAME="1.0.$CODE"
           fi
           {
-            echo "code=$CODE"; echo "name=$NAME"; echo "tag=$TAG"; echo "short_sha=$SHORT_SHA"
+            echo "code=$CODE"; echo "lab_code=$LAB_CODE"; echo "name=$NAME"; echo "tag=$TAG"; echo "short_sha=$SHORT_SHA"
           } >> "$GITHUB_OUTPUT"
           echo "Building $TAG (versionCode $CODE)"
 
@@ -154,7 +162,7 @@ jobs:
       - name: Build Lab APK
         if: github.event_name == 'pull_request' && steps.scope.outputs.app_changed == 'true'
         env:
-          VERSION_CODE: ${{ steps.version.outputs.code }}
+          VERSION_CODE: ${{ steps.version.outputs.lab_code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           PREVIEW_PR: ${{ github.event.pull_request.number }}
           # Via env, never inlined: PR text is untrusted. Baked in so the Lab banner can name the
