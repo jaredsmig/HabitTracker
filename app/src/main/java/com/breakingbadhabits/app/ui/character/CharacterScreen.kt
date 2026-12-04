@@ -274,13 +274,13 @@ private fun HeatPanel(
         val worth = ledger.audit.lastOrNull { it.date == ledger.today }?.let { DayWorth.of(it) }
         Text(
             "Blank day +${Ledger.HEAT_FOR_BLANK_DAY}" + (worth?.takeIf { it.judged > 0 }?.let {
-                " · today a miss +${DayWorth.number(it.heatPerMiss)}, a skip +${DayWorth.number(it.heatPerSkip)}"
+                " · today a miss +${DayWorth.number(it.heatPerMiss)}, next skip +${DayWorth.number(it.heatPerSkip)}"
             } ?: "") + " ›",
             style = BbhType.Caption, color = Bbh.Muted,
             modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClickLabel = "How today scores", onClick = onWhy),
         )
         Text(
-            "Cools: perfect day −${Ledger.HEAT_COOL_PERFECT} · any work −${Ledger.HEAT_COOL_ACTIVE}" +
+            "Cools: perfect day −${Ledger.HEAT_COOL_PERFECT} · strong day −${Ledger.HEAT_COOL_STRONG}" +
                 if (rules.dailyDecay > 0) " · −${rules.dailyDecay} a night" else "",
             style = BbhType.Caption, color = Bbh.Success,
         )
@@ -304,7 +304,7 @@ private fun HeatPanel(
         if (rules.redemption) {
             HintLine(
                 "Redemption at ${rules.redemptionFromHeat}+ heat",
-                "At ${rules.redemptionFromHeat} heat or more, finishing ${rules.redemptionQuests} quests in a day burns " +
+                "At ${rules.redemptionFromHeat} heat or more, finishing ${rules.redemptionAsk} burns " +
                     "off ${rules.redemptionCool} extra.",
             )
         }

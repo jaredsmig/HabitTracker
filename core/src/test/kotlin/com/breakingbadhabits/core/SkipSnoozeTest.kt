@@ -194,8 +194,8 @@ class SkipSnoozeTest {
     @Test fun `doing only one of two owed is one miss`() {
         val l = ledger(listOf(habit(1)), listOf(Checkin(1, tue, 1)), listOf(DayMark(1, mon, MarkKind.SNOOZE)), today = wed)
         assertFalse(l.day(tue)!!.habits.single().complete)
-        // One miss of two owed is half the day: 20, and the active day cools 5.
-        assertEquals(20 - Ledger.HEAT_COOL_ACTIVE, l.heat)
+        // One miss of two owed is half the day: 20. Half done isn't strong, so nothing cools.
+        assertEquals(20, l.heat)
     }
 
     @Test fun `snoozing a weekly quest makes it due the next day`() {

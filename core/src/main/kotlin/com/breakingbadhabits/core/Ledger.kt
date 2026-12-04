@@ -13,8 +13,9 @@ data class Checkin(val habitId: Long, val date: LocalDate, val count: Int)
 
 /**
  * A decision about one habit on one day, other than doing it:
- *  - SKIP: not doing it today. Costs a third of what a miss would ([Ledger.SKIPS_PER_MISS]),
- *    pauses the streak, earns nothing, and the day can't be perfect.
+ *  - SKIP: not doing it today. The day's first [Ledger.CHEAP_SKIPS_PER_DAY] cost a third of what a
+ *    miss would ([Ledger.SKIPS_PER_MISS]); any more cost a full miss ([Ledger.missThirds]). Pauses
+ *    the streak, earns nothing, and the day can't be perfect.
  *  - SNOOZE: push it to tomorrow. No miss today; tomorrow it's owed twice.
  */
 enum class MarkKind { SKIP, SNOOZE }
@@ -445,10 +446,18 @@ class Ledger private constructor(
          */
         const val HEAT_FOR_BLANK_DAY = 40
 
-        /** A skip weighs a third of a miss. */
+        /** A cheap skip weighs a third of a miss. */
         const val SKIPS_PER_MISS = 3
+
+        /**
+         * Skips a day allows at a third of a miss. Past these, a skip weighs a full miss: a couple
+         * of skips is a choice, skipping most of the day is just not doing it.
+         */
+        const val CHEAP_SKIPS_PER_DAY = 2
         const val HEAT_COOL_PERFECT = 25
-        const val HEAT_COOL_ACTIVE = 5
+
+        /** What a strong day ([Leveling.STRONG_SHARE] or better done) that isn't perfect cools. */
+        const val HEAT_COOL_STRONG = 5
         const val HEAT_MAX = 100
 
         /**
@@ -470,7 +479,9 @@ class Ledger private constructor(
         }
 
         /**
-         * The heat one day adds: `round(HEAT_FOR_BLANK_DAY × (misses + skips / 3) / judged)`.
+         * The heat one day adds: `round(HEAT_FOR_BLANK_DAY × (misses + skip weight) / judged)`, where
+         * the day's first [CHEAP_SKIPS_PER_DAY] skips weigh a third of a miss and the rest a full one
+         * ([missThirds]).
          *
          * Heat is relative to how much the day asked, so twelve quests left undone add the same
          * 40 as one quest left undone, and missing half of them adds 20.
@@ -492,9 +503,23 @@ class Ledger private constructor(
          */
         fun heatFor(misses: Int, skips: Int, judged: Int, blankDay: Int = HEAT_FOR_BLANK_DAY): Int {
             if (judged <= 0) return 0
-            val share = (misses * SKIPS_PER_MISS + skips).toDouble() / (judged * SKIPS_PER_MISS)
+            val share = missThirds(misses, skips).toDouble() / (judged * SKIPS_PER_MISS)
             return (blankDay * share.coerceIn(0.0, 1.0)).roundToInt()
         }
+
+        /**
+         * A day's misses and skips as thirds of a miss: a miss is 3, each of the first
+         * [CHEAP_SKIPS_PER_DAY] skips is 1, and every skip past those is 3, a full miss. Kept in
+         * whole thirds so heat rounds the same on every phone.
+         */
+        fun missThirds(misses: Int, skips: Int): Int {
+            val cheap = skips.coerceIn(0, CHEAP_SKIPS_PER_DAY)
+            val full = (skips - CHEAP_SKIPS_PER_DAY).coerceAtLeast(0)
+            return misses.coerceAtLeast(0) * SKIPS_PER_MISS + cheap + full * SKIPS_PER_MISS
+        }
+
+        /** What [skips] weigh in misses: a third each for the first [CHEAP_SKIPS_PER_DAY], one each after. */
+        fun skipWeight(skips: Int): Double = missThirds(0, skips).toDouble() / SKIPS_PER_MISS
 
         /**
          * Sessions an N-a-week quest needs in the week containing [date], prorated when it only
@@ -938,7 +963,7 @@ class Ledger private constructor(
                 // What the day earns comes from its share done. A pause day still pays for what was
                 // done (worked out before its count is dropped below), but is never judged.
                 val earnShare = Leveling.doneShare(judgedCount, settledMisses + honestMisses, skips)
-                // What pays XP: a skip earns nothing (it still costs only a third of a miss in losses).
+                // What pays XP: a skip earns nothing (in losses the first two cost a third of a miss).
                 // A snooze is owed (and paid) tomorrow, so today it sits in the paid count undone:
                 // it can't lift today's share, and the day can't be perfect.
                 val paidShare = Leveling.paidShare(judgedCount + snoozes, settledMisses + honestMisses, skips + snoozes)
@@ -994,7 +1019,8 @@ class Ledger private constructor(
                 val heatAtStart = heat
                 val open = rows.count { it.due && !it.skipped && !it.snoozed }
                 val redemption = if (rules.redemption && !pausedDay && heatAtStart >= rules.redemptionFromHeat && open > 0) {
-                    Redemption(minOf(rules.redemptionQuests, open), rows.count { it.due && it.complete }, rules.redemptionCool)
+                    Redemption(rules.redemptionNeeded(rows.count { it.due && !it.snoozed }, open),
+                        rows.count { it.due && it.complete }, rules.redemptionCool)
                 } else null
 
                 // The day's heat, relative to how much it asked: see heatFor. The skips' part is
@@ -1002,10 +1028,12 @@ class Ledger private constructor(
                 val dayHeat = heatFor(settledMisses, skips, judgedCount)
                 val skipHeat = heatFor(0, skips, judgedCount)
 
-                // What the night burns off: a perfect day or any work, a met redemption, the fade.
+                // What the night burns off: a perfect or strong day, a met redemption, the fade. A day
+                // below strong cools only by the fade, so small daily slips build up instead of
+                // vanishing under any bit of work.
                 val cooling = when {
                     perfect -> HEAT_COOL_PERFECT
-                    rows.any { it.progress > 0 } -> HEAT_COOL_ACTIVE
+                    share != null && share >= Leveling.STRONG_SHARE - 1e-9 -> HEAT_COOL_STRONG
                     else -> 0
                 } + (if (redemption?.met == true) redemption.coolsBy else 0) + rules.dailyDecay
                 // A banked shield takes a day below the safe line: its misses and its XP loss. Skips

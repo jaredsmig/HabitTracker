@@ -1,6 +1,8 @@
 package com.breakingbadhabits.core
 
 import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -75,8 +77,8 @@ data class PenaltyRules(
     /** At or above [redemptionFromHeat], a day offers a redemption quest. */
     val redemption: Boolean,
     val redemptionFromHeat: Int,
-    /** Quests to finish that day (fewer if fewer are due). */
-    val redemptionQuests: Int,
+    /** Share of the day's quests (snoozed ones aside) to finish that day, rounded up. */
+    val redemptionShare: Double,
     /** Extra heat burned at day end when it is met. */
     val redemptionCool: Int,
     /** A blank day (nothing done) loses this share of the current level's XP span. */
@@ -98,6 +100,17 @@ data class PenaltyRules(
 
     /** The XP tax at [level] as a whole percent: 25 for a 0.75 multiplier. */
     fun taxPercent(level: HeatLevel): Int = ((1.0 - xpMultiplier(level)) * 100).roundToInt()
+
+    /**
+     * Quests a redemption quest asks for: [redemptionShare] of the day's [quests] (snoozed ones
+     * aside), rounded up, but never more than the [open] ones left to do, and at least one.
+     */
+    fun redemptionNeeded(quests: Int, open: Int): Int =
+        ceil(quests * redemptionShare - 1e-9).toInt().coerceAtMost(open).coerceAtLeast(1)
+
+    /** The redemption ask in words: "half the day's quests". */
+    val redemptionAsk: String
+        get() = if (abs(redemptionShare - 0.5) < 1e-9) "half the day's quests" else "${pct(redemptionShare)} of the day's quests"
 
     /** The level's one-liner, with the tax that applies under these rules. */
     fun blurb(level: HeatLevel): String {
@@ -175,7 +188,7 @@ data class PenaltyRules(
             dailyDecay = 2,
             excuseMissingData = true,
             maxShields = 2, startShields = 1, strongDaysPerShield = 5, shieldWindow = 7,
-            redemption = true, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 20,
+            redemption = true, redemptionFromHeat = 50, redemptionShare = 0.5, redemptionCool = 20,
             decayShare = 1.0 / 4, safeShare = 0.60,
         )
 
@@ -186,7 +199,7 @@ data class PenaltyRules(
             dailyDecay = 2,
             excuseMissingData = true,
             maxShields = 1, startShields = 0, strongDaysPerShield = 7, shieldWindow = null,
-            redemption = true, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 20,
+            redemption = true, redemptionFromHeat = 50, redemptionShare = 0.5, redemptionCool = 20,
             decayShare = 1.0 / 3, safeShare = 0.75,
         )
 
@@ -197,7 +210,7 @@ data class PenaltyRules(
             dailyDecay = 0,
             excuseMissingData = false,
             maxShields = 0, startShields = 0, strongDaysPerShield = 0, shieldWindow = null,
-            redemption = false, redemptionFromHeat = 50, redemptionQuests = 5, redemptionCool = 0,
+            redemption = false, redemptionFromHeat = 50, redemptionShare = 0.5, redemptionCool = 0,
             decayShare = 1.0 / 2, safeShare = 0.90,
         )
 

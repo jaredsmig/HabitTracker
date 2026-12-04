@@ -39,7 +39,9 @@ class RelativeHeatTest {
         assertEquals(40, Ledger.heatFor(misses = 12, skips = 0, judged = 12))
         assertEquals(40, Ledger.heatFor(misses = 1, skips = 0, judged = 1))
         assertEquals(20, Ledger.heatFor(misses = 6, skips = 0, judged = 12))
-        assertEquals(13, Ledger.heatFor(misses = 0, skips = 12, judged = 12))
+        // Two skips at a third, ten at a full miss: 40 × (2/3 + 10) / 12.
+        assertEquals(36, Ledger.heatFor(misses = 0, skips = 12, judged = 12))
+        assertEquals(1, Ledger.heatFor(misses = 0, skips = 1, judged = 12))
         assertEquals(3, Ledger.heatFor(misses = 1, skips = 0, judged = 12))
         assertEquals(0, Ledger.heatFor(misses = 0, skips = 0, judged = 0))
         assertEquals(0, Ledger.heatFor(misses = 0, skips = 0, judged = 12))
@@ -61,18 +63,49 @@ class RelativeHeatTest {
         assertEquals(12, day.heatJudged)
         assertEquals(6, day.heatMisses)
         assertEquals(20, Ledger.heatFor(day.heatMisses, day.heatSkips, day.heatJudged))
-        // The work done cools 5 the same night.
-        assertEquals(20 - Ledger.HEAT_COOL_ACTIVE, l.heat)
+        // Half done is not a strong day: the work cools nothing.
+        assertEquals(20, l.heat)
     }
 
-    @Test fun `a skip weighs a third of a miss`() {
-        // All twelve skipped: a third of a blank day.
-        assertEquals(13, ledger(twelve, marks = skip(1L..12L, mon), today = tue).heat)
-        // Three skipped, nine missed: 40 × (9 + 3/3) / 12 = 33.
-        assertEquals(33, ledger(twelve, marks = skip(1L..3L, mon), today = tue).heat)
-        // Three skipped, nine done: 40 × (3/3) / 12 = 3, which the work then cools away.
+    @Test fun `the first two skips weigh a third of a miss, the rest a full one`() {
+        // Two skipped, ten done: 40 × (2/3) / 12 = 2, and the strong day cools it away.
+        val twoSkips = ledger(twelve, done(3L..12L, mon), today = tue, marks = skip(1L..2L, mon))
+        assertEquals(2, Ledger.heatFor(0, 2, 12))
+        assertEquals(0, twoSkips.heat)
+        // Three skipped, nine done: 40 × (2/3 + 1) / 12 = 6.
         val mostlyDone = ledger(twelve, done(4L..12L, mon), today = tue, marks = skip(1L..3L, mon)).day(mon)!!
-        assertEquals(3, Ledger.heatFor(mostlyDone.heatMisses, mostlyDone.heatSkips, mostlyDone.heatJudged))
+        assertEquals(6, Ledger.heatFor(mostlyDone.heatMisses, mostlyDone.heatSkips, mostlyDone.heatJudged))
+        // Three skipped, nine missed: 40 × (9 + 2/3 + 1) / 12 = 36.
+        assertEquals(36, ledger(twelve, marks = skip(1L..3L, mon), today = tue).heat)
+        // All twelve skipped is nearly a blank day: 40 × (2/3 + 10) / 12 = 36.
+        assertEquals(36, ledger(twelve, marks = skip(1L..12L, mon), today = tue).heat)
+    }
+
+    @Test fun `skip weight in thirds`() {
+        assertEquals(0, Ledger.missThirds(0, 0))
+        assertEquals(1, Ledger.missThirds(0, 1))
+        assertEquals(2, Ledger.missThirds(0, 2))
+        assertEquals(5, Ledger.missThirds(0, 3))
+        assertEquals(11, Ledger.missThirds(2, 3))
+        assertEquals(2.0 / 3, Ledger.skipWeight(2), 1e-9)
+        assertEquals(2.0 / 3 + 2, Ledger.skipWeight(4), 1e-9)
+    }
+
+    @Test fun `coasting on skips is not a safe day`() {
+        // Four done, eleven skipped: (15 − 2/3 − 9) / 15 = 36% done, well under any safe line.
+        assertEquals(16.0 / 45, Leveling.doneShare(15, 0, 11)!!, 1e-9)
+        // Under the old rule it was (15 − 11/3) / 15 = 76%, enough to lose nothing.
+        assertTrue(Leveling.doneShare(15, 0, 11)!! < PenaltyRules.COOK.safeShare)
+    }
+
+    @Test fun `only a strong day cools for its work`() {
+        // Eleven of twelve done (92%): strong, cools 5.
+        val strong = ledger(twelve, done(2L..12L, mon), today = tue)
+        assertEquals(maxOf(0, Ledger.heatFor(1, 0, 12) - Ledger.HEAT_COOL_STRONG), strong.heat)
+        // Ten of twelve (83%): not strong, its 7 heat stays.
+        val weaker = ledger(twelve, done(3L..12L, mon), today = tue)
+        assertEquals(Ledger.heatFor(2, 0, 12), weaker.heat)
+        assertEquals(7, weaker.heat)
     }
 
     @Test fun `a day with nothing judged adds nothing`() {
@@ -114,12 +147,12 @@ class RelativeHeatTest {
         val today = ledger(twelve, today = mon)
         assertEquals(today.heat + today.pendingHeat, ledger(twelve, today = tue).heat)
 
-        // With three skipped: their 3 shows at once, the other 30 waits for midnight.
+        // With three skipped (two cheap, one full): their 6 shows at once, the other 30 waits.
         val marks = skip(1L..3L, mon)
         val skipped = ledger(twelve, today = mon, marks = marks)
-        assertEquals(3, skipped.heat)
+        assertEquals(6, skipped.heat)
         assertEquals(30, skipped.pendingHeat)
-        assertEquals(33, ledger(twelve, today = tue, marks = marks).heat)
+        assertEquals(36, ledger(twelve, today = tue, marks = marks).heat)
     }
 
     @Test fun `a sliding quest adds no pending heat until its next day`() {

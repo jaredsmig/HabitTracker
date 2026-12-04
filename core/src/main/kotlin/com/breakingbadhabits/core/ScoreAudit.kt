@@ -34,7 +34,7 @@ data class DayAudit(
     val judged: Int,
     val missed: Int,
     val skipped: Int,
-    /** The share done that losses are judged on, 0..1 (a skip counts a third). Null when nothing was judged. */
+    /** The share done that losses are judged on, 0..1 (the first two skips count a third, more count whole). Null when nothing was judged. */
     val doneShare: Double?,
     /** The share the day pays XP on, 0..1: skips and snoozes count as not done. */
     val paidShare: Double? = doneShare,
@@ -65,7 +65,7 @@ data class DayAudit(
     val heatAdded: Int,
     /** Heat a spent shield kept off: the misses' part. */
     val heatSaved: Int,
-    /** What the night burned off: a perfect day or any work, a met redemption, the daily fade. 0 for today. */
+    /** What the night burned off: a perfect or strong day, a met redemption, the daily fade. 0 for today. */
     val heatCooled: Int,
     /** Reaching a milestone wiped heat to 0. */
     val heatWiped: Boolean,

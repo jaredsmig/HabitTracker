@@ -62,7 +62,10 @@ internal fun DayAuditMath(day: DayAudit) {
         } else {
             Line("Judged", "${day.judged}")
             if (day.missed > 0) Line("Missed", "−${day.missed}", Bbh.Danger)
-            if (day.skipped > 0) Line("Skipped (a third each)", "−${day.skipped}/3", Bbh.Warning)
+            if (day.skipped > 0) Line(
+                if (day.skipped <= Ledger.CHEAP_SKIPS_PER_DAY) "Skipped (a third each)" else "Skipped (first ${Ledger.CHEAP_SKIPS_PER_DAY} a third, rest full)",
+                "−${DayWorth.number(Ledger.skipWeight(day.skipped))}", Bbh.Warning,
+            )
             Line("Done share (for losses)", percent(share), Bbh.Crystal, bold = true)
         }
     }
@@ -94,7 +97,7 @@ internal fun DayAuditMath(day: DayAudit) {
         Line("Start of day", "${day.heatBefore}")
         if (worth != null && day.judged > 0) {
             Line("A blank day ${Ledger.HEAT_FOR_BLANK_DAY} ÷ ${day.judged} judged",
-                "${DayWorth.number(worth.heatPerMiss)} a miss · ${DayWorth.number(worth.heatPerSkip)} a skip")
+                "${DayWorth.number(worth.heatPerMiss)} a miss · ${DayWorth.number(worth.heatPerMiss / Ledger.SKIPS_PER_MISS)} a cheap skip")
         }
         Line(if (day.finished) "Added for misses and skips" else "Added for skips", "+${day.heatAdded}",
             if (day.heatAdded > 0) Bbh.Danger else Bbh.Text)

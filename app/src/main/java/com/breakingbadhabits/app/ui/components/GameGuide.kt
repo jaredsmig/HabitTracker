@@ -58,8 +58,10 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "Heat depends on how much of the day you missed, not on how many quests you have: " +
                     "missing everything due adds ${Ledger.HEAT_FOR_BLANK_DAY}, missing half adds " +
                     "${Ledger.heatFor(misses = 1, skips = 0, judged = 2)}. On a 12-quest day one miss adds " +
-                    "${Ledger.heatFor(misses = 1, skips = 0, judged = 12)}. A skip costs a third of a miss. " +
-                    "A perfect day removes ${Ledger.HEAT_COOL_PERFECT}; any work at all removes ${Ledger.HEAT_COOL_ACTIVE}. " +
+                    "${Ledger.heatFor(misses = 1, skips = 0, judged = 12)}. Your first ${Ledger.CHEAP_SKIPS_PER_DAY} skips " +
+                    "a day cost a third of a miss each; every skip after that costs a full miss. A perfect day " +
+                    "removes ${Ledger.HEAT_COOL_PERFECT}; a strong day (${pct(Leveling.STRONG_SHARE)}+ done) removes " +
+                    "${Ledger.HEAT_COOL_STRONG}; a weaker day removes nothing. " +
                     (if (rules.dailyDecay > 0) "It also fades by ${rules.dailyDecay} a day on its own. " else "") +
                     "Below ${HeatLevel.HOT.min} nothing happens. From ${HeatLevel.HOT.min} you earn " +
                     "${rules.taxPercent(HeatLevel.HOT)}% less XP, from ${HeatLevel.WANTED.min} you earn " +
@@ -98,7 +100,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                 }
                 if (rules.redemption) {
                     Section("Redemption", "When heat is ${rules.redemptionFromHeat} or more, the day offers a " +
-                        "redemption quest: finish ${rules.redemptionQuests} quests that day (fewer if fewer are due) " +
+                        "redemption quest: finish ${rules.redemptionAsk} that day (snoozed ones aside, rounded up) " +
                         "and ${rules.redemptionCool} extra heat burns off that night.")
                 }
                 Section("Logging always wins", "Check off Food diary complete once the whole day is in Cronometer " +
@@ -112,7 +114,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "paused day: no heat either way, no XP lost, no broken streaks, no shield used. Quests you " +
                     "check off still pay XP.")
                 Section("Skip, snooze and move", "Drag a quest left: past the first mark it says Skip, with the heat " +
-                    "it adds (a third of a miss; the streak pauses, no XP). Daily quests only skip. A quest on set days " +
+                    "it adds (a third of a miss for your first ${Ledger.CHEAP_SKIPS_PER_DAY} a day, a full miss after; the streak pauses, no XP). Daily quests only skip. A quest on set days " +
                     "either must be done that day (garbage: not done is a miss; its detail view has Move to tomorrow " +
                     "for a holiday, at no cost) or can slide until next time (laundry: it waits at no cost until its " +
                     "next day, then counts as one miss; drag further for Snooze, which hides it till tomorrow). " +
@@ -135,7 +137,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
 private fun xpText(): String =
     "A day pays for the share of it you did, not for how many quests it had. Everything due done is a good " +
         "day: ${Leveling.GOOD_DAY_XP} XP. 70% done pays ${Leveling.dayXp(0.7)}. Ten quests or fifty, a good " +
-        "day pays the same, so adding quests never earns more. A skip earns no XP but costs only a third of a miss. Perfect day: " +
+        "day pays the same, so adding quests never earns more. A skip earns no XP; the first ${Ledger.CHEAP_SKIPS_PER_DAY} a day cost only a third of a miss. Perfect day: " +
         "+${Leveling.PERFECT_BONUS}, the only bonus. Targets are just measures; milestones pay their own " +
         "one-off reward. Heat can tax what a day pays (see Heat), and a weak day can lose XP (see Missed days)."
 

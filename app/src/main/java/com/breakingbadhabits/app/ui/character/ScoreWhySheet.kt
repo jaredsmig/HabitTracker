@@ -98,7 +98,8 @@ private fun HeatPart(ledger: Ledger, day: DayAudit?, isToday: Boolean) {
         Big("A blank day = +${Ledger.HEAT_FOR_BLANK_DAY} heat", "max ${Ledger.HEAT_MAX}")
         if (worth != null && worth.judged > 0) {
             Fact("Each miss", "+${DayWorth.number(worth.heatPerMiss)}", Bbh.Danger)
-            Fact("Each skip (a third)", "+${DayWorth.number(worth.heatPerSkip)}", Bbh.Warning)
+            Fact(if (worth.cheapSkipsLeft > 0) "Next skip (a third, ${worth.cheapSkipsLeft} cheap left)" else "Next skip (a full miss)",
+                "+${DayWorth.number(worth.heatPerSkip)}", Bbh.Warning)
             Fact("Done or snoozed", "0", Bbh.Success)
         }
         val level = ledger.heatLevel
@@ -108,7 +109,7 @@ private fun HeatPart(ledger: Ledger, day: DayAudit?, isToday: Boolean) {
         }
         if (isToday) {
             if (ledger.pendingHeat > 0) Fact("Tonight if open ones stay undone", "+${ledger.pendingHeat}", Bbh.Hazmat)
-            Small("A perfect day cools ${Ledger.HEAT_COOL_PERFECT}, any work cools ${Ledger.HEAT_COOL_ACTIVE}" +
+            Small("A perfect day cools ${Ledger.HEAT_COOL_PERFECT}, a strong day (${(Leveling.STRONG_SHARE * 100).roundToInt()}%+) cools ${Ledger.HEAT_COOL_STRONG}" +
                 if (ledger.rules.dailyDecay > 0) ", and it fades ${ledger.rules.dailyDecay} a night." else ".")
             if (ledger.tonightLoss > 0) {
                 Fact("XP lost tonight as it stands", "−${auditWhole(ledger.tonightLoss)}", Bbh.Danger)
