@@ -194,11 +194,31 @@ class ForgivingHeatTest {
         // Wednesday: five done, five missed, half the day: 20.
         val l = ledger(habits, all(1L..5L, wed), today = thu)
         val quest = l.day(wed)!!.redemption!!
-        assertEquals(forgiving.redemptionQuests, quest.needed)
+        // Half of ten quests.
+        assertEquals(5, quest.needed)
         assertTrue(quest.met)
-        val expected = start + Ledger.HEAT_FOR_BLANK_DAY / 2 - Ledger.HEAT_COOL_ACTIVE -
+        // Half done is not a strong day: no cooling for the work, only redemption and the fade.
+        val expected = start + Ledger.HEAT_FOR_BLANK_DAY / 2 -
             forgiving.redemptionCool - forgiving.dailyDecay
         assertEquals(expected, l.heat)
+    }
+
+    @Test fun `redemption asks for half the day's quests, rounded up`() {
+        assertEquals(8, forgiving.redemptionNeeded(quests = 15, open = 15))
+        assertEquals(5, forgiving.redemptionNeeded(quests = 10, open = 10))
+        assertEquals(1, forgiving.redemptionNeeded(quests = 1, open = 1))
+        // Never more than are left to do (skipped ones can't be finished).
+        assertEquals(3, forgiving.redemptionNeeded(quests = 15, open = 3))
+        assertEquals("half the day's quests", forgiving.redemptionAsk)
+    }
+
+    @Test fun `with many quests the redemption quest asks for more than five`() {
+        val habits = (1L..16L).map { habit(it) }
+        // Two blank days to run hot, then Wednesday with five done: not enough of sixteen.
+        val l = ledger(habits, all(1L..5L, wed), today = thu)
+        val quest = l.day(wed)!!.redemption!!
+        assertEquals(8, quest.needed)
+        assertTrue(!quest.met)
     }
 
     @Test fun `the redemption quest shows progress while the day is still open`() {
@@ -209,11 +229,11 @@ class ForgivingHeatTest {
         assertFalse(quest.met)
     }
 
-    @Test fun `it never asks for more quests than the day has`() {
+    @Test fun `a small day asks for half of it`() {
         val habits = listOf(habit(1), habit(2))
-        // Four blank days: (40 − 2) a day passes 50 by Wednesday.
+        // Four blank days: (40 − 2) a day passes 50 by Wednesday. Half of two is one.
         val l = ledger(habits, today = fri)
-        assertEquals(2, l.day(fri)!!.redemption!!.needed)
+        assertEquals(1, l.day(fri)!!.redemption!!.needed)
     }
 
     @Test fun `no redemption when cool, when paused, or under classic`() {

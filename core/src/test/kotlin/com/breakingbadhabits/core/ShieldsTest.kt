@@ -140,8 +140,8 @@ class ShieldsTest {
     @Test fun `a safe day with misses keeps its shield and pays its heat`() {
         val l = ledger(teacher, 7, 10)
         assertFalse(l.day(mon)!!.shieldUsed)
-        // 3 of 10 missed: 12 heat, less the night's cooling for a day with work in it.
-        assertEquals(Ledger.heatFor(3, 0, 10) - Ledger.HEAT_COOL_ACTIVE - teacher.dailyDecay, l.day(day(1))!!.heatAtStart)
+        // 3 of 10 missed: 12 heat. 70% isn't strong, so only the fade cools it.
+        assertEquals(Ledger.heatFor(3, 0, 10) - teacher.dailyDecay, l.day(day(1))!!.heatAtStart)
     }
 
     @Test fun `a shield takes the loss, the heat and the broken streaks`() {
@@ -162,12 +162,12 @@ class ShieldsTest {
 
     @Test fun `a shield doesn't cover skip heat`() {
         val marks = (6L..10L).map { DayMark(it, mon, MarkKind.SKIP) }
-        // 5 skipped, 5 missed: (10 − 5 − 5/3) / 10 = 33% done, below the teacher's line.
+        // 5 skipped, 5 missed: (10 − 5 − (2/3 + 3)) / 10 = 13% done, below the teacher's line.
         val l = Ledger.compute(ten, emptyList(), emptyMap(), mon, day(1), marks, rules = teacher)
         assertTrue(l.day(mon)!!.shieldUsed)
-        // The misses' heat is taken; the skips' (7) is not. Then the night's fade.
+        // The misses' heat is taken; the skips' (15: two cheap, three full) is not. Then the fade.
         assertEquals(Ledger.heatFor(0, 5, 10) - teacher.dailyDecay, l.heat)
-        assertEquals(5, l.heat)
+        assertEquals(13, l.heat)
     }
 
     @Test fun `today shows a shield would be spent, so tonight loses nothing`() {

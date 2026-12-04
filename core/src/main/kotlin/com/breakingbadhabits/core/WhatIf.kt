@@ -110,7 +110,8 @@ object WhatIf {
  *  - A day pays [Leveling.GOOD_DAY_XP] when everything counted is done, so each of the
  *    [paidCount] quests is worth [xpEach]. More quests never pay more; each one is a smaller slice.
  *  - A day where everything counted is missed adds [Ledger.HEAT_FOR_BLANK_DAY] heat, so each miss
- *    adds [heatPerMiss] and each skip a third of that.
+ *    adds [heatPerMiss]. The day's first two skips add a third of that each, later ones a full
+ *    miss ([Ledger.missThirds]); [heatPerSkip] is what the next skip adds.
  */
 data class DayWorth(
     /** Occurrences the day's XP is split over: the quests that count today (snoozes too). */
@@ -121,6 +122,8 @@ data class DayWorth(
     val judged: Int,
     /** The heat tax on the day's XP, as a whole percent (0 when cool). */
     val taxPercent: Int,
+    /** Occurrences skipped so far: past [Ledger.CHEAP_SKIPS_PER_DAY], a skip costs a full miss. */
+    val skipped: Int = 0,
 ) {
     val fullDayXp: Int get() = Leveling.GOOD_DAY_XP
     val perfectBonus: Int get() = Leveling.PERFECT_BONUS
@@ -131,8 +134,11 @@ data class DayWorth(
     /** Heat one miss adds tonight. */
     val heatPerMiss: Double get() = if (judged <= 0) 0.0 else Ledger.HEAT_FOR_BLANK_DAY.toDouble() / judged
 
-    /** Heat one skip adds: a third of a miss. */
-    val heatPerSkip: Double get() = heatPerMiss / Ledger.SKIPS_PER_MISS
+    /** Heat the next skip adds: a third of a miss while the day's cheap skips last, then a full miss. */
+    val heatPerSkip: Double get() = heatPerMiss * (Ledger.skipWeight(skipped + 1) - Ledger.skipWeight(skipped))
+
+    /** Cheap skips left today, at a third of a miss each. */
+    val cheapSkipsLeft: Int get() = (Ledger.CHEAP_SKIPS_PER_DAY - skipped).coerceAtLeast(0)
 
     companion object {
         /** Null when the day asked nothing (nothing to split). */
@@ -140,7 +146,7 @@ data class DayWorth(
             val paid = day.judged + day.snoozed
             if (paid <= 0) return null
             val share = day.paidShare ?: 0.0
-            return DayWorth(paid, (share * paid).roundToInt(), day.judged, day.taxPercent)
+            return DayWorth(paid, (share * paid).roundToInt(), day.judged, day.taxPercent, day.skipped)
         }
 
         /** "12.5", "20", "1.7": a per-quest figure, to a tenth, without a trailing ".0". */
