@@ -1,5 +1,7 @@
 package com.breakingbadhabits.app.ui.character
 
+import com.breakingbadhabits.app.util.GameClock
+import com.breakingbadhabits.core.DayEnd
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +44,7 @@ private fun percent(share: Double): String = "${Math.round(share * 100)}%"
 internal fun DayAuditMath(day: DayAudit) {
     Spacer(Modifier.height(Space.xxs))
     if (!day.finished) {
-        Note("Today isn't over. Misses, cooling and any XP loss are worked out at midnight; this is the day so far.")
+        Note("Today isn't over. Misses, cooling and any XP loss are worked out at ${DayEnd.label(GameClock.dayEndHour)}; this is the day so far.")
     }
     if (day.paused) Note("A pause day: nothing is judged, so no heat and no loss. What you did still pays.")
 

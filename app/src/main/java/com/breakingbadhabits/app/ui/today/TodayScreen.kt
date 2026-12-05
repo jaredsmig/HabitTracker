@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.breakingbadhabits.app.data.settings.TodaySort
@@ -225,7 +226,7 @@ fun TodayScreen(
             draggedId = null
         }
         val ledger = ui.game?.ledger
-        val today = LocalDate.now()
+        val today = GameClock.today()
         val future = ui.date.isAfter(today)
 
         // Pull down from the top of the list to sync, like the sync icon.
@@ -528,7 +529,7 @@ fun TodayScreen(
     }
 
     if (limitOpen) {
-        val today = LocalDate.now()
+        val today = GameClock.today()
         DayLimitDialog(
             current = ui.game?.health?.get(today)?.typedCalories,
             onSet = { text -> vm.setDayCalories(today, text).also { ok -> if (ok) limitOpen = false } },
@@ -614,7 +615,7 @@ internal fun xpSource(event: SystemEvent.Progress): String? {
 }
 
 private fun dayTitle(date: LocalDate): String {
-    val today = LocalDate.now()
+    val today = GameClock.today()
     val label = when (date) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"

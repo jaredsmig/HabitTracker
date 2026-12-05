@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data
 
+import com.breakingbadhabits.app.util.GameClock
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
@@ -62,11 +63,11 @@ class HabitRepository @Inject constructor(
     private val settings: SettingsRepository,
     private val lift: LiftRepository,
 ) {
-    /** Bumped when the app comes back to the foreground, so the game notices midnight. */
-    private val today = MutableStateFlow(LocalDate.now())
+    /** Bumped when the app comes back to the foreground, so the game notices the day ending (4am by default). */
+    private val today = MutableStateFlow(GameClock.today())
 
     fun refreshToday() {
-        today.value = LocalDate.now()
+        today.value = GameClock.today()
     }
 
     private data class Inputs(
@@ -217,7 +218,7 @@ class HabitRepository @Inject constructor(
      */
     suspend fun switchYnabToHandOnce() {
         if (!AppChannel.isLab && settings.ynabHandDone()) return
-        val today = LocalDate.now()
+        val today = GameClock.today()
         db.habits().all().map { it.toHabit() }.filter(YnabByHand::needsSwitch).forEach { save(YnabByHand.switched(it, today)) }
         if (!AppChannel.isLab) settings.markYnabHandDone()
     }

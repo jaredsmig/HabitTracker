@@ -2,11 +2,15 @@ package com.breakingbadhabits.app.ui.settings.sections
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,15 +31,18 @@ import com.breakingbadhabits.app.ui.components.SystemPanel
 import com.breakingbadhabits.app.ui.settings.SettingsViewModel
 import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.app.ui.components.InfoTip
 import com.breakingbadhabits.core.HeatLevel
 import androidx.compose.ui.Alignment
 
-/** Game rules: the difficulty, pausing, and the guide to how it all works. */
+/** Game rules: the difficulty, when the day ends, pausing, and the guide to how it all works. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GameRulesSection(vm: SettingsViewModel) {
     val difficulty by vm.difficulty.collectAsStateWithLifecycle()
+    val dayEnd by vm.dayEndHour.collectAsStateWithLifecycle()
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
 
@@ -52,6 +59,26 @@ fun GameRulesSection(vm: SettingsViewModel) {
                 onClick = { vm.setDifficulty(tier) },
                 info = tier.blurb,
             )
+        }
+    }
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "DAY ENDS AT",
+        info = "Until this hour it's still the day before: a check-off, a snack, steps or a workout " +
+            "at 1am count for last night, and misses and heat are worked out at this hour, not at midnight.",
+    ) {
+        Text(
+            "Today ends at ${DayEnd.label(dayEnd)}.",
+            style = BbhType.BodySmall, color = Bbh.Muted,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DayEnd.HOURS.forEach { h ->
+                FilterChip(
+                    selected = dayEnd == h,
+                    onClick = { vm.setDayEndHour(h) },
+                    label = { Text(DayEnd.label(h)) },
+                )
+            }
         }
     }
 

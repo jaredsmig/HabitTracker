@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.milestones
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -213,11 +214,11 @@ fun MilestoneDetailScreen(
     }
     if (extending) {
         DueDateDialog(
-            initial = LocalDate.now().plusDays(30),
+            initial = GameClock.today().plusDays(30),
             onDismiss = { extending = false },
             onPick = { date ->
                 extending = false
-                if (date.isAfter(LocalDate.now())) vm.extend(date, onOpen)
+                if (date.isAfter(GameClock.today())) vm.extend(date, onOpen)
             },
         )
     }

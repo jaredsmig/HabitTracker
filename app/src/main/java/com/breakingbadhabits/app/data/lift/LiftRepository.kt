@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.lift
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.room.withTransaction
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.ExerciseEntity
@@ -130,8 +131,9 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
      * The per-day facts a "Workout logged" quest reads: finished workouts with a checked set, by
      * the day they started. Only changes when those do, so typing a weight doesn't replay the game.
      */
-    val liftDays: Flow<Map<LocalDate, LiftDay>> = workouts
-        .map { all -> Lifting.days(all.map { it.toCore() }, ZoneId.systemDefault()) }
+    val liftDays: Flow<Map<LocalDate, LiftDay>> = combine(workouts, GameClock.hour) { all, hour ->
+        Lifting.days(all.map { it.toCore() }, ZoneId.systemDefault(), hour)
+    }
         .distinctUntilChanged()
 
     /**

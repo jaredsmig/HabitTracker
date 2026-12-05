@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.milestones
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -72,7 +73,7 @@ class MilestoneDetailViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MilestoneDetailUi())
 
     fun addEntry(value: Double) {
-        viewModelScope.launch { milestones.setEntry(id, LocalDate.now(), value) }
+        viewModelScope.launch { milestones.setEntry(id, GameClock.today(), value) }
     }
 
     fun removeEntry(entry: MilestoneEntry) {
@@ -90,7 +91,7 @@ class MilestoneDetailViewModel @Inject constructor(
     fun extend(newDue: LocalDate, onCreated: (Long) -> Unit) {
         val missed = ui.value.status ?: return
         viewModelScope.launch {
-            onCreated(milestones.save(Milestones.extend(missed, LocalDate.now(), newDue)))
+            onCreated(milestones.save(Milestones.extend(missed, GameClock.today(), newDue)))
         }
     }
 }

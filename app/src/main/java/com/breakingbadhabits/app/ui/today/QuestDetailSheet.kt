@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -114,7 +115,7 @@ fun QuestDetailSheet(
         scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss(); then() }
     }
 
-    val today = LocalDate.now()
+    val today = GameClock.today()
     val future = date.isAfter(today)
     val isToday = date == today
     val parked = row.skipped || row.snoozed

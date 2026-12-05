@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.vitals
 
+import com.breakingbadhabits.app.util.GameClock
 import com.breakingbadhabits.app.ui.today.UpcomingSheet
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
@@ -199,7 +200,7 @@ fun VitalsScreen(
             }
         }
 
-        val today = days.firstOrNull { it.date == LocalDate.now() }
+        val today = days.firstOrNull { it.date == GameClock.today() }
         SystemPanel(Modifier.fillMaxWidth(), title = "TODAY") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 StatTile(today?.steps?.let { "%,d".format(it) } ?: "—", "Steps", Modifier.weight(1f), color = Bbh.Primary)

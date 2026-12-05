@@ -140,6 +140,14 @@ class LiftingTest {
         assertEquals(LiftDay(1, setOf(7L)), days[day])
     }
 
+    @Test fun `a workout started before the day ends counts for the night before`() {
+        val day = LocalDate.of(2026, 11, 30)
+        val oneAm = day.plusDays(1).atTime(1, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val ws = listOf(workout(1, oneAm, set(135.0, 5)))
+        assertEquals(setOf(day), Lifting.days(ws, ZoneOffset.UTC, dayEndHour = 4).keys)
+        assertEquals(setOf(day.plusDays(1)), Lifting.days(ws, ZoneOffset.UTC).keys)
+    }
+
     @Test fun `weights print without trailing zeros`() {
         assertEquals("185", Lifting.formatWeight(185.0))
         assertEquals("187.5", Lifting.formatWeight(187.5))

@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.settings
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -206,7 +207,7 @@ private fun remindersSummary(r: ReminderSettings?): String = when {
 
 private fun rulesSummary(difficulty: Difficulty, pausedUntil: LocalDate?): String = difficulty.title + " · " + when {
     pausedUntil == null -> "not paused"
-    pausedUntil == LocalDate.now() -> "paused today"
+    pausedUntil == GameClock.today() -> "paused today"
     else -> "paused until " + pausedUntil.format(DateTimeFormatter.ofPattern("MMM d"))
 }
 

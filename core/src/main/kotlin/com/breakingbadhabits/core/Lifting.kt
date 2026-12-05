@@ -197,12 +197,12 @@ object Lifting {
     }
 
     /**
-     * Finished workouts with at least one checked set, by the day they started (in [zone]).
-     * This is what a "Workout logged" quest reads.
+     * Finished workouts with at least one checked set, by the day they started (in [zone], with
+     * the day ending at [dayEndHour], see [DayEnd]). This is what a "Workout logged" quest reads.
      */
-    fun days(workouts: List<LiftWorkout>, zone: ZoneId): Map<LocalDate, LiftDay> =
+    fun days(workouts: List<LiftWorkout>, zone: ZoneId, dayEndHour: Int = 0): Map<LocalDate, LiftDay> =
         workouts.filter { w -> w.finished && w.sets.any { it.done } }
-            .groupBy { Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate() }
+            .groupBy { DayEnd.dateOf(Instant.ofEpochMilli(it.startedAt), zone, dayEndHour) }
             .mapValues { (_, ws) -> LiftDay(ws.size, ws.mapNotNull { it.routineId }.toSet()) }
 
     /** "185", "187.5", "22.25": no trailing zeros. */

@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -278,7 +279,7 @@ fun QuestRow(
                 verticalArrangement = Arrangement.spacedBy(Space.xxs),
             ) {
                 val due = row.habit.dueOn?.takeIf { row.habit.schedule is Schedule.UntilDone && !row.complete }
-                val overdue = due != null && QuickTask.isOverdue(due, LocalDate.now())
+                val overdue = due != null && QuickTask.isOverdue(due, GameClock.today())
                 val warn = row.lateFor != null || row.carried
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(subline(row, skipHeat), style = BbhType.Caption, color = when {
@@ -312,7 +313,7 @@ fun QuestRow(
 }
 
 /** The short line under a quest's name: what's special about today, or how often it's due. */
-fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = LocalDate.now()): String = when {
+fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = GameClock.today()): String = when {
     row.notNeeded && row.weekTarget != null -> "○ not needed today · done this ${row.period}"
     row.notOwed && row.weekTarget != null -> "✓ done this ${row.period}"
     row.notNeeded && row.habit.autoRule is AutoRule.BudgetClean -> "○ not needed today · nothing came in"

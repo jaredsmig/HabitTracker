@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.health
 
+import com.breakingbadhabits.app.util.GameClock
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
@@ -187,8 +188,10 @@ class HealthConnectManager @Inject constructor(
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val start = today.minusDays(days - 1)
-        val startTime = start.atStartOfDay()
-        val endTime = today.plusDays(1).atStartOfDay()
+        // Days end at the hour set in Settings (4am by default), so a 1am snack counts for the
+        // night before: every day here runs from that hour to the same hour next day.
+        val startTime = GameClock.startOf(start)
+        val endTime = GameClock.startOf(today.plusDays(1))
         val instantRange = TimeRangeFilter.between(startTime.atZone(zone).toInstant(), endTime.atZone(zone).toInstant())
 
         return runCatching {
@@ -226,7 +229,7 @@ class HealthConnectManager @Inject constructor(
             if (has(NutritionRecord::class)) {
                 val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, instantRange)).records
                 _todayFood.value = meals
-                    .filter { it.startTime.atZone(zone).toLocalDate() == today }
+                    .filter { GameClock.dateOf(it.startTime, zone) == today }
                     .sortedBy { it.startTime }
                     .map { r ->
                         FoodEntry(
@@ -241,7 +244,7 @@ class HealthConnectManager @Inject constructor(
                     val t = r.startTime.atZone(zone).toLocalTime()
                     return NutritionEntry(t.hour * 60 + t.minute, r.name, r.energy?.inKilocalories)
                 }
-                _recentNames.value = Supplements.nameSuggestions(meals.map { it.startTime.atZone(zone).toLocalDate() to entry(it) })
+                _recentNames.value = Supplements.nameSuggestions(meals.map { GameClock.dateOf(it.startTime, zone) to entry(it) })
                 // The vitamin quests: only whether each matched and when is kept, never the names.
                 val watched = runCatching {
                     db.habits().all().map { HabitCodec.decodeAutoRule(it.autoRule) }
@@ -249,7 +252,7 @@ class HealthConnectManager @Inject constructor(
                 }.getOrDefault(emptyList())
                 val watchedKeys = watched.map { it.key }.toSet()
                 val stored = db.healthDays().all().associate { it.date to it.toHealthDay().supplementsAt }
-                val byDate = meals.groupBy { it.startTime.atZone(zone).toLocalDate() }
+                val byDate = meals.groupBy { GameClock.dateOf(it.startTime, zone) }
                 byDay.keys.toList().forEach { date ->
                     val records = byDate[date].orEmpty()
                     val current = byDay.getValue(date)
@@ -265,7 +268,7 @@ class HealthConnectManager @Inject constructor(
 
             if (has(WeightRecord::class)) {
                 val weights = client.readRecords(ReadRecordsRequest(WeightRecord::class, instantRange)).records
-                weights.groupBy { it.time.atZone(zone).toLocalDate() }.forEach { (date, records) ->
+                weights.groupBy { GameClock.dateOf(it.time, zone) }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
                     byDay[date] = current.copy(weightLb = records.maxBy { it.time }.weight.inPounds)
                 }
@@ -273,7 +276,7 @@ class HealthConnectManager @Inject constructor(
 
             if (has(ExerciseSessionRecord::class)) {
                 val sessions = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, instantRange)).records
-                sessions.groupBy { it.startTime.atZone(zone).toLocalDate() }.forEach { (date, records) ->
+                sessions.groupBy { GameClock.dateOf(it.startTime, zone) }.forEach { (date, records) ->
                     val current = byDay[date] ?: return@forEach
                     byDay[date] = current.copy(
                         exercises = records.map { kindOf(it.exerciseType) }.toSet(),

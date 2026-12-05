@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.settings
 
+import com.breakingbadhabits.app.util.GameClock
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -13,6 +14,7 @@ import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
+import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Reminders
@@ -104,6 +106,7 @@ class SettingsRepository @Inject constructor(
         val nudgeSentOn = stringPreferencesKey("nudge_sent_on")
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         val ynabHandDone = booleanPreferencesKey("ynab_hand_done")
+        val dayEndHour = intPreferencesKey("day_end_hour")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
         val difficulty = stringPreferencesKey("difficulty")
@@ -195,17 +198,17 @@ class SettingsRepository @Inject constructor(
 
     /** Pause from today through [until]. Replaces any pause already running. */
     suspend fun pauseUntil(until: LocalDate) {
-        val today = LocalDate.now()
+        val today = GameClock.today()
         setPausedDays(Pause.resume(pausedDays.first(), today) + Pause.range(today, until))
     }
 
     suspend fun resumeFromPause() {
-        setPausedDays(Pause.resume(pausedDays.first(), LocalDate.now()))
+        setPausedDays(Pause.resume(pausedDays.first(), GameClock.today()))
     }
 
     /** Pause or unpause one day still to come (the Coming up sheet). Today and earlier are left alone. */
     suspend fun setDayPaused(date: LocalDate, pause: Boolean) {
-        setPausedDays(Pause.planDay(pausedDays.first(), date, pause, LocalDate.now()))
+        setPausedDays(Pause.planDay(pausedDays.first(), date, pause, GameClock.today()))
     }
 
     /** The overspent-category count from the latest YNAB check, and the day it was taken. */
@@ -275,6 +278,16 @@ class SettingsRepository @Inject constructor(
 
     suspend fun markYnabHandDone() {
         context.dataStore.edit { it[Keys.ynabHandDone] = true }
+    }
+
+    /**
+     * The hour the day ends (core DayEnd): 0 is midnight, 4am when never set. Until then the
+     * clock still belongs to the day before. Game data: it decides which day a tap counts for.
+     */
+    val dayEndHour: Flow<Int> = context.dataStore.data.map { DayEnd.clamp(it[Keys.dayEndHour] ?: DayEnd.DEFAULT_HOUR) }
+
+    suspend fun setDayEndHour(hour: Int) {
+        context.dataStore.edit { it[Keys.dayEndHour] = DayEnd.clamp(hour) }
     }
 
     suspend fun markDiaryRenameDone() {
@@ -430,7 +443,7 @@ class SettingsRepository @Inject constructor(
 
     /** First day the game counts — set once, on first launch. Days before it can't build heat. */
     val trackingSince: Flow<LocalDate> = context.dataStore.data.map { prefs ->
-        prefs[Keys.trackingSince]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
+        prefs[Keys.trackingSince]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: GameClock.today()
     }
 
     suspend fun trackingSinceOrNull(): LocalDate? =

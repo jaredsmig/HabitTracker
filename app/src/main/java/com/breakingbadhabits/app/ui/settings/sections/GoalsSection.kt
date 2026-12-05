@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.settings.sections
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -97,7 +98,7 @@ fun GoalsSection(vm: SettingsViewModel, onMilestones: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TargetEditor(t: Target, history: Map<LocalDate, HealthDay>, vm: SettingsViewModel) {
-    val today = LocalDate.now()
+    val today = GameClock.today()
     val down = t.kind.atMost
     // The calorie target always shows its choices (Off is one of them); the others only when on.
     val showModes = down || t.enabled

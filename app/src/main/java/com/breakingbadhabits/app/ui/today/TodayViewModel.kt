@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.util.GameClock
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -56,7 +57,7 @@ import javax.inject.Inject
 
 data class TodayUi(
     val game: GameState? = null,
-    val date: LocalDate = LocalDate.now(),
+    val date: LocalDate = GameClock.today(),
     val rows: List<HabitDay> = emptyList(),
     /** Every row for the day, finished ones included even while they're hidden: the detail view reads these. */
     val allRows: List<HabitDay> = emptyList(),
@@ -148,7 +149,7 @@ class TodayViewModel @Inject constructor(
     val editing: LocalDate? = handle.get<String>("date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
     /** The day the screen shows: the one being edited, or today as the replay sees it. */
-    private fun shownDate(): LocalDate = editing ?: lastGame?.ledger?.today ?: LocalDate.now()
+    private fun shownDate(): LocalDate = editing ?: lastGame?.ledger?.today ?: GameClock.today()
 
     val popupStyle: StateFlow<PopupStyle> =
         settingsRepo.popupStyle.stateIn(viewModelScope, SharingStarted.Eagerly, PopupStyle.SYSTEM_CARD)
@@ -286,7 +287,7 @@ class TodayViewModel @Inject constructor(
     fun addQuickTask(name: String, emoji: String, due: LocalDate?) {
         val clean = name.trim()
         if (clean.isEmpty()) return
-        val today = LocalDate.now()
+        val today = GameClock.today()
         viewModelScope.launch {
             repo.save(Habit(id = 0, name = clean, emoji = emoji, schedule = Schedule.UntilDone, createdOn = today,
                 // Never in the past: the picker doesn't offer it, and this keeps it so.
@@ -567,7 +568,7 @@ class TodayViewModel @Inject constructor(
     /** Tap: one more, or back to zero once it's complete — the way Finch's check works. */
     fun tap(row: HabitDay) {
         val date = shownDate()
-        if (date.isAfter(LocalDate.now()) || row.skipped || row.snoozed) return
+        if (date.isAfter(GameClock.today()) || row.skipped || row.snoozed) return
         // Automatic quests complete from their data, never from a tap.
         if (!row.habit.checkableByHand) return
         // The food diary can only be checked once Cronometer has sent some food with calories.
@@ -595,7 +596,7 @@ class TodayViewModel @Inject constructor(
         // "Categorize & cover" by hand: today's check only goes through if YNAB is clear right now.
         // A past day being edited can't be looked at again, so it isn't asked.
         val budget = row.habit.autoRule as? AutoRule.BudgetClean
-        if (budget != null && budget.byHand(date) && date == LocalDate.now() && row.progress < row.target) {
+        if (budget != null && budget.byHand(date) && date == GameClock.today() && row.progress < row.target) {
             viewModelScope.launch {
                 _linkError.trySend("Checking YNAB…")
                 ynab.sync(force = true)
@@ -627,7 +628,7 @@ class TodayViewModel @Inject constructor(
         pending = row
         // The time of day of this tap, for the usual-time order. Only today's: a tap on a past
         // day being edited says nothing about when it was done, so that keeps its old time.
-        val minute = if (date == LocalDate.now()) LocalTime.now().let { it.hour * 60 + it.minute } else null
+        val minute = if (date == GameClock.today()) LocalTime.now().let { it.hour * 60 + it.minute } else null
         viewModelScope.launch {
             val before = repo.checkin(row.habit.id, date)
             lastUndo = { repo.restoreCheckin(row.habit.id, date, before) }
@@ -638,7 +639,7 @@ class TodayViewModel @Inject constructor(
     /** Swipe right on a finished quest: clear its hand checks, with the popup's Undo to put them back. */
     fun uncheck(row: HabitDay) {
         val date = shownDate()
-        if (date.isAfter(LocalDate.now()) || row.manual <= 0) return
+        if (date.isAfter(GameClock.today()) || row.manual <= 0) return
         pending = row
         viewModelScope.launch {
             val before = repo.checkin(row.habit.id, date)
