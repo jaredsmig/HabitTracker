@@ -5,12 +5,16 @@ import android.content.Context
 import android.net.Uri
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.BuildConfig
+import androidx.room.withTransaction
 import com.breakingbadhabits.app.data.db.BbhDatabase
+import com.breakingbadhabits.app.data.db.CheckinEntity
 import com.breakingbadhabits.app.data.db.toEntity
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.StarterHabits
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,8 +53,31 @@ class Bootstrapper @Inject constructor(
             if (settings.trackingSinceOrNull() == null) settings.setTrackingSince(today)
             if (AppChannel.isLab) LabSeed.STARTER_LIST else LabSeed.NOT_LAB
         }
+        runCatching { moveLateTapsOnce() }
         done = result
         result
+    }
+
+    /**
+     * Once: the night the day moved to 4am (Dec 4 into Dec 5, 2026), check-ins the older app
+     * filed under Dec 5 because they were tapped after midnight go back to Dec 4, where the new
+     * rule puts them. Only that one date: older history stays as it is, and later late-night
+     * taps are already filed under the right day.
+     */
+    private suspend fun moveLateTapsOnce() = withContext(Dispatchers.IO) {
+        if (settings.lateTapsMoved()) return@withContext
+        val hour = settings.dayEndHour.first()
+        val taps = db.checkins().all().mapNotNull { c ->
+            runCatching { LocalDate.parse(c.date) }.getOrNull()
+                ?.takeIf { it == SWITCH_NIGHT || it == SWITCH_NIGHT.plusDays(1) }
+                ?.let { DayEnd.Tap(c.habitId, it, c.count, c.doneAtMinute) }
+        }
+        val moves = DayEnd.carryBack(taps, hour, since = SWITCH_NIGHT.plusDays(1))
+        if (!moves.isEmpty) db.withTransaction {
+            moves.remove.forEach { (habit, date) -> db.checkins().delete(habit, date.toString()) }
+            db.checkins().upsertAll(moves.write.map { CheckinEntity(it.habitId, it.date.toString(), it.count, it.minute) })
+        }
+        settings.markLateTapsMoved()
     }
 
     private suspend fun importFromRealApp(): Boolean = runCatching {
@@ -63,3 +90,6 @@ class Bootstrapper @Inject constructor(
         true
     }.getOrDefault(false)
 }
+
+/** The last day that ended at midnight: its after-midnight taps were filed under the next date. */
+private val SWITCH_NIGHT: LocalDate = LocalDate.of(2026, 12, 4)

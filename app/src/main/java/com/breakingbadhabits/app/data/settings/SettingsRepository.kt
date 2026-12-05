@@ -107,6 +107,7 @@ class SettingsRepository @Inject constructor(
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         val ynabHandDone = booleanPreferencesKey("ynab_hand_done")
         val dayEndHour = intPreferencesKey("day_end_hour")
+        val lateTapsMoved = booleanPreferencesKey("late_taps_moved")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
         val difficulty = stringPreferencesKey("difficulty")
@@ -288,6 +289,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setDayEndHour(hour: Int) {
         context.dataStore.edit { it[Keys.dayEndHour] = DayEnd.clamp(hour) }
+    }
+
+    /** True once the older app's after-midnight check-ins were moved to the night before (core DayEnd.carryBack). */
+    suspend fun lateTapsMoved(): Boolean = context.dataStore.data.first()[Keys.lateTapsMoved] ?: false
+
+    suspend fun markLateTapsMoved() {
+        context.dataStore.edit { it[Keys.lateTapsMoved] = true }
     }
 
     suspend fun markDiaryRenameDone() {

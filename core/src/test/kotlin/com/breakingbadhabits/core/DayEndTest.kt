@@ -40,4 +40,36 @@ class DayEndTest {
         assertEquals("midnight", DayEnd.label(0))
         assertEquals("4am", DayEnd.label(4))
     }
+
+    private fun tap(habit: Long, date: LocalDate, count: Int = 1, minute: Int? = null) = DayEnd.Tap(habit, date, count, minute)
+
+    @Test fun lateTapsMoveBackADay() {
+        val m = DayEnd.carryBack(listOf(tap(1, d, minute = 60)), 4, d.minusDays(1))
+        assertEquals(listOf(1L to d), m.remove)
+        assertEquals(listOf(tap(1, d.minusDays(1), minute = 60)), m.write)
+    }
+
+    @Test fun lateTapsAddToTheNightBefore() {
+        val m = DayEnd.carryBack(listOf(tap(1, d.minusDays(1), 1, 8 * 60), tap(1, d, 1, 30)), 4, d.minusDays(1))
+        assertEquals(listOf(1L to d), m.remove)
+        assertEquals(listOf(tap(1, d.minusDays(1), 2, 30)), m.write)
+    }
+
+    @Test fun daytimeEditedAndOlderTapsStay() {
+        val m = DayEnd.carryBack(
+            listOf(tap(1, d, minute = 4 * 60), tap(2, d, minute = null), tap(3, d.minusDays(2), minute = 60)),
+            4, d.minusDays(1),
+        )
+        assertEquals(true, m.isEmpty)
+    }
+
+    @Test fun nightsInARowEachMoveOnce() {
+        val m = DayEnd.carryBack(listOf(tap(1, d, minute = 60), tap(1, d.minusDays(1), minute = 90)), 4, d.minusDays(1))
+        assertEquals(listOf(1L to d), m.remove)
+        assertEquals(setOf(tap(1, d.minusDays(1), minute = 60), tap(1, d.minusDays(2), minute = 90)), m.write.toSet())
+    }
+
+    @Test fun midnightMovesNothing() {
+        assertEquals(true, DayEnd.carryBack(listOf(tap(1, d, minute = 60)), 0, d.minusDays(1)).isEmpty)
+    }
 }
