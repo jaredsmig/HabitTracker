@@ -42,14 +42,14 @@ object Reminders {
         val left = open(day)
         if (left.isEmpty()) return null
         val atRisk = left.count { it.strict }
-        val body = if (atRisk > 0) "Heat rises at midnight." else "No heat at stake tonight."
+        val body = if (atRisk > 0) "Heat rises tonight." else "No heat at stake tonight."
         return Message("[SYSTEM] ${quests(left.size)} left", body)
     }
 
     /**
-     * Evening, with the stakes: the heat midnight would add and how many more quests keep the
+     * Evening, with the stakes: the heat the day's end would add and how many more quests keep the
      * level (or the banked shield). Reads the same numbers the replay will use tonight, so the
-     * reminder can't promise something midnight won't do. Null when nothing is left.
+     * reminder can't promise something the day's end won't do. Null when nothing is left.
      */
     fun evening(ledger: Ledger): Message? {
         val day = ledger.day(ledger.today)
@@ -69,7 +69,7 @@ object Reminders {
             shieldCovers -> parts += "Your shield covers tonight. Finish ${more(toSafe)} to keep it."
             toSafe > 0 -> parts += "Finish ${more(toSafe)} to lose no XP tonight."
         }
-        if (heat > 0) parts.add(0, "+$heat heat at midnight, less with each one you finish.")
+        if (heat > 0) parts.add(0, "+$heat heat tonight, less with each one you finish.")
         if (parts.isEmpty()) parts += if (left.any { it.strict }) "No XP lost tonight." else "No heat at stake tonight."
         return Message(title, parts.joinToString(" "))
     }
@@ -123,11 +123,11 @@ object Reminders {
                 xpLine ?: "No XP lost tonight either.",
             ).joinToString(" ")
             toCool != null -> "Finish ${more(toCool)} to keep heat down tonight" to listOfNotNull(
-                "Otherwise heat goes up $rise at midnight.",
+                "Otherwise heat goes up $rise tonight.",
                 if (xpLine != null && toSafe <= toCool && !shielded(ledger)) "That keeps your XP too." else xpLine,
             ).joinToString(" ")
             else -> "Heat goes up tonight" to
-                "+$rise at midnight. Each quest you finish makes it less."
+                "+$rise tonight. Each quest you finish makes it less."
         }
         return Card(title, body, done, total, urgent = toCool != 0 && rise > 0, classic = classic)
     }
@@ -153,9 +153,9 @@ object Reminders {
 
     /**
      * How many more of today's open quests you'd have to tick to keep heat from going up at
-     * midnight: 0 when it won't anyway, null when ticking every hand quest still leaves it up
+     * the day's end: 0 when it won't anyway, null when ticking every hand quest still leaves it up
      * (something automatic is open). Worked out by replaying the day with quests ticked, so it
-     * is the number midnight will actually use, cooling and shields included. Quests are ticked
+     * is the number the day's end will actually use, cooling and shields included. Quests are ticked
      * in the order the day lists them; each counts once.
      */
     fun toKeepHeatDown(replay: Replay, base: Ledger): Int? {
@@ -196,7 +196,7 @@ object Reminders {
     /** A streak this long or longer is worth naming. */
     const val NUDGE_MIN_STREAK = 2
 
-    /** A streak that midnight would break: fixed-schedule quests only, since flexible ones don't break daily. */
+    /** A streak the day's end would break: fixed-schedule quests only, since flexible ones don't break daily. */
     private fun atRisk(h: HabitDay): Int = if (h.strict) h.streak else 0
 
     /**
@@ -205,7 +205,7 @@ object Reminders {
      *  1. Late: still open, and [nowMinute] is at least [NUDGE_GRACE_MINUTES] past its usual time
      *     ([usual], from [UsualTime]). The one highest on Today's list wins: the earliest usual
      *     time, or with [manualOrder] (you dragged your own order) the first in the day's order.
-     *     "You're usually done by 7:40am. Your 4-day streak ends at midnight."
+     *     "You're usually done by 7:40am. Your 4-day streak ends tonight."
      *  2. Streak: from halfway between [startMinute] and [endMinute], an open fixed-schedule
      *     quest with no usual time yet and a streak of at least [NUDGE_MIN_STREAK] (the longest).
      *     A quest with a usual time is only ever named once it's late, never ahead of its time.
@@ -234,7 +234,7 @@ object Reminders {
         if (late != null) {
             val streak = atRisk(late)
             val body = "You're usually done by ${UsualTime.format(usual[late.habit.id]!!)}." +
-                if (streak >= NUDGE_MIN_STREAK) " Your $streak-day streak ends at midnight." else ""
+                if (streak >= NUDGE_MIN_STREAK) " Your $streak-day streak ends tonight." else ""
             return nudgeCard(late, body, done, total, urgent = streak >= NUDGE_MIN_STREAK)
         }
 
@@ -242,7 +242,7 @@ object Reminders {
         if (now < half) return null
         val streaky = left.filter { it.habit.id !in usual && atRisk(it) >= NUDGE_MIN_STREAK }
             .maxByOrNull { atRisk(it) } ?: return null
-        val body = "${atRisk(streaky)}-day streak on the line. It ends at midnight if this stays open."
+        val body = "${atRisk(streaky)}-day streak on the line. It ends tonight if this stays open."
         return nudgeCard(streaky, body, done, total, urgent = true)
     }
 
@@ -270,9 +270,9 @@ object Reminders {
 
     /** A made-up nudge for "Send a test notification" when nothing real is late. */
     val sampleNudge = Card(
-        "🧾 Categorize spending", "You're usually done by 9:10am. Your 4-day streak ends at midnight.", 2, 7,
+        "🧾 Categorize spending", "You're usually done by 9:10am. Your 4-day streak ends tonight.", 2, 7,
         urgent = true,
-        classic = Message("[SYSTEM] Categorize spending", "You're usually done by 9:10am. Your 4-day streak ends at midnight."),
+        classic = Message("[SYSTEM] Categorize spending", "You're usually done by 9:10am. Your 4-day streak ends tonight."),
     )
 
     /** Made-up reminders for "Send a test notification" on a day with nothing left to remind about. */
@@ -281,8 +281,8 @@ object Reminders {
         classic = Message("[SYSTEM] Daily quests available", "5 quests today."),
     )
     val sampleEvening = Card(
-        "Finish 3 more to keep heat down tonight", "Otherwise heat goes up 12 at midnight. That keeps your XP too.", 4, 9, urgent = true,
-        classic = Message("[SYSTEM] 5 quests left", "+16 heat at midnight, less with each one you finish. Finish 2 more to lose no XP tonight."),
+        "Finish 3 more to keep heat down tonight", "Otherwise heat goes up 12 tonight. That keeps your XP too.", 4, 9, urgent = true,
+        classic = Message("[SYSTEM] 5 quests left", "+16 heat tonight, less with each one you finish. Finish 2 more to lose no XP tonight."),
     )
 
     private fun clamp(minutesOfDay: Int) = minutesOfDay.coerceIn(0, 24 * 60 - 1)

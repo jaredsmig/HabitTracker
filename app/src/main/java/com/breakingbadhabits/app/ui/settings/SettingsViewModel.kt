@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.settings
 
+import com.breakingbadhabits.app.util.GameClock
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -34,6 +35,7 @@ import com.breakingbadhabits.core.Habit
 import com.breakingbadhabits.core.MilestoneState
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Pause
+import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Schedule
 import com.breakingbadhabits.core.Stat
@@ -119,7 +121,7 @@ class SettingsViewModel @Inject constructor(
             habits.save(
                 Habit(
                     id = 0, name = name, emoji = emoji, schedule = schedule, stat = Stat.DISCIPLINE,
-                    autoRule = rule, createdOn = LocalDate.now(),
+                    autoRule = rule, createdOn = GameClock.today(),
                     link = "app:com.youneedabudget.evergreen.app|https://app.ynab.com",
                 ),
             )
@@ -139,9 +141,17 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setDifficulty(difficulty) }
     }
 
+    /** When the day ends: 0 is midnight, 4am by default (core DayEnd). */
+    val dayEndHour: StateFlow<Int> =
+        settings.dayEndHour.stateIn(viewModelScope, SharingStarted.Eagerly, DayEnd.DEFAULT_HOUR)
+
+    fun setDayEndHour(hour: Int) {
+        viewModelScope.launch { settings.setDayEndHour(hour) }
+    }
+
     /** The last day of the pause running today, or null when not paused. */
     val pausedUntil: StateFlow<LocalDate?> = settings.pausedDays
-        .map { Pause.until(it, LocalDate.now()) }
+        .map { Pause.until(it, GameClock.today()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun pause(until: LocalDate) { viewModelScope.launch { settings.pauseUntil(until) } }
@@ -228,7 +238,7 @@ class SettingsViewModel @Inject constructor(
             if (!current.enabled) updateTarget(kind) { it.copy(enabled = true) }
             return
         }
-        val today = LocalDate.now()
+        val today = GameClock.today()
         updateTarget(kind) { Targets.choose(it, mode, today, healthHistory.value).copy(enabled = true) }
     }
 
@@ -263,7 +273,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setPanelFrame(frame) }
     }
 
-    fun backupFileName() = "breaking-bad-habits-${LocalDate.now()}.json"
+    fun backupFileName() = "breaking-bad-habits-${GameClock.today()}.json"
 
     fun export(uri: Uri) {
         viewModelScope.launch {

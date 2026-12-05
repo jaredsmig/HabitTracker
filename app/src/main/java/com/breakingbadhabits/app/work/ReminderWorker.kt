@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.work
 
+import com.breakingbadhabits.app.util.GameClock
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -53,7 +54,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     private suspend fun nudge(deps: WorkerDeps, settings: ReminderSettings) {
-        val today = LocalDate.now()
+        val today = GameClock.today()
         var sent = runCatching { deps.settings().nudgeSentOn.first() == today }.getOrDefault(false)
         if (!sent) runCatching {
             val now = LocalTime.now().let { it.hour * 60 + it.minute }

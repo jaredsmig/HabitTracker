@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.lift
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,7 +48,7 @@ import java.util.Locale
 /** "Mon, Nov 30" for a workout's start, plus the year when it isn't this year. */
 fun workoutDate(epochMillis: Long): String {
     val d = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate()
-    val pattern = if (d.year == LocalDate.now().year) "EEE, MMM d" else "EEE, MMM d, yyyy"
+    val pattern = if (d.year == GameClock.today().year) "EEE, MMM d" else "EEE, MMM d, yyyy"
     return d.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
 }
 

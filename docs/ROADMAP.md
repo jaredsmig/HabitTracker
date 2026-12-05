@@ -127,6 +127,11 @@ at a time.
   channel's video list is public, so it's cached in a file and refreshed at most weekly; recent
   picks (public video ids) sit in plain DataStore.
 - Pianote opens Musora's app (`com.drumeo`): Pianote's own Android app left the Play Store in 2024.
+- The day ends at 4am (asked for by the owner), changeable in Settings → Game rules → Day ends at
+  (midnight to 6am; DataStore, and in snapshots). Until then it's still the day before, for
+  everything: check-offs, Health Connect (steps, food, vitamins, weight, workouts), Lift workouts
+  and app screen time. Misses, heat and cooling are judged at that hour. Going forward only: past
+  check-ins were not moved. YNAB reconcile dates have no time, so they stay as YNAB gives them.
 - Today's order: open quests go by the time you usually check them off (median of the last 30
   days of hand check-ins, at least 3; before 4am counts as the night before), then quests with no
   times yet in your own order, then automatic quests. A drag keeps your own order (sortOrder plus a

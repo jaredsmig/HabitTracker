@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.settings.sections
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -269,7 +270,7 @@ private fun YnabPanel(vm: SettingsViewModel) {
                     YnabLine(
                         a.lastReconciled != null,
                         "\"${a.name}\" reconciled " + (a.lastReconciled?.let { d ->
-                            val days = java.time.temporal.ChronoUnit.DAYS.between(d, LocalDate.now())
+                            val days = java.time.temporal.ChronoUnit.DAYS.between(d, GameClock.today())
                             if (days == 0L) "today" else "$days day${if (days == 1L) "" else "s"} ago"
                         } ?: "never"),
                     )

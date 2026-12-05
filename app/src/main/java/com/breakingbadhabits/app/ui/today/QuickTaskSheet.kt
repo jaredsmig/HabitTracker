@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.today
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +67,7 @@ fun QuickTaskSheet(
     onDismiss: () -> Unit,
     yours: List<String> = emptyList(),
 ) {
-    val today = remember { LocalDate.now() }
+    val today = remember { GameClock.today() }
     var name by rememberSaveable { mutableStateOf("") }
     var due by remember { mutableStateOf<LocalDate?>(null) }
     // Follows the name until you pick one yourself.

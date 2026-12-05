@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.snapshot
 
+import com.breakingbadhabits.app.util.GameClock
 import android.content.Context
 import android.net.Uri
 import com.breakingbadhabits.app.AppChannel
@@ -43,7 +44,7 @@ class Bootstrapper @Inject constructor(
         val result = withContext(Dispatchers.IO) {
             if (db.habits().count() > 0) return@withContext if (AppChannel.isLab) LabSeed.REAL_PROGRESS else LabSeed.NOT_LAB
             if (AppChannel.isLab && importFromRealApp()) return@withContext LabSeed.REAL_PROGRESS
-            val today = LocalDate.now()
+            val today = GameClock.today()
             db.habits().insertAll(StarterHabits.list(today).map { it.toEntity() })
             if (settings.trackingSinceOrNull() == null) settings.setTrackingSince(today)
             if (AppChannel.isLab) LabSeed.STARTER_LIST else LabSeed.NOT_LAB

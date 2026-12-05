@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.util
 
+import com.breakingbadhabits.app.util.GameClock
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -41,8 +42,9 @@ object AppUsage {
         if (!hasAccess(context)) return null
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val zone = ZoneId.systemDefault()
-        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = minOf(date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), System.currentTimeMillis())
+        // The day as the game counts it: from the day-end hour to the same hour next day.
+        val start = GameClock.startOf(date).atZone(zone).toInstant().toEpochMilli()
+        val end = minOf(GameClock.startOf(date.plusDays(1)).atZone(zone).toInstant().toEpochMilli(), System.currentTimeMillis())
         if (end <= start) return 0
         val events = runCatching { usm.queryEvents(start, end) }.getOrNull() ?: return 0
         val event = UsageEvents.Event()

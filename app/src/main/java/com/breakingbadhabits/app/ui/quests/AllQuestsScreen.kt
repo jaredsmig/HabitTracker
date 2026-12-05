@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.quests
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,7 @@ class AllQuestsViewModel @Inject constructor(private val repo: HabitRepository) 
     /** Check a one-off off today, early: a far-off task you got to before it showed on Today. */
     fun checkOff(id: Long, target: Int) {
         val now = LocalTime.now()
-        viewModelScope.launch { repo.setCount(id, LocalDate.now(), target, now.hour * 60 + now.minute) }
+        viewModelScope.launch { repo.setCount(id, GameClock.today(), target, now.hour * 60 + now.minute) }
     }
 }
 

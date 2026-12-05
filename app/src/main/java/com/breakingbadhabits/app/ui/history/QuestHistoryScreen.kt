@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.history
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +68,7 @@ data class QuestHistoryUi(
     val loaded: Boolean = false,
     /** Null once loaded means the quest is gone. */
     val habit: Habit? = null,
-    val today: LocalDate = LocalDate.now(),
+    val today: LocalDate = GameClock.today(),
     /** Newest month first. */
     val months: List<QuestCalendar.Month> = emptyList(),
     val streak: Int = 0,

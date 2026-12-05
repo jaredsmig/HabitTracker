@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.milestones
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -67,8 +68,8 @@ data class MilestoneForm(
     val unit: String = MilestoneMeasure.WEIGHT.defaultUnit,
     val start: String = "",
     val target: String = "",
-    val startDate: LocalDate = LocalDate.now(),
-    val dueDate: LocalDate = LocalDate.now().plusDays(30),
+    val startDate: LocalDate = GameClock.today(),
+    val dueDate: LocalDate = GameClock.today().plusDays(30),
     val habitId: Long? = null,
     /** Kept as is for a continued milestone, whose reward is what the first one left unpaid. */
     val fixedReward: Long? = null,

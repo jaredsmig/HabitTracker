@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.edit
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -95,7 +96,7 @@ data class EditForm(
     val suppName: String = "",
     /** Lift quests only: the routine a workout must come from; null means any workout. */
     val liftRoutine: Long? = null,
-    val createdOn: LocalDate = LocalDate.now(),
+    val createdOn: LocalDate = GameClock.today(),
     val sortOrder: Int = 0,
     /** Until done only: the day it must be done by; null for none. */
     val dueOn: LocalDate? = null,
@@ -247,7 +248,7 @@ class EditHabitViewModel @Inject constructor(
             AutoKind.CALORIES -> AutoRule.CaloriesAtMost(f.autoNumber.toInt())
             AutoKind.EXERCISE -> AutoRule.Exercise(f.exercises)
             // Always a hand check now: an old automatic one switches from today when saved.
-            AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean(f.ynabHandFrom ?: LocalDate.now())
+            AutoKind.YNAB_CLEAN -> AutoRule.BudgetClean(f.ynabHandFrom ?: GameClock.today())
             AutoKind.YNAB_RECONCILED -> AutoRule.BudgetReconciled(f.reconAccounts)
             AutoKind.LIFT -> AutoRule.WorkoutLogged(f.liftRoutine)
             AutoKind.SUPPLEMENT -> AutoRule.SupplementLogged(f.suppName.trim())
@@ -261,7 +262,7 @@ class EditHabitViewModel @Inject constructor(
             target = if (auto == AutoRule.FoodDiaryComplete) 1 else f.target,
             stat = f.stat,
             autoRule = auto,
-            createdOn = if (f.id == 0L) LocalDate.now() else f.createdOn,
+            createdOn = if (f.id == 0L) GameClock.today() else f.createdOn,
             sortOrder = f.sortOrder,
             link = f.link,
             // A due date only means something on a one-off.

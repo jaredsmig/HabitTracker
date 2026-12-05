@@ -70,4 +70,9 @@ data class Snapshot(
      * and backups have false, and their rewards are resized once as they load.
      */
     val rewardsResized: Boolean = false,
+    /**
+     * The hour the day ends (core DayEnd), which decides which day a tap or a meal counts for.
+     * Older snapshots have none: then whatever is set here stays.
+     */
+    val dayEndHour: Int? = null,
 )

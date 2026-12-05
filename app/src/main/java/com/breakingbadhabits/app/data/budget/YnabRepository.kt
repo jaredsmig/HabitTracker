@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.budget
 
+import com.breakingbadhabits.app.util.GameClock
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.settings.SettingsRepository
@@ -196,7 +197,7 @@ class YnabRepository @Inject constructor(
             val plan = settings.ynabPlan.first()
             val planId = plan?.first ?: "last-used"
             val zone = ZoneId.systemDefault()
-            val today = LocalDate.now(zone)
+            val today = GameClock.today()
 
             val allOpen = json.decodeFromString(AccountsEnvelope.serializer(), getPlanPath(token, "/$planId/accounts"))
                 .data.accounts.filter { !it.closed && !it.deleted }

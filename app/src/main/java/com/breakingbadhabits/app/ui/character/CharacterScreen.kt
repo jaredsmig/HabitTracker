@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.character
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -81,7 +82,7 @@ class CharacterViewModel @Inject constructor(
 
     /** The last day of the pause running today, or null when not paused. */
     val pausedUntil: StateFlow<LocalDate?> = settings.pausedDays
-        .map { Pause.until(it, LocalDate.now()) }
+        .map { Pause.until(it, GameClock.today()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun pause(until: LocalDate) { viewModelScope.launch { settings.pauseUntil(until) } }

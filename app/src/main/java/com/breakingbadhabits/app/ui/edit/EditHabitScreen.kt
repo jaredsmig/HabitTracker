@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.edit
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
@@ -294,7 +295,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
             onPick = { icon -> vm.edit { it.copy(emoji = icon) }; pickIcon = false }, onDismiss = { pickIcon = false })
     }
     if (pickingDue) {
-        val today = remember { LocalDate.now() }
+        val today = remember { GameClock.today() }
         DueDateDialog(initial = f.dueOn ?: today.plusDays(2), today = today,
             onPick = { d -> vm.edit { it.copy(dueOn = d) }; pickingDue = false }, onDismiss = { pickingDue = false })
     }

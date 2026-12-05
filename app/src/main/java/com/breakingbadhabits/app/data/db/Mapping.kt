@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.data.db
 
+import com.breakingbadhabits.app.util.GameClock
 import com.breakingbadhabits.core.Checkin
 import com.breakingbadhabits.core.DayMark
 import com.breakingbadhabits.core.MarkKind
@@ -14,7 +15,7 @@ import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Supplements
 import java.time.LocalDate
 
-private fun date(iso: String): LocalDate = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.now())
+private fun date(iso: String): LocalDate = runCatching { LocalDate.parse(iso) }.getOrDefault(GameClock.today())
 
 fun HabitEntity.toHabit(): Habit {
     val rule = HabitCodec.decodeAutoRule(autoRule)

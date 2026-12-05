@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.components
 
+import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -44,7 +45,7 @@ fun PauseControl(
     modifier: Modifier = Modifier,
 ) {
     var picking by remember { mutableStateOf(false) }
-    val today = LocalDate.now()
+    val today = GameClock.today()
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (pausedUntil != null) {

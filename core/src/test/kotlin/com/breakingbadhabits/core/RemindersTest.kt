@@ -46,7 +46,7 @@ class RemindersTest {
     @Test fun `evening warns about heat when a fixed quest is undone`() {
         val e = Reminders.evening(day(listOf(habit(1), habit(2)), listOf(Checkin(1, mon, 1))))!!
         assertEquals("[SYSTEM] 1 quest left", e.title)
-        assertEquals("Heat rises at midnight.", e.body)
+        assertEquals("Heat rises tonight.", e.body)
     }
 
     @Test fun `skipped and snoozed quests are not nagged about`() {
@@ -121,11 +121,11 @@ class RemindersTest {
         val e = Reminders.evening(ten(5))!!
         assertEquals("[SYSTEM] 5 quests left", e.title)
         // 5 of 10 missed is half a blank day: +20. The Cook's safe line is 75%: 3 more.
-        assertEquals("+20 heat at midnight, less with each one you finish. Finish 3 more to lose no XP tonight.", e.body)
+        assertEquals("+20 heat tonight, less with each one you finish. Finish 3 more to lose no XP tonight.", e.body)
     }
 
     @Test fun `evening above the safe line only names the heat`() {
-        assertEquals("+4 heat at midnight, less with each one you finish.", Reminders.evening(ten(9))!!.body)
+        assertEquals("+4 heat tonight, less with each one you finish.", Reminders.evening(ten(9))!!.body)
     }
 
     @Test fun `evening with a banked shield says it covers tonight`() {
@@ -174,7 +174,7 @@ class RemindersTest {
     @Test fun `evening card keeps the stakes and is urgent when heat is coming`() {
         val c = Reminders.eveningCard(ten(5))!!
         assertEquals("5 quests left today", c.title)
-        assertEquals("+20 heat at midnight, less with each one you finish. Finish 3 more to lose no XP tonight.", c.body)
+        assertEquals("+20 heat tonight, less with each one you finish. Finish 3 more to lose no XP tonight.", c.body)
         assertEquals(5, c.done)
         assertEquals(10, c.total)
         assertTrue(c.urgent)
@@ -221,7 +221,7 @@ class RemindersTest {
     @Test fun `a quest past its usual time is named, with its streak`() {
         val n = Reminders.nudge(streaky(2, 4), mapOf(1L to 9 * 60 + 10), nowMinute = 9 * 60 + 40, startMinute = start, endMinute = end)!!
         assertEquals("⭐ Quest 1", n.title)
-        assertEquals("You're usually done by 9:10am. Your 4-day streak ends at midnight.", n.body)
+        assertEquals("You're usually done by 9:10am. Your 4-day streak ends tonight.", n.body)
         assertTrue(n.urgent)
         assertEquals("[SYSTEM] Quest 1", n.classic.title)
     }
@@ -265,7 +265,7 @@ class RemindersTest {
         val l = streaky(2, 6)
         assertNull(Reminders.nudge(l, emptyMap(), nowMinute = 13 * 60, startMinute = start, endMinute = end))
         val n = Reminders.nudge(l, emptyMap(), nowMinute = 14 * 60, startMinute = start, endMinute = end)!!
-        assertEquals("6-day streak on the line. It ends at midnight if this stays open.", n.body)
+        assertEquals("6-day streak on the line. It ends tonight if this stays open.", n.body)
     }
 
     @Test fun `no late quest and no streak means no nudge`() {
