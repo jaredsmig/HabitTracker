@@ -130,8 +130,10 @@ at a time.
 - The day ends at 4am (asked for by the owner), changeable in Settings → Game rules → Day ends at
   (midnight to 6am; DataStore, and in snapshots). Until then it's still the day before, for
   everything: check-offs, Health Connect (steps, food, vitamins, weight, workouts), Lift workouts
-  and app screen time. Misses, heat and cooling are judged at that hour. Going forward only: past
-  check-ins were not moved. YNAB reconcile dates have no time, so they stay as YNAB gives them.
+  and app screen time. Misses, heat and cooling are judged at that hour. Going forward only, with one
+  exception: hand check-ins the older app filed under Dec 5, 2026 for taps between midnight and
+  4am were moved once to Dec 4 (core `DayEnd.carryBack`). Health data needs no move: each sync
+  re-reads the last 14 days into 4am days. YNAB reconcile dates have no time, so they stay as YNAB gives them.
 - Today's order: open quests go by the time you usually check them off (median of the last 30
   days of hand check-ins, at least 3; before 4am counts as the night before), then quests with no
   times yet in your own order, then automatic quests. A drag keeps your own order (sortOrder plus a

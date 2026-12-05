@@ -33,4 +33,39 @@ object DayEnd {
         0 -> "midnight"
         else -> "${h}am"
     }
+
+    /** One hand check-in row: what was tapped for a quest on a day, and the clock minute of the last tap. */
+    data class Tap(val habitId: Long, val date: LocalDate, val count: Int, val minute: Int?)
+
+    /** What [carryBack] changes: rows to delete (habit id and date) and rows to write. */
+    data class Moves(val remove: List<Pair<Long, LocalDate>>, val write: List<Tap>) {
+        val isEmpty get() = remove.isEmpty() && write.isEmpty()
+    }
+
+    /**
+     * The switch to a later day end, once: check-ins tapped after midnight but before [hour] by
+     * the older app were filed under the new calendar day and belong to the night before. A
+     * row's [Tap.minute] is its last tap, and only taps made on the day itself have one, so a
+     * minute before [hour] means every tap in that row came after midnight. Only rows dated
+     * [since] or later move, back one day, adding their count to a row already there.
+     */
+    fun carryBack(taps: List<Tap>, hour: Int, since: LocalDate): Moves {
+        val cutoff = clamp(hour) * 60
+        val key = { t: Tap -> t.habitId to t.date }
+        val original = taps.associateBy(key)
+        val result = LinkedHashMap(original)
+        val late = taps.filter { t -> t.minute != null && t.minute < cutoff && !t.date.isBefore(since) }
+            .sortedBy { it.date }
+        for (t in late) {
+            result.remove(key(t))
+            val back = t.date.minusDays(1)
+            val there = result[t.habitId to back]
+            result[t.habitId to back] = there?.copy(count = there.count + t.count, minute = t.minute)
+                ?: t.copy(date = back)
+        }
+        return Moves(
+            remove = late.map(key).filter { it !in result },
+            write = result.values.filter { original[key(it)] != it },
+        )
+    }
 }
