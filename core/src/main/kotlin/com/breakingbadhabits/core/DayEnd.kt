@@ -25,6 +25,17 @@ object DayEnd {
     fun dateOf(instant: Instant, zone: ZoneId, hour: Int): LocalDate =
         dateOf(LocalDateTime.ofInstant(instant, zone), hour)
 
+    /**
+     * The day a nutrition entry belongs to. Cronometer sends an entry logged without a time
+     * stamped at exactly 12:00am of the day it was logged for, so that stamp keeps its calendar
+     * day; any other time follows [dateOf] (a real 1am snack counts for the night before).
+     */
+    fun nutritionDateOf(time: LocalDateTime, hour: Int): LocalDate =
+        if (time.toLocalTime() == java.time.LocalTime.MIDNIGHT) time.toLocalDate() else dateOf(time, hour)
+
+    fun nutritionDateOf(instant: Instant, zone: ZoneId, hour: Int): LocalDate =
+        nutritionDateOf(LocalDateTime.ofInstant(instant, zone), hour)
+
     /** The local clock reading when [date] begins. It ends where the next day begins. */
     fun startOf(date: LocalDate, hour: Int): LocalDateTime = date.atTime(clamp(hour), 0)
 
