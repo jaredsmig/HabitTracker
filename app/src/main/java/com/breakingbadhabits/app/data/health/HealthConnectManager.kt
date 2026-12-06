@@ -193,6 +193,9 @@ class HealthConnectManager @Inject constructor(
         val startTime = GameClock.startOf(start)
         val endTime = GameClock.startOf(today.plusDays(1))
         val instantRange = TimeRangeFilter.between(startTime.atZone(zone).toInstant(), endTime.atZone(zone).toInstant())
+        // Nutrition is read from the first day's 12:00am: Cronometer stamps an entry logged
+        // without a time at 12:00am of its day, and that stamp keeps its calendar day.
+        val nutritionRange = TimeRangeFilter.between(start.atStartOfDay(zone).toInstant(), endTime.atZone(zone).toInstant())
 
         return runCatching {
             val byDay = (0 until days).associate { start.plusDays(it) to HealthDay(start.plusDays(it)) }.toMutableMap()
@@ -203,7 +206,6 @@ class HealthConnectManager @Inject constructor(
             // aggregating, which reading raw records would not.
             val metrics = buildSet<AggregateMetric<*>> {
                 if (has(StepsRecord::class)) add(StepsRecord.COUNT_TOTAL)
-                if (has(NutritionRecord::class)) add(NutritionRecord.ENERGY_TOTAL)
                 if (has(ActiveCaloriesBurnedRecord::class)) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
             }
             if (metrics.isNotEmpty()) {
@@ -218,8 +220,6 @@ class HealthConnectManager @Inject constructor(
                     val current = byDay[date] ?: return@forEach
                     byDay[date] = current.copy(
                         steps = bucket.result[StepsRecord.COUNT_TOTAL],
-                        caloriesIn = bucket.result[NutritionRecord.ENERGY_TOTAL]?.inKilocalories
-                            ?.takeIf { it > 0.0 },
                         activeCalories = bucket.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]
                             ?.inKilocalories?.takeIf { it > 0.0 },
                     )
@@ -227,9 +227,9 @@ class HealthConnectManager @Inject constructor(
             }
 
             if (has(NutritionRecord::class)) {
-                val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, instantRange)).records
+                val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, nutritionRange)).records
                 _todayFood.value = meals
-                    .filter { GameClock.dateOf(it.startTime, zone) == today }
+                    .filter { GameClock.nutritionDateOf(it.startTime, zone) == GameClock.today() }
                     .sortedBy { it.startTime }
                     .map { r ->
                         FoodEntry(
@@ -244,7 +244,7 @@ class HealthConnectManager @Inject constructor(
                     val t = r.startTime.atZone(zone).toLocalTime()
                     return NutritionEntry(t.hour * 60 + t.minute, r.name, r.energy?.inKilocalories)
                 }
-                _recentNames.value = Supplements.nameSuggestions(meals.map { GameClock.dateOf(it.startTime, zone) to entry(it) })
+                _recentNames.value = Supplements.nameSuggestions(meals.map { GameClock.nutritionDateOf(it.startTime, zone) to entry(it) })
                 // The vitamin quests: only whether each matched and when is kept, never the names.
                 val watched = runCatching {
                     db.habits().all().map { HabitCodec.decodeAutoRule(it.autoRule) }
@@ -252,11 +252,14 @@ class HealthConnectManager @Inject constructor(
                 }.getOrDefault(emptyList())
                 val watchedKeys = watched.map { it.key }.toSet()
                 val stored = db.healthDays().all().associate { it.date to it.toHealthDay().supplementsAt }
-                val byDate = meals.groupBy { GameClock.dateOf(it.startTime, zone) }
+                val byDate = meals.groupBy { GameClock.nutritionDateOf(it.startTime, zone) }
                 byDay.keys.toList().forEach { date ->
                     val records = byDate[date].orEmpty()
                     val current = byDay.getValue(date)
                     byDay[date] = current.copy(
+                        // Summed here, not aggregated by Health Connect, so the 12:00am rule
+                        // above holds for calories too.
+                        caloriesIn = records.sumOf { it.energy?.inKilocalories ?: 0.0 }.takeIf { it > 0.0 },
                         mealsLogged = foodEntries(records),
                         supplementsAt = Supplements.merge(
                             stored[date.toString()], Supplements.firstMatches(records.map(::entry), watched),

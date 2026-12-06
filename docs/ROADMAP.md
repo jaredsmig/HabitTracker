@@ -134,6 +134,9 @@ at a time.
   exception: hand check-ins the older app filed under Dec 5, 2026 for taps between midnight and
   4am were moved once to Dec 4 (core `DayEnd.carryBack`). Health data needs no move: each sync
   re-reads the last 14 days into 4am days. YNAB reconcile dates have no time, so they stay as YNAB gives them.
+  One exception for food and vitamins: Cronometer stamps an entry logged without a time at exactly
+  12:00am of its day, so a nutrition entry stamped 12:00am keeps its calendar day (core
+  `DayEnd.nutritionDateOf`). Calories eaten are summed from the entries so the same rule holds.
 - Today's order: open quests go by the time you usually check them off (median of the last 30
   days of hand check-ins, at least 3; before 4am counts as the night before), then quests with no
   times yet in your own order, then automatic quests. A drag keeps your own order (sortOrder plus a

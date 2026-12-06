@@ -24,6 +24,15 @@ class DayEndTest {
         assertEquals(d.minusDays(1), DayEnd.dateOf(LocalDateTime.of(2026, 3, 9, 23, 59), 0))
     }
 
+    @Test fun aNutritionEntryStampedAtMidnightKeepsItsCalendarDay() {
+        // Cronometer stamps an entry with no time at 12:00am of the day it was logged for.
+        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(0, 0), 4))
+        // A real after-midnight snack still counts for the night before.
+        assertEquals(d.minusDays(1), DayEnd.nutritionDateOf(d.atTime(0, 1), 4))
+        assertEquals(d.minusDays(1), DayEnd.nutritionDateOf(d.atTime(1, 30), 4))
+        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(8, 0), 4))
+    }
+
     @Test fun hoursOutsideTheRangeAreClamped() {
         assertEquals(d.minusDays(1), DayEnd.dateOf(d.atTime(5, 0), 9)) // read as 6am
         assertEquals(d, DayEnd.dateOf(d.atTime(0, 0), -3)) // read as midnight
