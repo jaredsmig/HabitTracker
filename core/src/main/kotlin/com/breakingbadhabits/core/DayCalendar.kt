@@ -63,6 +63,8 @@ data class DayReport(
     val health: HealthDay?,
     /** Whether the food diary was marked complete; null when there is no Food diary complete quest. */
     val diaryComplete: Boolean?,
+    /** Why the day came out as it did, quest by quest. Null only when the replay has no such day. */
+    val breakdown: DayBreakdown? = null,
 )
 
 object DayCalendar {
@@ -153,6 +155,7 @@ object DayCalendar {
             audit = ledger.audit.firstOrNull { it.date == date },
             health = health[date],
             diaryComplete = day?.diaryComplete,
+            breakdown = DayBreakdown.of(ledger, date),
         )
     }
 }

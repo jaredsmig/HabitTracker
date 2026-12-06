@@ -36,9 +36,8 @@ internal fun auditSigned(n: Long): String = when {
 private fun percent(share: Double): String = "${Math.round(share * 100)}%"
 
 /**
- * One day's full math: quests, share done, XP, heat and shields, from its [DayAudit]. The score
- * audit shows it under an expanded day; the Day summary shows it for the day picked on the
- * Stats calendar. One composable, so the two can't drift apart.
+ * One day's full math: quests, share done, XP, heat and shields, from its [DayAudit]. The Day
+ * summary shows it folded away under "Show every number", for anyone who wants every line.
  */
 @Composable
 internal fun DayAuditMath(day: DayAudit) {

@@ -242,7 +242,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     )
                 }
             }
-            composable("character") { CharacterScreen() }
+            composable("character") { CharacterScreen(onEditDay = { date -> nav.navigate("day/$date") }) }
             composable("milestones") {
                 MilestonesScreen(
                     onBack = { nav.popBackStack() },

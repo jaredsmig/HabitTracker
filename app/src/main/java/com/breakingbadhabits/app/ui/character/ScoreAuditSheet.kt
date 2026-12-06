@@ -14,8 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,8 +39,12 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.app.ui.vitals.DaySummarySheet
 import com.breakingbadhabits.core.DayAudit
+import com.breakingbadhabits.core.DayCalendar
+import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Ledger
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val auditDay = DateTimeFormatter.ofPattern("EEE, MMM d")
@@ -49,15 +52,25 @@ private val auditDay = DateTimeFormatter.ofPattern("EEE, MMM d")
 
 /**
  * The score audit: every day the ledger replayed, newest first, one line each. Tap a day for
- * the full math: quests, share done, XP, heat and shields. The rows come from the same replay
- * as the totals ([Ledger.audit]), so they always add up to them.
+ * the Day summary, the same screen the Stats calendar opens: why the day came out as it did,
+ * quest by quest. The rows come from the same replay as the totals ([Ledger.audit]), so they
+ * always add up to them.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScoreAuditSheet(ledger: Ledger, onDismiss: () -> Unit) {
+fun ScoreAuditSheet(
+    ledger: Ledger,
+    health: Map<LocalDate, HealthDay>,
+    onEditDay: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val days = remember(ledger) { ledger.audit.asReversed() }
-    var open by remember { mutableStateOf(ledger.audit.lastOrNull()?.date) }
+    var open by remember { mutableStateOf<LocalDate?>(null) }
+    open?.let { date ->
+        val report = remember(ledger, health, date) { DayCalendar.report(ledger, health, date) }
+        DaySummarySheet(report, onEdit = { open = null; onEditDay(date) }, onDismiss = { open = null })
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
@@ -71,7 +84,7 @@ fun ScoreAuditSheet(ledger: Ledger, onDismiss: () -> Unit) {
         ) {
             item(key = "head") { AuditHeader(ledger, days.size) }
             items(days, key = { it.date.toEpochDay() }) { day ->
-                AuditRow(day, expanded = open == day.date, onToggle = { open = if (open == day.date) null else day.date })
+                AuditRow(day, onOpen = { open = day.date })
             }
         }
     }
@@ -85,7 +98,7 @@ private fun AuditHeader(ledger: Ledger, count: Int) {
             InfoTip(
                 "Nothing is stored but what you did. XP, level, heat and shields are worked out again from your " +
                     "history, one day at a time, oldest first. Each row here is one of those days, written down " +
-                    "while it was worked out, so the rows always add up to your totals. Tap a day to see its math.",
+                    "while it was worked out, so the rows always add up to your totals. Tap a day to see why.",
                 title = "Where the numbers come from",
             )
         }
@@ -108,14 +121,14 @@ private fun AuditHeader(ledger: Ledger, count: Int) {
     }
 }
 
-/** One day: a one-line summary, and the full math when [expanded]. */
+/** One day, one line: tap it for the Day summary. */
 @Composable
-private fun AuditRow(day: DayAudit, expanded: Boolean, onToggle: () -> Unit) {
+private fun AuditRow(day: DayAudit, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(Radius.md)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Bbh.Surface2)
-            .border(1.dp, if (expanded) Bbh.Primary.copy(alpha = .5f) else Bbh.Outline, shape)
-            .clickable(onClickLabel = if (expanded) "Hide the math" else "Show the math", onClick = onToggle)
+            .border(1.dp, Bbh.Outline, shape)
+            .clickable(onClickLabel = "Show why", onClick = onOpen)
             .padding(horizontal = Space.md, vertical = Space.sm + Space.xxs),
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
@@ -139,12 +152,9 @@ private fun AuditRow(day: DayAudit, expanded: Boolean, onToggle: () -> Unit) {
                     else -> Bbh.Muted
                 },
             )
-            Icon(
-                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = null, tint = Bbh.Muted, modifier = Modifier.size(20.dp),
-            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Bbh.Muted,
+                modifier = Modifier.size(20.dp))
         }
-        if (expanded) DayAuditMath(day)
     }
 }
 

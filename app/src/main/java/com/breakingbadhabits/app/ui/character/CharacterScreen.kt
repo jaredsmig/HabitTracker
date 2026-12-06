@@ -90,15 +90,16 @@ class CharacterViewModel @Inject constructor(
 }
 
 @Composable
-fun CharacterScreen(vm: CharacterViewModel = hiltViewModel()) {
+fun CharacterScreen(vm: CharacterViewModel = hiltViewModel(), onEditDay: (LocalDate) -> Unit = {}) {
     val game by vm.state.collectAsStateWithLifecycle()
     val ledger = game?.ledger ?: return
     val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
     var guide by remember { mutableStateOf(false) }
     if (guide) GameGuideDialog(rules = ledger.rules, onDismiss = { guide = false })
-    // The score audit: every day's math, opened by tapping XP, level, heat or purity.
+    // The score audit: a line per day, opened by tapping XP, level, heat or purity; a day opens its Day summary.
     var audit by remember { mutableStateOf(false) }
-    if (audit) ScoreAuditSheet(ledger, onDismiss = { audit = false })
+    if (audit) ScoreAuditSheet(ledger, game?.health.orEmpty(),
+        onEditDay = { audit = false; onEditDay(it) }, onDismiss = { audit = false })
     val openAudit: () -> Unit = { audit = true }
     var why by remember { mutableStateOf(false) }
     if (why) ScoreWhySheet(ledger, onDismiss = { why = false })
