@@ -150,6 +150,10 @@ data class DaySummary(
     val heatSkips: Int = 0,
     /** Habit id to its occurrences in [heatJudged]. */
     val heatJudgedBy: Map<Long, Int> = emptyMap(),
+    /** Habit id to its occurrences in [heatMisses]: which quests the day's misses were. */
+    val heatMissedBy: Map<Long, Int> = emptyMap(),
+    /** Habit id to its occurrences in [heatSkips]. */
+    val heatSkippedBy: Map<Long, Int> = emptyMap(),
     /**
      * XP lost to missed days at the end of this day ([PenaltyRules.decayFor]). Never part of
      * [xp], which is only what the day earned.
@@ -658,6 +662,8 @@ class Ledger private constructor(
                 /** Per quest, for sharing the day's XP out among the rows that earned it. */
                 val missedBy = HashMap<Long, Int>()
                 val skippedBy = HashMap<Long, Int>()
+                /** Per quest, the misses that add heat (honest misses don't). */
+                val heatMissBy = HashMap<Long, Int>()
                 fun judge(id: Long, n: Int) {
                     if (n <= 0) return
                     judgedCount += n
@@ -667,6 +673,7 @@ class Ledger private constructor(
                     if (n <= 0) return
                     settledMisses += n
                     missedBy[id] = (missedBy[id] ?: 0) + n
+                    heatMissBy[id] = (heatMissBy[id] ?: 0) + n
                 }
                 /** Honest misses: judged, no heat, but not done, so they earn nothing. */
                 var honestMisses = 0
@@ -981,6 +988,7 @@ class Ledger private constructor(
                     judgedBy.clear()
                     missedBy.clear()
                     skippedBy.clear()
+                    heatMissBy.clear()
                     slideOpened.forEach { sliding.remove(it) }
                 }
 
@@ -1121,7 +1129,8 @@ class Ledger private constructor(
                     paused = pausedDay, shieldUsed = shieldUsed, redemption = redemption,
                     milestoneEvents = milestoneDay.events,
                     heatJudged = judgedCount, heatMisses = settledMisses, heatSkips = skips,
-                    heatJudgedBy = judgedBy.toMap(), xpLost = xpLost, diaryComplete = diaryComplete, doneShare = share,
+                    heatJudgedBy = judgedBy.toMap(), heatMissedBy = heatMissBy.toMap(),
+                    heatSkippedBy = skippedBy.toMap(), xpLost = xpLost, diaryComplete = diaryComplete, doneShare = share,
                     paidShare = if (pausedDay) null else paidShare)
                 // The audit: the numbers above, written down as they were used (see DayAudit).
                 val baseXp = if (paidShare == null) 0L else (Leveling.GOOD_DAY_XP * paidShare).roundToLong()
