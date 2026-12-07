@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.milestones
 
+import androidx.compose.material3.FilterChip
 import com.breakingbadhabits.app.util.GameClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,7 +122,7 @@ fun MilestoneDetailScreen(
         SystemPanel(Modifier.fillMaxWidth(), accent = color) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(m.emoji, fontSize = 28.sp)
-                Text("${(status.best * 100).roundToInt()}%", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = color)
+                Text("${(status.shown * 100).roundToInt()}%", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = color)
                 Chip(
                     when (status.state) {
                         MilestoneState.OPEN -> if (status.aheadOfPace) "On pace" else "Behind pace"
@@ -139,6 +140,13 @@ fun MilestoneDetailScreen(
                 Figure("Target", formatValue(m.targetValue) + unit)
             }
             Text(statusLine(status), color = Bbh.TextDim, fontSize = 13.sp)
+            if (status.slidBack) {
+                Text(
+                    "Best so far: ${(status.best * 100).roundToInt()}% (the faint part of the bar). " +
+                        "If the date passes, you're paid on your best.",
+                    color = Bbh.TextDim, fontSize = 12.sp,
+                )
+            }
             Text(
                 "${formatDate(m.startDate)} to ${formatDate(m.dueDate)} · ${m.measure.label}" +
                     (ui.quest?.let { ": ${it.emoji} ${it.name}" } ?: ""),
@@ -151,9 +159,16 @@ fun MilestoneDetailScreen(
 
         SystemPanel(
             Modifier.fillMaxWidth(), title = "PROGRESS",
-            info = "Solid line: what happened. Dashed line: the pace needed to finish on time.",
+            info = "Solid line: what happened. Dashed line: the pace needed to finish on time. " +
+                "Recent zooms to your last ${MilestoneStatus.RECENT_DAYS} days so small changes show; " +
+                "Whole goal spans the start to the due date.",
         ) {
-            MilestoneChart(status)
+            val recent by vm.chartRecent.collectAsStateWithLifecycle()
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = recent, onClick = { vm.setChartRecent(true) }, label = { Text("Recent") })
+                FilterChip(selected = !recent, onClick = { vm.setChartRecent(false) }, label = { Text("Whole goal") })
+            }
+            MilestoneChart(status, recent = recent)
         }
 
         if (m.measure == MilestoneMeasure.MANUAL) {
@@ -294,6 +309,7 @@ fun MilestonesPanel(
     onOpenAll: () -> Unit,
     modifier: Modifier = Modifier,
     max: Int = 3,
+    onOpen: (Long) -> Unit = { onOpenAll() },
 ) {
     val open = all.forDisplay().filter { it.state == MilestoneState.OPEN || it.state == MilestoneState.UPCOMING }
     SystemPanel(modifier.fillMaxWidth(), title = "MILESTONES") {
@@ -301,7 +317,7 @@ fun MilestonesPanel(
             Text("A goal with a deadline, like a weight by a date. Reaching one pays big and wipes heat.",
                 color = Bbh.TextDim, fontSize = 13.sp)
         }
-        open.take(max).forEach { MilestoneCard(it, onClick = onOpenAll) }
+        open.take(max).forEach { MilestoneCard(it, onClick = { onOpen(it.milestone.id) }) }
         OutlinedButton(onClick = onOpenAll) {
             Text(
                 when {

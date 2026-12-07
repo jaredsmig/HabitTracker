@@ -113,6 +113,8 @@ import androidx.compose.material.icons.outlined.Info
 fun TodayScreen(
     onEdit: (Long) -> Unit,
     onMilestones: () -> Unit,
+    /** Opens one milestone straight away, from its card on Today. */
+    onMilestone: (Long) -> Unit = { onMilestones() },
     /** Opens Settings → Sync & connections, where everything about syncing lives. */
     onOpenSync: () -> Unit,
     /** Opens a quest's full history page (from its detail view). */
@@ -296,7 +298,7 @@ fun TodayScreen(
                 val openMilestones = if (editing != null) emptyList() else ledger?.milestones.orEmpty().forDisplay()
                     .filter { it.state == MilestoneState.OPEN }.take(if (Bbh.fresh) 1 else 2)
                 items(openMilestones, key = { "milestone-${it.milestone.id}" }) { status ->
-                    MilestoneCard(status, onClick = onMilestones)
+                    MilestoneCard(status, onClick = { onMilestone(status.milestone.id) })
                 }
                 // What is special about this day's judging: paused, shielded, or a redemption quest.
                 val daySummary = ledger?.day(ui.date)

@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.milestones
 
+import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.util.GameClock
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -57,8 +58,17 @@ data class MilestoneDetailUi(
 class MilestoneDetailViewModel @Inject constructor(
     repo: HabitRepository,
     private val milestones: MilestoneRepository,
+    private val settings: SettingsRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
+    /** The chart's view: the latest numbers (true) or the whole goal. Kept between visits. */
+    val chartRecent: StateFlow<Boolean> = settings.milestoneChartRecent
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setChartRecent(recent: Boolean) {
+        viewModelScope.launch { settings.setMilestoneChartRecent(recent) }
+    }
+
     private val id: Long = handle.get<Long>("id") ?: 0L
 
     val ui: StateFlow<MilestoneDetailUi> = combine(repo.state, milestones.entries(id)) { game, entries ->

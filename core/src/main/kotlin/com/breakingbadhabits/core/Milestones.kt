@@ -79,6 +79,9 @@ data class MilestoneEvent(
     val date: LocalDate,
 )
 
+/** The dates and values a milestone chart spans ([MilestoneStatus.chartWindow]). */
+data class ChartWindow(val from: LocalDate, val to: LocalDate, val low: Double, val high: Double)
+
 /** Where a milestone stands today, as the screens show it. */
 data class MilestoneStatus(
     val milestone: Milestone,
@@ -100,6 +103,61 @@ data class MilestoneStatus(
 ) {
     /** Progress right now, 0 to 1 (can dip below [best] if the number slid back). */
     val fraction: Double get() = milestone.fractionAt(value)
+
+    /**
+     * The progress the screens show: where you are now while it runs, so sliding back shows. Once
+     * it has closed, the best it reached (what it was paid on); a reached one shows 100%.
+     * Rewards always go by [best], so a bad week never takes back what was paid.
+     */
+    val shown: Double get() = when (state) {
+        MilestoneState.REACHED -> 1.0
+        MilestoneState.MISSED -> best
+        MilestoneState.OPEN, MilestoneState.UPCOMING -> fraction.coerceIn(0.0, 1.0)
+    }
+
+    /** True when the number has slid back from its best by a whole percent or more. */
+    val slidBack: Boolean get() = state == MilestoneState.OPEN && best - shown >= 0.005
+
+    /**
+     * Where the chart looks. [recent] zooms to the latest [RECENT_DAYS] of numbers, with the value
+     * axis fitted to them alone, so day-to-day changes show (the pace line may run off the edge).
+     * Otherwise it spans the whole goal: start date to due date, start value to target.
+     */
+    fun chartWindow(recent: Boolean): ChartWindow {
+        val m = milestone
+        if (!recent || history.isEmpty()) {
+            val values = history.map { it.second } + m.startValue + m.targetValue
+            return ChartWindow(m.startDate, maxOf(m.dueDate, m.startDate.plusDays(1)), values.min(), values.max())
+        }
+        val last = history.last().first
+        val from = maxOf(history.first().first, last.minusDays(RECENT_DAYS - 1L))
+        val shownPoints = history.filter { !it.first.isBefore(from) }
+        val values = shownPoints.map { it.second }
+        var lo = values.min()
+        var hi = values.max()
+        // A flat stretch still gets some height, so a small change isn't blown up to the full chart.
+        val minSpan = abs(m.targetValue - m.startValue) * 0.02
+        if (hi - lo < minSpan) {
+            val mid = (hi + lo) / 2
+            lo = mid - minSpan / 2
+            hi = mid + minSpan / 2
+        }
+        val margin = (hi - lo) * 0.1
+        return ChartWindow(from, if (last.isAfter(from)) last else from.plusDays(1), lo - margin, hi + margin)
+    }
+
+    /** Where the straight-line pace says the value should be on [date]. */
+    fun paceAt(date: LocalDate): Double {
+        val m = milestone
+        val total = ChronoUnit.DAYS.between(m.startDate, m.dueDate).coerceAtLeast(1).toDouble()
+        val t = (ChronoUnit.DAYS.between(m.startDate, date) / total).coerceIn(0.0, 1.0)
+        return m.startValue + (m.targetValue - m.startValue) * t
+    }
+
+    companion object {
+        /** How many days the chart's recent view shows. */
+        const val RECENT_DAYS = 30
+    }
     val aheadOfPace: Boolean get() = fraction >= expected
     /** How far off the pace line you are, in the milestone's own unit (always positive). */
     val paceGap: Double get() = abs(fraction - expected) * abs(milestone.targetValue - milestone.startValue)

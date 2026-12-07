@@ -216,6 +216,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 TodayScreen(
                     onEdit = { id -> nav.navigate("edit/$id") },
                     onMilestones = { nav.navigate("milestones") },
+                    onMilestone = { id -> nav.navigate("milestone/$id") },
                     onOpenSync = { openSyncSettings() },
                     onQuestHistory = { id -> nav.navigate("questHistory/$id") },
                     onAllQuests = { nav.navigate("quests") },
@@ -277,6 +278,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     onEdit = { id -> nav.navigate("edit/$id") },
                     onMilestones = { nav.navigate("milestones") },
                     onOpenSync = { openSyncSettings() },
+                    onMilestone = { id -> nav.navigate("milestone/$id") },
                     onQuestHistory = { id -> nav.navigate("questHistory/$id") },
                     onBack = { nav.popBackStack() },
                 )

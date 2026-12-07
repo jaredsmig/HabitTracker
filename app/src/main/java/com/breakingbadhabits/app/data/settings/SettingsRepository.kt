@@ -90,6 +90,7 @@ class SettingsRepository @Inject constructor(
         val targetStyle = stringPreferencesKey("target_style")
         val calorieRing = stringPreferencesKey("calorie_ring")
         val hideCompleted = booleanPreferencesKey("hide_completed")
+        val milestoneChartRecent = booleanPreferencesKey("milestone_chart_recent")
         val showParked = booleanPreferencesKey("show_parked")
         val showNotNeeded = booleanPreferencesKey("show_not_needed")
         val manualOrder = booleanPreferencesKey("manual_order")
@@ -325,6 +326,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setHideCompleted(hide: Boolean) {
         context.dataStore.edit { it[Keys.hideCompleted] = hide }
+    }
+
+    /** A milestone's chart zoomed to the latest numbers (true) or across the whole goal. Look only. */
+    val milestoneChartRecent: Flow<Boolean> = context.dataStore.data.map { it[Keys.milestoneChartRecent] ?: true }
+
+    suspend fun setMilestoneChartRecent(recent: Boolean) {
+        context.dataStore.edit { it[Keys.milestoneChartRecent] = recent }
     }
 
     /**

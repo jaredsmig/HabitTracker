@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -92,7 +93,12 @@ fun CheckpointBar(status: MilestoneStatus, modifier: Modifier = Modifier, height
     Canvas(modifier.fillMaxWidth().height(height)) {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(track, size = size, cornerRadius = r)
-        val w = size.width * status.best.toFloat().coerceIn(0f, 1f)
+        // Your best, faint, behind where you are now: the best is what a closed one is paid on.
+        if (status.slidBack) {
+            val b = size.width * status.best.toFloat().coerceIn(0f, 1f)
+            drawRoundRect(fill.copy(alpha = .3f), size = Size(b, size.height), cornerRadius = r)
+        }
+        val w = size.width * status.shown.toFloat().coerceIn(0f, 1f)
         if (w > 0f) drawRoundRect(fill, size = Size(w, size.height), cornerRadius = r)
         for (pct in Milestones.CHECKPOINTS) {
             val x = size.width * pct / 100f
@@ -120,7 +126,7 @@ fun MilestoneCard(status: MilestoneStatus, modifier: Modifier = Modifier, onClic
                     "  " + status.milestone.name, Modifier.weight(1f), style = BbhType.Body,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text("${(status.best * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("${(status.shown * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
             CheckpointBar(status, height = 6.dp)
         }
@@ -133,7 +139,7 @@ fun MilestoneCard(status: MilestoneStatus, modifier: Modifier = Modifier, onClic
                 "  " + status.milestone.name, Modifier.weight(1f), style = BbhType.Title,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text("${(status.best * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("${(status.shown * 100).roundToInt()}%", color = color, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         }
         CheckpointBar(status)
         Text(statusLine(status), color = Bbh.Muted, style = BbhType.Caption)
@@ -142,37 +148,54 @@ fun MilestoneCard(status: MilestoneStatus, modifier: Modifier = Modifier, onClic
 
 /**
  * The value over time against the straight line from start to target. The dashed line is the
- * pace; the solid line is what actually happened.
+ * pace; the solid line is what actually happened. [recent] zooms to the latest numbers (see
+ * [MilestoneStatus.chartWindow]); otherwise it spans the whole goal, start date to due date.
  */
 @Composable
-fun MilestoneChart(status: MilestoneStatus, modifier: Modifier = Modifier) {
+fun MilestoneChart(status: MilestoneStatus, recent: Boolean, modifier: Modifier = Modifier) {
     val m = status.milestone
     val line = stateColor(status)
     val paceColor = Bbh.TextDim
     val grid = Bbh.Outline
-    Canvas(modifier.fillMaxWidth().height(150.dp)) {
-        val totalDays = ChronoUnit.DAYS.between(m.startDate, m.dueDate).coerceAtLeast(1).toFloat()
-        val values = status.history.map { it.second } + m.startValue + m.targetValue
-        val lo = values.min()
-        val hi = values.max()
-        val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
-        val pad = 6.dp.toPx()
-        fun x(date: LocalDate) =
-            pad + (size.width - 2 * pad) * (ChronoUnit.DAYS.between(m.startDate, date) / totalDays).coerceIn(0f, 1f)
-        fun y(v: Double) = pad + (size.height - 2 * pad) * (1f - ((v - lo) / span).toFloat())
+    val w = status.chartWindow(recent)
+    val unit = if (m.unit.isBlank()) "" else " ${m.unit}"
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(formatValue(w.high) + unit, color = Bbh.Muted, fontSize = 11.sp)
+        Canvas(Modifier.fillMaxWidth().height(150.dp).clipToBounds()) {
+            val totalDays = ChronoUnit.DAYS.between(w.from, w.to).coerceAtLeast(1).toFloat()
+            val span = (w.high - w.low).takeIf { it > 0.0 } ?: 1.0
+            val pad = 6.dp.toPx()
+            fun x(date: LocalDate) = pad + (size.width - 2 * pad) * (ChronoUnit.DAYS.between(w.from, date) / totalDays)
+            fun y(v: Double) = pad + (size.height - 2 * pad) * (1f - ((v - w.low) / span).toFloat())
 
-        // Target level.
-        drawLine(grid, Offset(pad, y(m.targetValue)), Offset(size.width - pad, y(m.targetValue)), strokeWidth = 1.dp.toPx())
-        // Pace: start to target by the due date.
-        drawLine(
-            paceColor, Offset(x(m.startDate), y(m.startValue)), Offset(x(m.dueDate), y(m.targetValue)),
-            strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)),
-        )
-        // What happened.
-        val points = status.history.map { (date, v) -> Offset(x(date), y(v)) }
-        for (i in 1 until points.size) {
-            drawLine(line, points[i - 1], points[i], strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            // Target level, when it's in view.
+            if (m.targetValue in w.low..w.high) {
+                drawLine(grid, Offset(pad, y(m.targetValue)), Offset(size.width - pad, y(m.targetValue)), strokeWidth = 1.dp.toPx())
+            }
+            // Pace: start to target by the due date, over the dates in view.
+            val paceFrom = maxOf(w.from, m.startDate)
+            val paceTo = minOf(w.to, m.dueDate)
+            if (!paceTo.isBefore(paceFrom)) {
+                drawLine(
+                    paceColor, Offset(x(paceFrom), y(status.paceAt(paceFrom))), Offset(x(paceTo), y(status.paceAt(paceTo))),
+                    strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)),
+                )
+            }
+            // What happened.
+            val points = status.history.filter { !it.first.isBefore(w.from) && !it.first.isAfter(w.to) }
+                .map { (date, v) -> Offset(x(date), y(v)) }
+            for (i in 1 until points.size) {
+                drawLine(line, points[i - 1], points[i], strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
+            }
+            if (recent) points.forEach { drawCircle(line, radius = 2.dp.toPx(), center = it) }
+            points.lastOrNull()?.let { drawCircle(line, radius = 4.dp.toPx(), center = it) }
         }
-        points.lastOrNull()?.let { drawCircle(line, radius = 4.dp.toPx(), center = it) }
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatValue(w.low) + unit, color = Bbh.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text(formatDate(w.from), color = Bbh.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(formatDate(w.to), color = Bbh.Muted, fontSize = 11.sp)
+        }
     }
 }
