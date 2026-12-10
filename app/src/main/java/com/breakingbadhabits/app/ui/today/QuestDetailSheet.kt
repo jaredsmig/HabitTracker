@@ -363,7 +363,10 @@ private fun ActionWorth(worth: SwipePreview, period: String?) {
             }
             WorthLine("✓ Done", what, Bbh.Success)
         }
-        worth.skip?.let { WorthLine("⏭ Skip", "+${it.heatNow} heat · 0 XP · streak paused", Bbh.Warning) }
+        worth.skip?.let {
+            val streak = if (it.streakLost > 0) "streak of ${it.streakLost} resets" else "streak held"
+            WorthLine("⏭ Skip", "+${it.heatNow} heat · 0 XP · $streak", Bbh.Warning)
+        }
         worth.snooze?.let {
             WorthLine("💤 Snooze", if (it.heatNow > 0) "+${it.heatNow} heat" else "back tomorrow · no heat", Bbh.Primary)
         }
@@ -470,7 +473,8 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
     row.notOwed && row.weekTarget != null -> "Done for the ${row.period}. Not owed today, so not in today's count."
     row.notNeeded && row.habit.autoRule is AutoRule.BudgetClean ->
         "Nothing came in today: not needed, not in today's count."
-    row.skipped -> "Skipped · +$skipHeat heat, streak paused."
+    row.skipped && row.skipBrokeStreak -> "Skipped · +$skipHeat heat. Second skip this week or two in a row: streak reset."
+    row.skipped -> "Skipped · +$skipHeat heat. This week's free skip: streak held."
     row.snoozed && (row.flexible || row.periodQuest) -> "Snoozed: hidden till tomorrow, no cost."
     row.moved -> "Moved to tomorrow. Due then."
     row.snoozed -> "Snoozed to tomorrow. You'll owe it twice."

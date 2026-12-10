@@ -14,8 +14,10 @@ data class Checkin(val habitId: Long, val date: LocalDate, val count: Int)
 /**
  * A decision about one habit on one day, other than doing it:
  *  - SKIP: not doing it today. The day's first [Ledger.CHEAP_SKIPS_PER_DAY] cost a third of what a
- *    miss would ([Ledger.SKIPS_PER_MISS]); any more cost a full miss ([Ledger.missThirds]). Pauses
- *    the streak, earns nothing, and the day can't be perfect.
+ *    miss would ([Ledger.SKIPS_PER_MISS]); any more cost a full miss ([Ledger.missThirds]). Earns
+ *    nothing, and the day can't be perfect. A quest's first skip of the week holds its streak; a
+ *    second that week, or one straight after a skipped occurrence, resets it
+ *    ([Ledger.FREE_SKIPS_PER_WEEK]).
  *  - SNOOZE: push it to tomorrow. No miss today; tomorrow it's owed twice.
  */
 enum class MarkKind { SKIP, SNOOZE }
@@ -50,6 +52,8 @@ data class HabitDay(
     /** Units owed today: the habit's target, doubled when yesterday's was snoozed onto it. */
     val owed: Int = habit.target,
     val skipped: Boolean = false,
+    /** With [skipped]: the week's second skip, or back to back with the last, so the streak reset. */
+    val skipBrokeStreak: Boolean = false,
     val snoozed: Boolean = false,
     /** Carrying a snoozed occurrence from yesterday. */
     val carried: Boolean = false,
@@ -458,6 +462,12 @@ class Ledger private constructor(
          * of skips is a choice, skipping most of the day is just not doing it.
          */
         const val CHEAP_SKIPS_PER_DAY = 2
+
+        /**
+         * Skips a quest gets each week (Monday to Sunday) that hold its streak. Past these, or
+         * skipping straight after a skipped occurrence, the streak resets to 0.
+         */
+        const val FREE_SKIPS_PER_WEEK = 1
         const val HEAT_COOL_PERFECT = 25
 
         /** What a strong day ([Leveling.STRONG_SHARE] or better done) that isn't perfect cools. */
@@ -604,6 +614,10 @@ class Ledger private constructor(
             checkins.forEach { manual[it.habitId to it.date] = (manual[it.habitId to it.date] ?: 0) + it.count }
 
             val streaks = HashMap<Long, Int>()
+            /** Per quest, skips this week (Monday to Sunday) on days that weren't forgiven. */
+            val weekSkips = HashMap<Long, Int>()
+            /** Quests whose last due occurrence was skipped: skipping the next resets the streak. */
+            val lastWasSkip = HashSet<Long>()
             val finishedOnce = HashSet<Long>()
             val weekCount = HashMap<Long, Int>()
             /** N-a-week quests whose data source reported on at least one day this week. */
@@ -687,10 +701,13 @@ class Ledger private constructor(
                 val breaks = ArrayList<Pair<Long, Int>>()
                 /** Make-up windows opened today, likewise. */
                 val slideOpened = ArrayList<Long>()
+                /** Quests skipped today: counted toward the week once the day isn't forgiven. */
+                val skippedToday = ArrayList<Long>()
 
                 if (date.dayOfWeek == DayOfWeek.MONDAY) {
                     weekCount.clear()
                     weekReported.clear()
+                    weekSkips.clear()
                 }
                 if (date.dayOfMonth == 1) {
                     monthCount.clear()
@@ -721,6 +738,21 @@ class Ledger private constructor(
 
                     fun record(row: HabitDay) {
                         rows += row
+                    }
+
+                    /**
+                     * A skip's effect on the streak: the week's first holds it; a second in the
+                     * week, or one straight after a skipped occurrence, resets it. Returns the
+                     * streak after, and whether the skip broke it.
+                     */
+                    fun skipStreak(): Pair<Int, Boolean> {
+                        skippedToday += habit.id
+                        val now = streaks[habit.id] ?: 0
+                        val free = (weekSkips[habit.id] ?: 0) < FREE_SKIPS_PER_WEEK && habit.id !in lastWasSkip
+                        if (free) return now to false
+                        if (now > 0) breaks += habit.id to now
+                        streaks[habit.id] = 0
+                        return 0 to true
                     }
 
                     when (schedule) {
@@ -823,11 +855,13 @@ class Ledger private constructor(
                                         MarkKind.SKIP -> {
                                             skip(habit.id, occurrences)
                                             judge(habit.id, occurrences)
-                                            record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0,
+                                            val (streak, broke) = skipStreak()
+                                            record(HabitDay(habit, true, tapped, auto, 0, streak, 0,
                                                 strict = false, skipped = true, carried = carry > 0,
-                                                owed = habit.target * occurrences))
+                                                owed = habit.target * occurrences, skipBrokeStreak = broke))
                                         }
                                         MarkKind.SNOOZE -> {
+                                            lastWasSkip -= habit.id
                                             // Only one occurrence can ride over; anything beyond it is
                                             // a miss (the UI doesn't offer snoozing a carried quest).
                                             carryOut[habit.id] = 1
@@ -843,6 +877,7 @@ class Ledger private constructor(
                                                 owed = habit.target * occurrences))
                                         }
                                         null -> {
+                                            lastWasSkip -= habit.id
                                             val owed = habit.target * occurrences
                                             val got = maxOf(tapped, auto).coerceAtMost(owed)
                                             val done = got >= owed
@@ -905,10 +940,12 @@ class Ledger private constructor(
                                         skip(habit.id, 1)
                                         judge(habit.id, 1)
                                         sliding.remove(habit.id)
-                                        record(HabitDay(habit, true, tapped, auto, 0, streakBefore, 0,
-                                            strict = false, lateFor = pending, skipped = true))
+                                        val (streak, broke) = skipStreak()
+                                        record(HabitDay(habit, true, tapped, auto, 0, streak, 0,
+                                            strict = false, lateFor = pending, skipped = true, skipBrokeStreak = broke))
                                     } else {
                                         if (complete) {
+                                            lastWasSkip -= habit.id
                                             streaks[habit.id] = streakBefore + 1
                                             sliding.remove(habit.id)
                                             judge(habit.id, 1)
@@ -1121,8 +1158,13 @@ class Ledger private constructor(
                         // A completion later the same day may already have rebuilt it; keep the larger.
                         streaks[id] = maxOf(streaks[id] ?: 0, before)
                         rows.indices.filter { rows[it].habit.id == id }
-                            .forEach { rows[it] = rows[it].copy(streak = maxOf(rows[it].streak, before)) }
+                            .forEach { rows[it] = rows[it].copy(streak = maxOf(rows[it].streak, before), skipBrokeStreak = false) }
                     }
+                }
+                // A forgiven day's skips don't count toward the week's free one, or as back to back.
+                if (!pausedDay && !shieldUsed) skippedToday.forEach {
+                    weekSkips[it] = (weekSkips[it] ?: 0) + 1
+                    lastWasSkip += it
                 }
 
                 days[date] = DaySummary(date, rows, dayXp + milestoneDay.xp, perfect, heatAtStart, targetRows,

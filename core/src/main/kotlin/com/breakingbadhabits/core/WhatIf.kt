@@ -54,6 +54,8 @@ data class ActionPreview(
     /** For a quest done several times a day: how far it gets with this one (2 of 3). */
     val progress: Int = 0,
     val target: Int = 1,
+    /** How much of the quest's streak this would wipe out (a skip that resets it). */
+    val streakLost: Int = 0,
 ) {
     /** A multi-count quest that this tap doesn't finish yet. */
     val partial: Boolean get() = progress < target
@@ -84,21 +86,25 @@ object WhatIf {
         val id = row.habit.id
         val done = if (!canCheck) null else {
             val next = row.progress + 1
-            diff(base, replay.withCount(id, date, next).run(), date).copy(
+            diff(base, replay.withCount(id, date, next).run(), date, id).copy(
                 progress = next.coerceAtMost(row.target), target = row.target,
             )
         }
-        val skip = if (!canSkip) null else diff(base, replay.withMark(id, date, MarkKind.SKIP).run(), date)
-        val snooze = if (!canSnooze) null else diff(base, replay.withMark(id, date, MarkKind.SNOOZE).run(), date)
+        val skip = if (!canSkip) null else diff(base, replay.withMark(id, date, MarkKind.SKIP).run(), date, id)
+        val snooze = if (!canSnooze) null else diff(base, replay.withMark(id, date, MarkKind.SNOOZE).run(), date, id)
         return SwipePreview(done, skip, snooze)
     }
 
-    private fun diff(before: Ledger, after: Ledger, date: LocalDate): ActionPreview = ActionPreview(
+    private fun streakOn(l: Ledger, date: LocalDate, id: Long): Int =
+        l.day(date)?.habits?.firstOrNull { it.habit.id == id }?.streak ?: l.streaks[id] ?: 0
+
+    private fun diff(before: Ledger, after: Ledger, date: LocalDate, id: Long): ActionPreview = ActionPreview(
         xp = after.totalXp - before.totalXp,
         heatNow = after.heat - before.heat,
         heatTonight = after.tonightHeat - before.tonightHeat,
         lossTonight = after.tonightLoss - before.tonightLoss,
         perfect = after.day(date)?.perfect == true && before.day(date)?.perfect != true,
+        streakLost = (streakOn(before, date, id) - streakOn(after, date, id)).coerceAtLeast(0),
     )
 }
 
