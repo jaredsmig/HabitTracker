@@ -578,7 +578,8 @@ private fun stageText(stage: Stage, worth: SwipePreview?, skipHeat: Int, period:
     }
     Stage.SKIP -> {
         val heat = worth?.skip?.heatNow ?: skipHeat
-        StageText(Icons.Filled.SkipNext, "+$heat heat", "skip · 0 XP")
+        val resets = (worth?.skip?.streakLost ?: 0) > 0
+        StageText(Icons.Filled.SkipNext, "+$heat heat", if (resets) "skip · streak resets" else "skip · 0 XP")
     }
     Stage.SNOOZE -> {
         // Short, like skip, so it shows as soon as the snooze mark is reached.

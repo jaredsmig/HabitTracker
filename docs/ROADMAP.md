@@ -12,7 +12,7 @@ at a time.
 - In-app updates, BBH Lab with hazard banner + back-to-main, feature picker in the real app
 - Every weekly style: fixed days (deadline, or can slide until next time), N days a week (Darebee/Yoga 3×/week)
 - Settings: theme switch (Heisenberg / System), export/import backup; Android auto-backup
-- Skip (the day's first two cost a third of a miss's heat, more cost a full miss; streak paused) and snooze (owe 2× tomorrow), Finch-style
+- Skip (the day's first two cost a third of a miss's heat, more cost a full miss; one a week holds the streak, more reset it) and snooze (owe 2× tomorrow), Finch-style
 - Daily targets (steps, calories under a limit, active time, activity burn) as rings or bars:
   measures only (no XP since "Leveling that makes sense"), no penalty when missed
 - Undo on the popup for a check, skip or snooze; "How it works" page in the app
@@ -97,6 +97,10 @@ at a time.
   quests (snoozed ones aside, rounded up, never more than are left open) instead of a fixed 5.
   Your usual pace is unchanged; coasting on skips or dropping a couple every day now builds heat,
   and falling off then coming back recovers as fast as before.
+- Skips and streaks (approved): a skip never adds to a quest's streak. Each quest gets one skip
+  a week (Monday to Sunday) that holds its streak; a second skip that week, or skipping two due
+  days in a row (even across a Sunday), resets it to 0. A paused or shielded day's skip doesn't
+  count. Heat and XP for skips are unchanged.
 - Today always shows today; the week picker is gone. Past days are reached from the calendar at
   the top of Stats: tap a day for its read-only Day summary, then "Edit this day's check-ins".
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its

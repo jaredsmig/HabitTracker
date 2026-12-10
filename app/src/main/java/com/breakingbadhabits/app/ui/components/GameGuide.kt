@@ -42,7 +42,9 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                 Section("XP", xpText())
                 Section("Levels and ranks", levelsText())
                 Section("Streaks", "Doing the same quest on consecutive days builds its streak. A streak is for " +
-                    "pride: it doesn't change what a quest pays.")
+                    "pride: it doesn't change what a quest pays. A skip never adds to it. Each quest gets " +
+                    "${Ledger.FREE_SKIPS_PER_WEEK} skip a week (Monday to Sunday) that holds the streak; a second " +
+                    "skip that week, or skipping it twice in a row, resets it to 0.")
                 Section("Perfect day", "Everything judged that day done. It pays +${Leveling.PERFECT_BONUS} XP on " +
                     "top of the day's ${Leveling.GOOD_DAY_XP} (the only XP bonus there is; heat taxes it too) and " +
                     "burns off the most heat.")
@@ -114,7 +116,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "paused day: no heat either way, no XP lost, no broken streaks, no shield used. Quests you " +
                     "check off still pay XP.")
                 Section("Skip, snooze and move", "Drag a quest left: past the first mark it says Skip, with the heat " +
-                    "it adds (a third of a miss for your first ${Ledger.CHEAP_SKIPS_PER_DAY} a day, a full miss after; the streak pauses, no XP). Daily quests only skip. A quest on set days " +
+                    "it adds (a third of a miss for your first ${Ledger.CHEAP_SKIPS_PER_DAY} a day, a full miss after; no XP; one skip a week holds the streak, more reset it). Daily quests only skip. A quest on set days " +
                     "either must be done that day (garbage: not done is a miss; its detail view has Move to tomorrow " +
                     "for a holiday, at no cost) or can slide until next time (laundry: it waits at no cost until its " +
                     "next day, then counts as one miss; drag further for Snooze, which hides it till tomorrow). " +

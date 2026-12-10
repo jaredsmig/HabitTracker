@@ -654,7 +654,7 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch { repo.setCount(row.habit.id, date, (row.manual - 1).coerceAtLeast(0)) }
     }
 
-    /** Skip (a little heat, streak paused) or snooze (owed twice tomorrow); null undoes either. */
+    /** Skip (a little heat; streak held once a week) or snooze (owed twice tomorrow); null undoes either. */
     fun mark(row: HabitDay, kind: MarkKind?) {
         val date = shownDate()
         if (kind != null) {
