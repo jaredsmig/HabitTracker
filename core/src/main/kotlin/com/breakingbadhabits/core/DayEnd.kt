@@ -29,12 +29,26 @@ object DayEnd {
      * The day a nutrition entry belongs to. Cronometer sends an entry logged without a time
      * stamped at exactly 12:00am of the day it was logged for, so that stamp keeps its calendar
      * day; any other time follows [dateOf] (a real 1am snack counts for the night before).
+     *
+     * One exception, [writtenAt] (when the entry reached Health Connect): Cronometer's diary
+     * turns to the new calendar day at midnight, but the game day only starts at [hour]. A
+     * 12:00am stamp written after that midnight and before [hour] was logged during the night
+     * before, so it counts there. Written at any other time, or not known: its calendar day.
      */
-    fun nutritionDateOf(time: LocalDateTime, hour: Int): LocalDate =
-        if (time.toLocalTime() == java.time.LocalTime.MIDNIGHT) time.toLocalDate() else dateOf(time, hour)
+    fun nutritionDateOf(time: LocalDateTime, writtenAt: LocalDateTime?, hour: Int): LocalDate {
+        if (time.toLocalTime() != java.time.LocalTime.MIDNIGHT) return dateOf(time, hour)
+        val day = time.toLocalDate()
+        val loggedBeforeTheDayStarted = writtenAt != null && writtenAt.toLocalDate() == day && dateOf(writtenAt, hour) != day
+        return if (loggedBeforeTheDayStarted) day.minusDays(1) else day
+    }
+
+    fun nutritionDateOf(time: LocalDateTime, hour: Int): LocalDate = nutritionDateOf(time, null, hour)
 
     fun nutritionDateOf(instant: Instant, zone: ZoneId, hour: Int): LocalDate =
-        nutritionDateOf(LocalDateTime.ofInstant(instant, zone), hour)
+        nutritionDateOf(LocalDateTime.ofInstant(instant, zone), null, hour)
+
+    fun nutritionDateOf(instant: Instant, writtenAt: Instant?, zone: ZoneId, hour: Int): LocalDate =
+        nutritionDateOf(LocalDateTime.ofInstant(instant, zone), writtenAt?.let { LocalDateTime.ofInstant(it, zone) }, hour)
 
     /** The local clock reading when [date] begins. It ends where the next day begins. */
     fun startOf(date: LocalDate, hour: Int): LocalDateTime = date.atTime(clamp(hour), 0)

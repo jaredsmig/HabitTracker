@@ -141,6 +141,9 @@ at a time.
   One exception for food and vitamins: Cronometer stamps an entry logged without a time at exactly
   12:00am of its day, so a nutrition entry stamped 12:00am keeps its calendar day (core
   `DayEnd.nutritionDateOf`). Calories eaten are summed from the entries so the same rule holds.
+  But Cronometer's diary turns over at midnight, so a 12:00am stamp that Cronometer wrote between
+  midnight and the day end (vitamin logged at 12:34am) counts for the night before. The write time
+  is Health Connect's last-modified time on the entry; it is read at sync, never stored.
 - Today's order: open quests go by the time you usually check them off (median of the last 30
   days of hand check-ins, at least 3; before 4am counts as the night before), then quests with no
   times yet in your own order, then automatic quests. A drag keeps your own order (sortOrder plus a

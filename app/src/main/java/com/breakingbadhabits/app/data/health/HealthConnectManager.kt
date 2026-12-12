@@ -228,8 +228,11 @@ class HealthConnectManager @Inject constructor(
 
             if (has(NutritionRecord::class)) {
                 val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, nutritionRange)).records
+                // When Cronometer wrote the entry tells a 12:00am stamp logged at 12:34am (the
+                // night before, in the game) from one logged in the day.
+                fun dayOf(r: NutritionRecord) = GameClock.nutritionDateOf(r.startTime, r.metadata.lastModifiedTime, zone)
                 _todayFood.value = meals
-                    .filter { GameClock.nutritionDateOf(it.startTime, zone) == GameClock.today() }
+                    .filter { dayOf(it) == GameClock.today() }
                     .sortedBy { it.startTime }
                     .map { r ->
                         FoodEntry(
@@ -244,7 +247,7 @@ class HealthConnectManager @Inject constructor(
                     val t = r.startTime.atZone(zone).toLocalTime()
                     return NutritionEntry(t.hour * 60 + t.minute, r.name, r.energy?.inKilocalories)
                 }
-                _recentNames.value = Supplements.nameSuggestions(meals.map { GameClock.nutritionDateOf(it.startTime, zone) to entry(it) })
+                _recentNames.value = Supplements.nameSuggestions(meals.map { dayOf(it) to entry(it) })
                 // The vitamin quests: only whether each matched and when is kept, never the names.
                 val watched = runCatching {
                     db.habits().all().map { HabitCodec.decodeAutoRule(it.autoRule) }
@@ -252,7 +255,7 @@ class HealthConnectManager @Inject constructor(
                 }.getOrDefault(emptyList())
                 val watchedKeys = watched.map { it.key }.toSet()
                 val stored = db.healthDays().all().associate { it.date to it.toHealthDay().supplementsAt }
-                val byDate = meals.groupBy { GameClock.nutritionDateOf(it.startTime, zone) }
+                val byDate = meals.groupBy { dayOf(it) }
                 byDay.keys.toList().forEach { date ->
                     val records = byDate[date].orEmpty()
                     val current = byDay.getValue(date)
