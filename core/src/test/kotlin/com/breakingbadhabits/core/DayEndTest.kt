@@ -26,11 +26,22 @@ class DayEndTest {
 
     @Test fun aNutritionEntryStampedAtMidnightKeepsItsCalendarDay() {
         // Cronometer stamps an entry with no time at 12:00am of the day it was logged for.
-        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(0, 0), 4))
-        // A real after-midnight snack still counts for the night before.
-        assertEquals(d.minusDays(1), DayEnd.nutritionDateOf(d.atTime(0, 1), 4))
-        assertEquals(d.minusDays(1), DayEnd.nutritionDateOf(d.atTime(1, 30), 4))
-        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(8, 0), 4))
+        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(0, 0)))
+        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(8, 0)))
+        assertEquals(d, DayEnd.nutritionDateOf(d.atTime(23, 59)))
+    }
+
+    @Test fun aNutritionEntryAfterMidnightButBeforeTheDayEndKeepsCronometersDay() {
+        // A vitamin on Cronometer's diary for the 11th, timed 12:33am: Cronometer already filed
+        // it under the 11th, so the 4am day end must not move it back to the 10th.
+        val diaryDay = LocalDate.of(2026, 12, 11)
+        assertEquals(diaryDay, DayEnd.nutritionDateOf(diaryDay.atTime(0, 33)))
+        assertEquals(diaryDay, DayEnd.nutritionDateOf(diaryDay.atTime(3, 59)))
+        // The same clock reading is still the night before for everything else.
+        assertEquals(diaryDay.minusDays(1), DayEnd.dateOf(diaryDay.atTime(0, 33), 4))
+        // Read from an instant on the phone's clock, too.
+        val zone = ZoneOffset.ofHours(-5)
+        assertEquals(diaryDay, DayEnd.nutritionDateOf(diaryDay.atTime(0, 33).atZone(zone).toInstant(), zone))
     }
 
     @Test fun hoursOutsideTheRangeAreClamped() {
