@@ -72,7 +72,8 @@ object WhatIf {
     /**
      * What checking off, skipping and snoozing [row] on [date] would each do, from three replays
      * of [replay] against [base] (the replay as it stands). The check-off mirrors a tap: one more
-     * on top of whatever shows, as Today stores it.
+     * on top of whatever shows, as Today stores it; with [full] it finishes the quest in one go
+     * (the end-of-day wrap's right swipe).
      */
     fun preview(
         replay: Replay,
@@ -82,10 +83,11 @@ object WhatIf {
         canCheck: Boolean,
         canSkip: Boolean,
         canSnooze: Boolean,
+        full: Boolean = false,
     ): SwipePreview {
         val id = row.habit.id
         val done = if (!canCheck) null else {
-            val next = row.progress + 1
+            val next = if (full) maxOf(row.target, row.progress + 1) else row.progress + 1
             diff(base, replay.withCount(id, date, next).run(), date, id).copy(
                 progress = next.coerceAtMost(row.target), target = row.target,
             )

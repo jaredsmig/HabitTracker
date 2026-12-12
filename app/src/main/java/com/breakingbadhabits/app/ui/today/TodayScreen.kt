@@ -106,6 +106,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import com.breakingbadhabits.app.ui.character.ScoreWhySheet
+import com.breakingbadhabits.core.EndOfDayWrap
 import androidx.compose.material.icons.outlined.Info
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -135,6 +136,9 @@ fun TodayScreen(
     val calorieTarget by vm.calorieTarget.collectAsStateWithLifecycle()
     val foodAllowed by vm.foodAllowed.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val eveningMinutes by vm.eveningMinutes.collectAsStateWithLifecycle()
+    val wrapSession by vm.wrap.collectAsStateWithLifecycle()
+    val clockMinutes = rememberClockMinutes()
     /** The quest whose detail view is open, by id: the row itself is looked up fresh each time. */
     var detailId by remember { mutableStateOf<Long?>(null) }
     /** Whether the "Coming up" sheet for tomorrow is open. */
@@ -326,6 +330,14 @@ fun TodayScreen(
                         onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                     )
                 }
+                // The end-of-day wrap: from the evening reminder's time until the day ends, while
+                // anything is left to swipe.
+                if (editing == null && ui.game != null) {
+                    val cards = EndOfDayWrap.deck(ui.allRows).size
+                    if (EndOfDayWrap.offered(clockMinutes, eveningMinutes, GameClock.dayEndHour, cards)) {
+                        item(key = "day-wrap") { WrapEntryCard(cards, onClick = { vm.openWrap() }) }
+                    }
+                }
                 // How the quests still to do are sorted, right by the list.
                 if (editing == null && local.isNotEmpty()) {
                     item(key = "sort-order") { SortPicker(ui.sort, vm::setSort) }
@@ -439,6 +451,7 @@ fun TodayScreen(
         }
         AddFab(visible = fabWatcher.visible, onQuickTask = { quickOpen = true }, onNewQuest = { onEdit(0) })
         RewardPopup(reward, popupStyle, onUndo = { reward = null; vm.undo() })
+        if (wrapSession != null) DayWrapDialog(vm, onClose = vm::closeWrap)
     }
 
     val game = ui.game

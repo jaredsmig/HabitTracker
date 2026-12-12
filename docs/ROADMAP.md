@@ -200,6 +200,13 @@ at a time.
   shows while any sync runs.
 - A quest name with exactly one number ("23 push-ups") gets −1 / +1 buttons in its detail view.
   Only the name changes (core `NameCount`).
+- Wrap up the day (asked for by the owner, Dec 2026): from the evening reminder's time until the
+  day ends, Today shows a "Wrap up the day" card while quests are open. It deals them as a deck of
+  cards: swipe right for Done (the whole quest, 3 of 3), left to skip, up to snooze, or tap Later to
+  leave one open; buttons do the same, and the undo arrow takes back the last card. Each card shows
+  what each swipe is worth, from the same replay as Today's swipes. Same actions and costs as
+  Today, nothing new stored. The closing recap (done, skipped, snoozed, still open, XP, tonight's
+  heat, streaks kept, reset and at risk) is read from the replay (core `EndOfDayWrap`).
 
 ## How features arrive from here
 

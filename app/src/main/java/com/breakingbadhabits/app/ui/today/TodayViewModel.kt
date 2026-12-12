@@ -34,6 +34,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.breakingbadhabits.core.SwipePreview
 import com.breakingbadhabits.core.WhatIf
+import com.breakingbadhabits.core.EndOfDayWrap
+import com.breakingbadhabits.core.Reminders
+import com.breakingbadhabits.core.WrapCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
@@ -54,6 +57,9 @@ import com.breakingbadhabits.app.util.AppUsage
 import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
+
+/** The end-of-day wrap while open: the cards dealt and the replay before the first swipe. Not stored. */
+data class WrapSession(val date: LocalDate, val before: Ledger, val deck: List<WrapCard>)
 
 data class TodayUi(
     val game: GameState? = null,
@@ -567,15 +573,28 @@ class TodayViewModel @Inject constructor(
 
     /** Tap: one more, or back to zero once it's complete — the way Finch's check works. */
     fun tap(row: HabitDay) {
+        tapOrFinish(row, full = false)
+    }
+
+    /**
+     * The end-of-day wrap's right swipe: the quest finished in one go (3 of 3), through the same
+     * checks as a tap. False when one of them stopped it (the reason is in [linkErrors]); a
+     * "Categorize & cover" check waits on YNAB and counts as sent.
+     */
+    fun finish(row: HabitDay): Boolean = tapOrFinish(row, full = true)
+
+    private fun tapOrFinish(row: HabitDay, full: Boolean): Boolean {
         val date = shownDate()
-        if (date.isAfter(GameClock.today()) || row.skipped || row.snoozed) return
+        if (date.isAfter(GameClock.today()) || row.skipped || row.snoozed) return false
         // Automatic quests complete from their data, never from a tap.
-        if (!row.habit.checkableByHand) return
+        if (!row.habit.checkableByHand) return false
+        // Finishing something already finished does nothing (a tap would clear it).
+        if (full && row.progress >= row.target) return false
         // The food diary can only be checked once Cronometer has sent some food with calories.
         if (row.progress < row.target && !row.habit.autoRule.allowsHand(lastGame?.health?.get(date))) {
             _linkError.trySend("${row.habit.name}: no food with calories from Cronometer for this day yet. Log it " +
                 "in Cronometer, open Cronometer so it exports, then Sync.")
-            return
+            return false
         }
         // "Open the app first": no check until the quest's app was opened that day; a brief visit
         // still checks off, with a heads-up.
@@ -586,7 +605,7 @@ class TodayViewModel @Inject constructor(
             when (AppGate.check(ms)) {
                 AppGate.Verdict.NOT_OPENED -> {
                     _linkError.trySend("${row.habit.name}: open $app first. It hasn't been opened today.")
-                    return
+                    return false
                 }
                 AppGate.Verdict.SHORT ->
                     _linkError.trySend("${row.habit.name}: checked off. Heads up: only ${(ms ?: 0) / 1000}s in $app today.")
@@ -613,17 +632,22 @@ class TodayViewModel @Inject constructor(
                         ).joinToString(", ")
                         _linkError.trySend("Not yet: $waiting in YNAB. Clear it there, then check it off.")
                     }
-                    else -> commitTap(row, date)
+                    else -> commitTap(row, date, full)
                 }
             }
-            return
+            return true
         }
-        commitTap(row, date)
+        commitTap(row, date, full)
+        return true
     }
 
     /** Record one more tap on [row] for [date] (or back to zero when it's complete). */
-    private fun commitTap(row: HabitDay, date: LocalDate) {
-        val next = if (row.progress >= row.target) 0 else row.progress + 1
+    private fun commitTap(row: HabitDay, date: LocalDate, full: Boolean = false) {
+        val next = when {
+            full -> maxOf(row.target, row.progress + 1)
+            row.progress >= row.target -> 0
+            else -> row.progress + 1
+        }
         // Auto progress already counts; tapping builds on top of whatever is showing.
         pending = row
         // The time of day of this tap, for the usual-time order. Only today's: a tap on a past
@@ -671,13 +695,38 @@ class TodayViewModel @Inject constructor(
      * game with that one change (core WhatIf). Run off the main thread when a swipe starts; null
      * when there's no game yet. Nothing is stored.
      */
-    suspend fun preview(row: HabitDay, canCheck: Boolean, canSkip: Boolean, canSnooze: Boolean): SwipePreview? {
+    suspend fun preview(
+        row: HabitDay, canCheck: Boolean, canSkip: Boolean, canSnooze: Boolean, full: Boolean = false,
+    ): SwipePreview? {
         val game = lastGame ?: return null
         val replay = game.replay ?: return null
         val date = shownDate()
         return withContext(Dispatchers.Default) {
-            runCatching { WhatIf.preview(replay, game.ledger, row, date, canCheck, canSkip, canSnooze) }.getOrNull()
+            runCatching { WhatIf.preview(replay, game.ledger, row, date, canCheck, canSkip, canSnooze, full) }.getOrNull()
         }
+    }
+
+    /** The evening reminder's time (minutes after midnight): Today offers the wrap from then. */
+    val eveningMinutes: StateFlow<Int> = settingsRepo.reminders.map { it.eveningMinutes }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Reminders.DEFAULT_EVENING_MINUTES)
+
+    private val _wrap = MutableStateFlow<WrapSession?>(null)
+
+    /** The end-of-day wrap, while it's open: the deck as it was dealt and the game before it. */
+    val wrap: StateFlow<WrapSession?> = _wrap
+
+    /** Deal the wrap from today's open quests, in Today's order. False when there's nothing to swipe. */
+    fun openWrap(): Boolean {
+        val game = lastGame ?: return false
+        if (editing != null) return false
+        val deck = EndOfDayWrap.deck(ui.value.allRows)
+        if (deck.isEmpty()) return false
+        _wrap.value = WrapSession(shownDate(), game.ledger, deck)
+        return true
+    }
+
+    fun closeWrap() {
+        _wrap.value = null
     }
 
     private val _linkError = Channel<String>(Channel.BUFFERED)
