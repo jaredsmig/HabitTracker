@@ -202,8 +202,8 @@ at a time.
   Only the name changes (core `NameCount`).
 - Wrap up the day (asked for by the owner, Dec 2026): any time of day, Today shows a "Wrap up
   the day" card while quests are open. It deals them as a deck of cards: swipe right for Done (the
-  whole quest, 3 of 3), left to skip, up to snooze, or down for Not now (the quest stays open and
-  untouched, and is dealt again the next time the wrap opens); buttons do the same, and the undo
+  whole quest, 3 of 3), left for Not now (the quest stays open and untouched, and is dealt again
+  the next time the wrap opens), up to skip and down to snooze, each only where Today allows it; buttons do the same, and the undo
   arrow takes back the last card. Each card shows
   what each swipe is worth, from the same replay as Today's swipes. Same actions and costs as
   Today, nothing new stored. The closing recap (done, skipped, snoozed, still open, XP, tonight's

@@ -100,8 +100,8 @@ fun WrapEntryCard(open: Int, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Wrap up the day", style = BbhType.Title, color = Bbh.Text)
                 Text(
-                    if (open == 1) "1 quest left. Swipe it: done, skip, snooze or not now."
-                    else "$open quests left. Swipe each: done, skip, snooze or not now.",
+                    if (open == 1) "1 quest left. Swipe right if done, left for not now."
+                    else "$open quests left. Swipe right if done, left for not now.",
                     style = BbhType.Caption, color = Bbh.Muted,
                 )
             }
@@ -115,8 +115,9 @@ private enum class Throw { DONE, SKIP, SNOOZE, LATER }
 
 /**
  * The end-of-day wrap: today's open quests as a deck of cards. Swipe right for Done (the whole
- * quest), left to skip, up to snooze, down for Not now (it stays open and untouched, and is dealt
- * again the next time the wrap opens); the buttons do the same. Each
+ * quest), left for Not now (it stays open and untouched, and is dealt
+ * again the next time the wrap opens), up to skip and down to snooze, each only where Today would
+ * allow it; the buttons do the same. Each
  * card says what each swipe is worth, from the same replay Today's swipes use. After the last
  * card, a recap read from the replay.
  */
@@ -256,10 +257,11 @@ private fun SwipeCard(
     val gone by rememberUpdatedState(onGone)
 
     fun aimed(dx: Float, dy: Float): Throw? = when {
-        -dy > at && -dy > abs(dx) && card.canSnooze -> Throw.SNOOZE
-        dy > at && dy > abs(dx) -> Throw.LATER
+        // Up and down win when the drag is mostly vertical; right and left otherwise.
+        -dy > at && -dy > abs(dx) -> if (card.canSkip) Throw.SKIP else null
+        dy > at && dy > abs(dx) -> if (card.canSnooze) Throw.SNOOZE else null
         dx > at && card.canDone -> Throw.DONE
-        dx < -at && card.canSkip -> Throw.SKIP
+        dx < -at -> Throw.LATER
         else -> null
     }
     var aim by remember(key) { mutableStateOf<Throw?>(null) }
@@ -286,8 +288,8 @@ private fun SwipeCard(
                             scope.launch {
                                 if (t != null && doThrow(t)) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    val tx = when (t) { Throw.DONE -> w * 1.5f; Throw.SKIP -> -w * 1.5f; Throw.SNOOZE, Throw.LATER -> px }
-                                    val ty = when (t) { Throw.SNOOZE -> -w * 2.2f; Throw.LATER -> w * 2.2f; else -> py }
+                                    val tx = when (t) { Throw.DONE -> w * 1.5f; Throw.LATER -> -w * 1.5f; Throw.SKIP, Throw.SNOOZE -> px }
+                                    val ty = when (t) { Throw.SKIP -> -w * 2.2f; Throw.SNOOZE -> w * 2.2f; else -> py }
                                     launch { x.animateTo(tx, tween(220)) }
                                     y.animateTo(ty, tween(220))
                                     gone(t)
@@ -381,7 +383,7 @@ private fun WrapCardFace(
             .shadow(10.dp, shape)
             .clip(shape)
             .background(Bbh.Surface1)
-            .semantics { contentDescription = "${row.habit.name}. Swipe right for done, left to skip, up to snooze, down for not now." },
+            .semantics { contentDescription = "${row.habit.name}. Swipe right for done, left for not now, up to skip, down to snooze." },
     ) {
         Column(
             Modifier.fillMaxSize().padding(Space.xl),
@@ -413,11 +415,13 @@ private fun WrapCardFace(
             Spacer(Modifier.weight(1f))
             // What each swipe is worth, in the direction it goes.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                WorthHint(if (card.canSkip) stampFor(Throw.SKIP, worth, skipHeat) else null, "←", Alignment.Start)
-                WorthHint(if (card.canSnooze) stampFor(Throw.SNOOZE, worth, skipHeat) else null, "↑", Alignment.CenterHorizontally)
+                WorthHint(stampFor(Throw.LATER, worth, skipHeat), "←", Alignment.Start)
+                Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    WorthHint(if (card.canSkip) stampFor(Throw.SKIP, worth, skipHeat) else null, "↑", Alignment.CenterHorizontally)
+                    WorthHint(if (card.canSnooze) stampFor(Throw.SNOOZE, worth, skipHeat) else null, "↓", Alignment.CenterHorizontally)
+                }
                 WorthHint(if (card.canDone) stampFor(Throw.DONE, worth, skipHeat) else null, "→", Alignment.End)
             }
-            Text("↓ Not now: stays open", style = BbhType.Caption, color = Bbh.Muted)
             if (!card.canDone) {
                 Spacer(Modifier.height(Space.sm))
                 Text("⚡ Checks itself off from its data", style = BbhType.Caption, color = Bbh.Primary)
@@ -432,15 +436,15 @@ private fun WrapCardFace(
                     .align(
                         when (aim) {
                             Throw.DONE -> Alignment.TopStart
-                            Throw.SKIP -> Alignment.TopEnd
-                            Throw.SNOOZE -> Alignment.BottomCenter
-                            Throw.LATER -> Alignment.TopCenter
+                            Throw.LATER -> Alignment.TopEnd
+                            Throw.SKIP -> Alignment.BottomCenter
+                            Throw.SNOOZE -> Alignment.TopCenter
                         },
                     )
                     .padding(Space.xl)
                     .graphicsLayer {
                         alpha = a
-                        rotationZ = when (aim) { Throw.DONE -> -12f; Throw.SKIP -> 12f; Throw.SNOOZE, Throw.LATER -> 0f }
+                        rotationZ = when (aim) { Throw.DONE -> -12f; Throw.LATER -> 12f; Throw.SKIP, Throw.SNOOZE -> 0f }
                     }
                     .clip(RoundedCornerShape(Radius.sm))
                     .background(st.color.copy(alpha = .16f))
@@ -478,9 +482,9 @@ private fun WrapButtons(card: WrapCard, onSkip: () -> Unit, onSnooze: () -> Unit
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        RoundAction(Icons.Filled.Schedule, "Not now", Bbh.Muted, true, onLater)
         RoundAction(Icons.Filled.SkipNext, "Skip", Bbh.Warning, card.canSkip, onSkip)
         RoundAction(Icons.Filled.Snooze, "Snooze", Bbh.Primary, card.canSnooze, onSnooze)
-        RoundAction(Icons.Filled.Schedule, "Not now", Bbh.Muted, true, onLater)
         RoundAction(Icons.Filled.Check, "Done", Bbh.Success, card.canDone, onDone, big = true)
     }
 }
