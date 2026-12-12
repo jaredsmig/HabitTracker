@@ -136,9 +136,7 @@ fun TodayScreen(
     val calorieTarget by vm.calorieTarget.collectAsStateWithLifecycle()
     val foodAllowed by vm.foodAllowed.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
-    val eveningMinutes by vm.eveningMinutes.collectAsStateWithLifecycle()
     val wrapSession by vm.wrap.collectAsStateWithLifecycle()
-    val clockMinutes = rememberClockMinutes()
     /** The quest whose detail view is open, by id: the row itself is looked up fresh each time. */
     var detailId by remember { mutableStateOf<Long?>(null) }
     /** Whether the "Coming up" sheet for tomorrow is open. */
@@ -330,11 +328,10 @@ fun TodayScreen(
                         onWhy = if (ledger != null) ({ whyOpen = true }) else null,
                     )
                 }
-                // The end-of-day wrap: from the evening reminder's time until the day ends, while
-                // anything is left to swipe.
+                // The wrap: any time of day, while anything is left to swipe.
                 if (editing == null && ui.game != null) {
                     val cards = EndOfDayWrap.deck(ui.allRows).size
-                    if (EndOfDayWrap.offered(clockMinutes, eveningMinutes, GameClock.dayEndHour, cards)) {
+                    if (cards > 0) {
                         item(key = "day-wrap") { WrapEntryCard(cards, onClick = { vm.openWrap() }) }
                     }
                 }

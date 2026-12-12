@@ -26,7 +26,7 @@ data class WrapRecap(
     val done: Int,
     val skipped: Int,
     val snoozed: Int,
-    /** Cards passed over with "Later", plus any not reached: still open, a miss at day's end. */
+    /** Cards passed over with "Not now", plus any not reached: still open, a miss at day's end. */
     val leftOpen: Int,
     /** What total XP moved by during the wrap. */
     val xp: Long,
@@ -61,18 +61,6 @@ object EndOfDayWrap {
             canSnooze = untouched && row.canSnooze,
         )
     }.filter { it.canDone || it.canSkip || it.canSnooze }
-
-    /**
-     * Whether Today offers the wrap at [clockMinutes] (minutes after midnight on the phone's
-     * clock): from the evening reminder's time until the day ends at [dayEndHour], while at least
-     * one card is left ([cards]).
-     */
-    fun offered(clockMinutes: Int, eveningMinutes: Int, dayEndHour: Int, cards: Int): Boolean {
-        if (cards <= 0) return false
-        val end = dayEndHour * 60
-        return if (eveningMinutes >= end) clockMinutes >= eveningMinutes || clockMinutes < end
-        else clockMinutes in eveningMinutes until end
-    }
 
     private fun rowOn(l: Ledger, date: LocalDate, id: Long): HabitDay? =
         l.day(date)?.habits?.firstOrNull { it.habit.id == id }

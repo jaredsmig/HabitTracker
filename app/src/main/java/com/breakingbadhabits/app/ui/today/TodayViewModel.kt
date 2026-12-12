@@ -35,7 +35,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import com.breakingbadhabits.core.SwipePreview
 import com.breakingbadhabits.core.WhatIf
 import com.breakingbadhabits.core.EndOfDayWrap
-import com.breakingbadhabits.core.Reminders
 import com.breakingbadhabits.core.WrapCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -705,10 +704,6 @@ class TodayViewModel @Inject constructor(
             runCatching { WhatIf.preview(replay, game.ledger, row, date, canCheck, canSkip, canSnooze, full) }.getOrNull()
         }
     }
-
-    /** The evening reminder's time (minutes after midnight): Today offers the wrap from then. */
-    val eveningMinutes: StateFlow<Int> = settingsRepo.reminders.map { it.eveningMinutes }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Reminders.DEFAULT_EVENING_MINUTES)
 
     private val _wrap = MutableStateFlow<WrapSession?>(null)
 

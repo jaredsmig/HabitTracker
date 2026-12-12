@@ -32,18 +32,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,28 +83,14 @@ import com.breakingbadhabits.core.SwipePreview
 import com.breakingbadhabits.core.WrapCard
 import com.breakingbadhabits.core.WrapRecap
 import com.breakingbadhabits.core.WrapStreak
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** How far a card has to travel before letting go acts. Distance only, never speed, as on Today. */
 private val ThrowAt = 110.dp
 
-/** The minutes after midnight on the phone's clock, ticking once a minute while shown. */
-@Composable
-fun rememberClockMinutes(): Int {
-    val now by produceState(LocalTime.now().let { it.hour * 60 + it.minute }) {
-        while (true) {
-            delay(30_000)
-            value = LocalTime.now().let { it.hour * 60 + it.minute }
-        }
-    }
-    return now
-}
-
-/** The card on Today that opens the wrap: shown in the evening while quests are still open. */
+/** The card on Today that opens the wrap: shown any time of day while quests are still open. */
 @Composable
 fun WrapEntryCard(open: Int, onClick: () -> Unit) {
     BbhCard(Modifier.fillMaxWidth(), accent = Bbh.Primary, onClick = onClick) {
@@ -115,8 +100,8 @@ fun WrapEntryCard(open: Int, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("Wrap up the day", style = BbhType.Title, color = Bbh.Text)
                 Text(
-                    if (open == 1) "1 quest left. Swipe it: done, skip or snooze."
-                    else "$open quests left. Swipe each: done, skip or snooze.",
+                    if (open == 1) "1 quest left. Swipe it: done, skip, snooze or not now."
+                    else "$open quests left. Swipe each: done, skip, snooze or not now.",
                     style = BbhType.Caption, color = Bbh.Muted,
                 )
             }
@@ -125,11 +110,13 @@ fun WrapEntryCard(open: Int, onClick: () -> Unit) {
     }
 }
 
-private enum class Throw { DONE, SKIP, SNOOZE }
+/** The four ways a card goes: Done, Skip, Snooze, or Not now (left open and untouched). */
+private enum class Throw { DONE, SKIP, SNOOZE, LATER }
 
 /**
  * The end-of-day wrap: today's open quests as a deck of cards. Swipe right for Done (the whole
- * quest), left to skip, up to snooze; the buttons do the same, and Later passes a card by. Each
+ * quest), left to skip, up to snooze, down for Not now (it stays open and untouched, and is dealt
+ * again the next time the wrap opens); the buttons do the same. Each
  * card says what each swipe is worth, from the same replay Today's swipes use. After the last
  * card, a recap read from the replay.
  */
@@ -140,7 +127,7 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val s = session ?: return
     var index by remember(s) { mutableStateOf(0) }
-    /** The card before the last one handled, and whether that one was an action (vs. Later). */
+    /** The card before the last one handled, and whether that one was an action (vs. Not now). */
     var undoTo by remember(s) { mutableStateOf<Int?>(null) }
     var undoAction by remember(s) { mutableStateOf(false) }
 
@@ -197,6 +184,8 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                     Throw.DONE -> vm.finish(row)
                     Throw.SKIP -> { vm.mark(row, MarkKind.SKIP); true }
                     Throw.SNOOZE -> { vm.mark(row, MarkKind.SNOOZE); true }
+                    // Not now changes nothing: the quest stays open, as if the card was never dealt.
+                    Throw.LATER -> true
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     // The next card waits underneath, a little smaller.
@@ -213,7 +202,7 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                         preview = { vm.preview(row, card.canDone, card.canSkip, card.canSnooze, full = true) },
                         skipHeat = skipHeatFor(ui.game?.ledger, row, s.date),
                         onThrow = { t -> act(t) },
-                        onGone = { advance(acted = true) },
+                        onGone = { t -> advance(acted = t != Throw.LATER) },
                     )
                 }
                 Spacer(Modifier.height(Space.lg))
@@ -221,7 +210,7 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                     card = card,
                     onSkip = { if (act(Throw.SKIP)) advance(true) },
                     onSnooze = { if (act(Throw.SNOOZE)) advance(true) },
-                    onLater = { advance(false) },
+                    onLater = { if (act(Throw.LATER)) advance(false) },
                     onDone = { if (act(Throw.DONE)) advance(true) },
                 )
                 Spacer(Modifier.height(Space.sm))
@@ -251,7 +240,7 @@ private fun SwipeCard(
     preview: suspend () -> SwipePreview?,
     skipHeat: Int,
     onThrow: (Throw) -> Boolean,
-    onGone: () -> Unit,
+    onGone: (Throw) -> Unit,
 ) {
     val x = remember(key) { Animatable(0f) }
     val y = remember(key) { Animatable(0f) }
@@ -268,6 +257,7 @@ private fun SwipeCard(
 
     fun aimed(dx: Float, dy: Float): Throw? = when {
         -dy > at && -dy > abs(dx) && card.canSnooze -> Throw.SNOOZE
+        dy > at && dy > abs(dx) -> Throw.LATER
         dx > at && card.canDone -> Throw.DONE
         dx < -at && card.canSkip -> Throw.SKIP
         else -> null
@@ -296,11 +286,11 @@ private fun SwipeCard(
                             scope.launch {
                                 if (t != null && doThrow(t)) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    val tx = when (t) { Throw.DONE -> w * 1.5f; Throw.SKIP -> -w * 1.5f; Throw.SNOOZE -> px }
-                                    val ty = if (t == Throw.SNOOZE) -w * 2.2f else py
+                                    val tx = when (t) { Throw.DONE -> w * 1.5f; Throw.SKIP -> -w * 1.5f; Throw.SNOOZE, Throw.LATER -> px }
+                                    val ty = when (t) { Throw.SNOOZE -> -w * 2.2f; Throw.LATER -> w * 2.2f; else -> py }
                                     launch { x.animateTo(tx, tween(220)) }
                                     y.animateTo(ty, tween(220))
-                                    gone()
+                                    gone(t)
                                 } else {
                                     launch { x.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
                                     y.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
@@ -357,6 +347,7 @@ private fun stampFor(t: Throw, worth: SwipePreview?, skipHeat: Int): WrapStamp =
         val heat = p?.heatNow ?: skipHeat
         WrapStamp(Icons.Filled.SkipNext, "+$heat heat", if ((p?.streakLost ?: 0) > 0) "skip · streak resets" else "skip · 0 XP", Bbh.Warning)
     }
+    Throw.LATER -> WrapStamp(Icons.Filled.Schedule, "Not now", "stays open · comes back", Bbh.Muted)
     Throw.SNOOZE -> {
         val p = worth?.snooze
         WrapStamp(
@@ -390,7 +381,7 @@ private fun WrapCardFace(
             .shadow(10.dp, shape)
             .clip(shape)
             .background(Bbh.Surface1)
-            .semantics { contentDescription = "${row.habit.name}. Swipe right for done, left to skip, up to snooze." },
+            .semantics { contentDescription = "${row.habit.name}. Swipe right for done, left to skip, up to snooze, down for not now." },
     ) {
         Column(
             Modifier.fillMaxSize().padding(Space.xl),
@@ -426,6 +417,7 @@ private fun WrapCardFace(
                 WorthHint(if (card.canSnooze) stampFor(Throw.SNOOZE, worth, skipHeat) else null, "↑", Alignment.CenterHorizontally)
                 WorthHint(if (card.canDone) stampFor(Throw.DONE, worth, skipHeat) else null, "→", Alignment.End)
             }
+            Text("↓ Not now: stays open", style = BbhType.Caption, color = Bbh.Muted)
             if (!card.canDone) {
                 Spacer(Modifier.height(Space.sm))
                 Text("⚡ Checks itself off from its data", style = BbhType.Caption, color = Bbh.Primary)
@@ -442,12 +434,13 @@ private fun WrapCardFace(
                             Throw.DONE -> Alignment.TopStart
                             Throw.SKIP -> Alignment.TopEnd
                             Throw.SNOOZE -> Alignment.BottomCenter
+                            Throw.LATER -> Alignment.TopCenter
                         },
                     )
                     .padding(Space.xl)
                     .graphicsLayer {
                         alpha = a
-                        rotationZ = when (aim) { Throw.DONE -> -12f; Throw.SKIP -> 12f; Throw.SNOOZE -> 0f }
+                        rotationZ = when (aim) { Throw.DONE -> -12f; Throw.SKIP -> 12f; Throw.SNOOZE, Throw.LATER -> 0f }
                     }
                     .clip(RoundedCornerShape(Radius.sm))
                     .background(st.color.copy(alpha = .16f))
@@ -487,7 +480,7 @@ private fun WrapButtons(card: WrapCard, onSkip: () -> Unit, onSnooze: () -> Unit
     ) {
         RoundAction(Icons.Filled.SkipNext, "Skip", Bbh.Warning, card.canSkip, onSkip)
         RoundAction(Icons.Filled.Snooze, "Snooze", Bbh.Primary, card.canSnooze, onSnooze)
-        TextButton(onClick = onLater) { Text("Later", color = Bbh.Muted) }
+        RoundAction(Icons.Filled.Schedule, "Not now", Bbh.Muted, true, onLater)
         RoundAction(Icons.Filled.Check, "Done", Bbh.Success, card.canDone, onDone, big = true)
     }
 }

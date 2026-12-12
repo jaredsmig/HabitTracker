@@ -41,19 +41,6 @@ class EndOfDayWrapTest {
         assertTrue(card.canSkip)
     }
 
-    @Test fun `offered from the evening reminder until the day ends`() {
-        val evening = 20 * 60
-        assertFalse(EndOfDayWrap.offered(19 * 60 + 59, evening, 4, cards = 2))
-        assertTrue(EndOfDayWrap.offered(20 * 60, evening, 4, cards = 2))
-        assertTrue(EndOfDayWrap.offered(23 * 60 + 30, evening, 4, cards = 2))
-        assertTrue(EndOfDayWrap.offered(2 * 60, evening, 4, cards = 2))
-        assertFalse(EndOfDayWrap.offered(4 * 60, evening, 4, cards = 2))
-        assertFalse(EndOfDayWrap.offered(21 * 60, evening, 4, cards = 0))
-        // Day ending at midnight: the window stops there.
-        assertFalse(EndOfDayWrap.offered(30, evening, 0, cards = 2))
-        assertTrue(EndOfDayWrap.offered(22 * 60, evening, 0, cards = 2))
-    }
-
     @Test fun `finishing in one go matches what storing the full count does`() {
         val r = replay(listOf(habit(1, target = 3), habit(2)))
         val base = r.run()
