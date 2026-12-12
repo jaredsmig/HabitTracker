@@ -33,9 +33,12 @@ object GameClock {
     fun dateOf(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
         DayEnd.dateOf(instant, zone, dayEndHour)
 
-    /** The day a nutrition entry belongs to: like [dateOf], but a 12:00am stamp keeps its calendar day. */
-    fun nutritionDateOf(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
-        DayEnd.nutritionDateOf(instant, zone, dayEndHour)
+    /**
+     * The day a nutrition entry belongs to: like [dateOf], but a 12:00am stamp keeps its calendar
+     * day, unless it was written between midnight and the day end (see core [DayEnd.nutritionDateOf]).
+     */
+    fun nutritionDateOf(instant: Instant, writtenAt: Instant?, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
+        DayEnd.nutritionDateOf(instant, writtenAt, zone, dayEndHour)
 
     /** When [date] begins, on the phone's clock. */
     fun startOf(date: LocalDate): LocalDateTime = DayEnd.startOf(date, dayEndHour)
