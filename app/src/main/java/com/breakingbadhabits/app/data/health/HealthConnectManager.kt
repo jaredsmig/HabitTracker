@@ -193,8 +193,8 @@ class HealthConnectManager @Inject constructor(
         val startTime = GameClock.startOf(start)
         val endTime = GameClock.startOf(today.plusDays(1))
         val instantRange = TimeRangeFilter.between(startTime.atZone(zone).toInstant(), endTime.atZone(zone).toInstant())
-        // Nutrition is read from the first day's 12:00am: Cronometer stamps an entry logged
-        // without a time at 12:00am of its day, and that stamp keeps its calendar day.
+        // Nutrition is read from the first day's 12:00am: an entry keeps the calendar day
+        // Cronometer filed it under (its stamp's date), whatever the day end.
         val nutritionRange = TimeRangeFilter.between(start.atStartOfDay(zone).toInstant(), endTime.atZone(zone).toInstant())
 
         return runCatching {
@@ -257,8 +257,8 @@ class HealthConnectManager @Inject constructor(
                     val records = byDate[date].orEmpty()
                     val current = byDay.getValue(date)
                     byDay[date] = current.copy(
-                        // Summed here, not aggregated by Health Connect, so the 12:00am rule
-                        // above holds for calories too.
+                        // Summed here, not aggregated by Health Connect, so calories follow
+                        // Cronometer's diary day like the entries above.
                         caloriesIn = records.sumOf { it.energy?.inKilocalories ?: 0.0 }.takeIf { it > 0.0 },
                         mealsLogged = foodEntries(records),
                         supplementsAt = Supplements.merge(
