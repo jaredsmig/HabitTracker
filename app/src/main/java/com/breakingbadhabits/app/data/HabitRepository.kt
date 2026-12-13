@@ -8,6 +8,7 @@ import com.breakingbadhabits.app.data.db.DayLimitEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
+import com.breakingbadhabits.app.data.db.TypedWeightEntity
 import com.breakingbadhabits.app.data.db.toMark
 import com.breakingbadhabits.app.data.db.toCheckin
 import com.breakingbadhabits.app.data.db.toEntity
@@ -19,6 +20,7 @@ import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.AppChannel
 import com.breakingbadhabits.app.data.lift.LiftRepository
 import com.breakingbadhabits.core.LiftDay
+import com.breakingbadhabits.core.TypedWeight
 import com.breakingbadhabits.core.BudgetCheck
 import com.breakingbadhabits.core.DiaryRename
 import com.breakingbadhabits.core.YnabByHand
@@ -80,6 +82,8 @@ class HabitRepository @Inject constructor(
         val lifts: Map<LocalDate, LiftDay> = emptyMap(),
         /** Calorie limits typed for a day on Today. */
         val limits: List<DayLimitEntity> = emptyList(),
+        /** Weights typed for a day without the scale. */
+        val weights: List<TypedWeightEntity> = emptyList(),
     )
 
     private val inputs: Flow<Inputs> = combine(
@@ -92,7 +96,8 @@ class HabitRepository @Inject constructor(
         ) { h, c, hd, m, b -> Inputs(h, c, hd, m, b) },
         lift.liftDays,
         db.dayLimits().observeAll(),
-    ) { input, lifts, limits -> input.copy(lifts = lifts, limits = limits) }
+        db.typedWeights().observeAll(),
+    ) { input, lifts, limits, weights -> input.copy(lifts = lifts, limits = limits, weights = weights) }
 
     /** Milestones and their hand-entered values, already in core form. */
     private val milestoneInputs: Flow<Pair<List<Milestone>, List<MilestoneEntry>>> = combine(
@@ -132,6 +137,8 @@ class HabitRepository @Inject constructor(
             val date = runCatching { LocalDate.parse(l.date) }.getOrNull() ?: return@forEach
             health[date] = (health[date] ?: HealthDay(date)).copy(typedCalories = l.calories)
         }
+        // So does a weight typed for a day without the scale. A sync never touches it.
+        mergeTypedWeights(health, input.weights)
         // So do the Lift tab's finished workouts, for "Workout logged" quests.
         input.lifts.forEach { (date, l) ->
             health[date] = (health[date] ?: HealthDay(date)).copy(liftWorkouts = l.workouts, liftRoutines = l.routines)
@@ -159,7 +166,26 @@ class HabitRepository @Inject constructor(
     /** The icon on every quest, archived ones too: the picker's "Yours" row. */
     val icons: Flow<List<String>> = db.habits().observeAll().map { rows -> rows.map { it.emoji } }
 
-    val healthDays: Flow<List<HealthDay>> = db.healthDays().observeAll().map { rows -> rows.map { it.toHealthDay() } }
+    /** Health Connect's days, with any weight typed by hand merged in (core HealthDay.weighIn). */
+    val healthDays: Flow<List<HealthDay>> =
+        combine(db.healthDays().observeAll(), db.typedWeights().observeAll()) { rows, weights ->
+            val health = rows.map { it.toHealthDay() }.associateBy { it.date }.toMutableMap()
+            mergeTypedWeights(health, weights)
+            health.values.toList()
+        }
+
+    private fun mergeTypedWeights(health: MutableMap<LocalDate, HealthDay>, weights: List<TypedWeightEntity>) {
+        weights.forEach { w ->
+            val date = runCatching { LocalDate.parse(w.date) }.getOrNull() ?: return@forEach
+            TypedWeight.merge(health[date], date, w.weightLb)?.let { health[date] = it }
+        }
+    }
+
+    /** Type a weight for [date] (the weigh-in quest, no scale); null clears it. */
+    suspend fun setTypedWeight(date: LocalDate, weightLb: Double?) {
+        if (weightLb == null) db.typedWeights().delete(date.toString())
+        else db.typedWeights().upsert(TypedWeightEntity(date.toString(), weightLb))
+    }
 
     suspend fun habit(id: Long): Habit? = db.habits().byId(id)?.toHabit()
 

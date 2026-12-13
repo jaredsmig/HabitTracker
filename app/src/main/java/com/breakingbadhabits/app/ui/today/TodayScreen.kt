@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import com.breakingbadhabits.core.IconCatalog
 import com.breakingbadhabits.core.Targets
+import com.breakingbadhabits.core.TypedWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.focus.focusRequester
@@ -156,6 +157,8 @@ fun TodayScreen(
     var reward by remember { mutableStateOf<Reward?>(null) }
     var levelUp by remember { mutableStateOf<SystemEvent.LevelUp?>(null) }
     var limitOpen by remember { mutableStateOf(false) }
+    // "No scale? Type your weight" on the weigh-in quest, for the day shown.
+    var weightOpen by remember { mutableStateOf(false) }
     var levelLost by remember { mutableStateOf<SystemEvent.LevelLost?>(null) }
     var perfectDay by remember { mutableStateOf<SystemEvent.PerfectDay?>(null) }
     var shieldUsed by remember { mutableStateOf<SystemEvent.ShieldUsed?>(null) }
@@ -198,6 +201,7 @@ fun TodayScreen(
     LaunchedEffect(Unit) {
         vm.linkErrors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
+    LaunchedEffect(Unit) { vm.askWeight.collect { weightOpen = true } }
     LaunchedEffect(reward?.id) {
         if (reward != null) {
             delay(3500) // long enough to reach Undo
@@ -493,6 +497,9 @@ fun TodayScreen(
             onBumpCount = { delta -> vm.bumpNameCount(detailRow.habit.id, delta) },
             usualMinute = ui.game?.usualTimes?.get(detailRow.habit.id),
             preview = { c, k, z -> vm.preview(detailRow, c, k, z) },
+            onCheckByHand = { vm.checkOffByHand(detailRow) },
+            typedWeight = ui.game?.health?.get(shownDate)?.typedWeightLb,
+            onTypeWeight = { weightOpen = true },
         )
     }
 
@@ -537,6 +544,14 @@ fun TodayScreen(
                 }
             },
             containerColor = Bbh.Surface1,
+        )
+    }
+
+    if (weightOpen) {
+        WeightDialog(
+            current = ui.game?.health?.get(ui.date)?.typedWeightLb,
+            onSet = { text -> vm.setTypedWeight(text).also { ok -> if (ok) weightOpen = false } },
+            onDismiss = { weightOpen = false },
         )
     }
 
@@ -828,6 +843,42 @@ private fun DayLimitDialog(current: Int?, onSet: (String) -> Boolean, onDismiss:
                 Text(
                     if (bad) "Type a number from %,d to %,d.".format(Targets.TYPED_MIN, Targets.TYPED_MAX)
                     else "For today only. Tomorrow goes back to your usual limit. Leave it empty to clear.",
+                    style = BbhType.BodySmall, color = if (bad) Bbh.Danger else Bbh.Muted,
+                )
+            }
+        },
+        containerColor = Bbh.Surface1,
+    )
+}
+
+/**
+ * "No scale? Type your weight": the weigh-in quest's only hand check. The weight is kept for the
+ * day apart from Health Connect (core TypedWeight); a scale weigh-in that day wins.
+ */
+@Composable
+private fun WeightDialog(current: Double?, onSet: (String) -> Boolean, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(current?.let { "%.1f".format(it) }.orEmpty()) }
+    var bad by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = { bad = !onSet(text) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        title = { Text("No scale? Type your weight") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                OutlinedTextField(
+                    text, { text = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6); bad = false },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    singleLine = true, suffix = { Text("lb") }, isError = bad,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { bad = !onSet(text) }),
+                )
+                Text(
+                    if (bad) "Type a weight from %.0f to %.0f lb.".format(TypedWeight.MIN_LB, TypedWeight.MAX_LB)
+                    else "Checks off the weigh-in and saves the weight for this day. A sync won't undo it. " +
+                        "Leave it empty to clear.",
                     style = BbhType.BodySmall, color = if (bad) Bbh.Danger else Bbh.Muted,
                 )
             }

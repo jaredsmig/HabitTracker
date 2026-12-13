@@ -364,7 +364,7 @@ private fun Measured(report: DayReport) {
         h?.steps?.let { "%,d".format(it) to "Steps" },
         h?.caloriesIn?.let { "%,.0f".format(it) to "kcal eaten" },
         h?.exerciseMinutes?.takeIf { it > 0 }?.let { "$it" to "Active min" },
-        h?.weightLb?.let { "%.1f".format(it) to "lb" },
+        h?.weighIn?.let { "%.1f".format(it) to "lb" },
     )
     if (tiles.isEmpty() && report.diaryComplete == null) return
     SystemPanel(Modifier.fillMaxWidth(), title = "MEASURED") {

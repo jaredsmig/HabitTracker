@@ -90,7 +90,16 @@ data class HealthDay(
      * date apart from it. Null: the calorie target's own setting decides.
      */
     val typedCalories: Int? = null,
+    /**
+     * A weight typed in by hand for this day, on a day the scale wasn't there ("No scale? Type
+     * your weight" on the weigh-in quest). Stored per date apart from Health Connect, so a sync
+     * never replaces it. Not Health Connect data, so [healthReported] ignores it. See [weighIn].
+     */
+    val typedWeightLb: Double? = null,
 ) {
+    /** The day's weight: the scale's weigh-in when there is one, otherwise the one typed in. */
+    val weighIn: Double? get() = weightLb ?: typedWeightLb
+
     /**
      * The date the least recently reconciled account was last reconciled, or null when an
      * account has never been reconciled or nothing is known.

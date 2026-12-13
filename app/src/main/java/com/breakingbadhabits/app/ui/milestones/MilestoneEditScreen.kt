@@ -118,7 +118,7 @@ class MilestoneEditViewModel @Inject constructor(
         viewModelScope.launch {
             val game = repo.state.first()
             val quests = game.habits.filter { !it.archived }
-            latestWeight = repo.healthDays.first().filter { it.weightLb != null }.maxByOrNull { it.date }?.weightLb
+            latestWeight = repo.healthDays.first().filter { it.weighIn != null }.maxByOrNull { it.date }?.weighIn
             val existing = if (id != 0L) milestones.byId(id) else null
             _form.value = if (existing != null) {
                 MilestoneForm(

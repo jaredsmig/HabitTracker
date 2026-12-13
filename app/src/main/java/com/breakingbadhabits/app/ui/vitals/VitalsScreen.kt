@@ -89,7 +89,7 @@ private fun statsFor(game: GameState, period: TrendPeriod, targets: List<Target>
     val ledger = game.ledger
     val today = ledger.today
     val periodDates = Trends.dates(today, period)
-    val weights = game.health.values.mapNotNull { d -> d.weightLb?.let { d.date to it } }.toMap()
+    val weights = game.health.values.mapNotNull { d -> d.weighIn?.let { d.date to it } }.toMap()
     // Each chart starts at its own first day with data, not with a blank run before it.
     val dates = Trends.weightDates(weights, periodDates)
     fun bars(kind: TargetKind) = Trends.bars(kind, today, period, ledger.days, game.health)
@@ -205,7 +205,7 @@ fun VitalsScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 StatTile(today?.steps?.let { "%,d".format(it) } ?: "—", "Steps", Modifier.weight(1f), color = Bbh.Primary)
                 StatTile(today?.caloriesIn?.let { "%,.0f".format(it) } ?: "—", "kcal eaten", Modifier.weight(1f))
-                StatTile(today?.weightLb?.let { "%.1f".format(it) } ?: "—", "lb", Modifier.weight(1f))
+                StatTile(today?.weighIn?.let { "%.1f".format(it) } ?: "—", "lb", Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 StatTile(today?.mealsLogged?.takeIf { it > 0 }?.toString() ?: "—", "Food entries", Modifier.weight(1f))

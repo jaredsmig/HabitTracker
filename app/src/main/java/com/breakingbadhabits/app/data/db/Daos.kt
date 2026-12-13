@@ -147,6 +147,27 @@ interface DayLimitDao {
 }
 
 @Dao
+interface TypedWeightDao {
+    @Query("SELECT * FROM typed_weights")
+    fun observeAll(): Flow<List<TypedWeightEntity>>
+
+    @Query("SELECT * FROM typed_weights")
+    suspend fun all(): List<TypedWeightEntity>
+
+    @Upsert
+    suspend fun upsert(weight: TypedWeightEntity)
+
+    @Upsert
+    suspend fun upsertAll(weights: List<TypedWeightEntity>)
+
+    @Query("DELETE FROM typed_weights WHERE date = :date")
+    suspend fun delete(date: String)
+
+    @Query("DELETE FROM typed_weights")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface MilestoneDao {
     @Query("SELECT * FROM milestones ORDER BY dueDate, id")
     fun observeAll(): Flow<List<MilestoneEntity>>

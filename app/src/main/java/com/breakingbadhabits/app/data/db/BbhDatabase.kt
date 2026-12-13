@@ -13,11 +13,13 @@ import java.time.LocalDate
         BudgetDayEntity::class, MilestoneEntity::class, MilestoneEntryEntity::class,
         // v11: a calorie limit typed for a day.
         DayLimitEntity::class,
+        // v15: a weight typed for a day without the scale.
+        TypedWeightEntity::class,
         // v7: the Lift tab.
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -27,6 +29,7 @@ abstract class BbhDatabase : RoomDatabase() {
     abstract fun dayMarks(): DayMarkDao
     abstract fun budgetDays(): BudgetDayDao
     abstract fun dayLimits(): DayLimitDao
+    abstract fun typedWeights(): TypedWeightDao
     abstract fun milestones(): MilestoneDao
     abstract fun milestoneEntries(): MilestoneEntryDao
     abstract fun lift(): LiftDao
@@ -170,6 +173,16 @@ abstract class BbhDatabase : RoomDatabase() {
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `habits` ADD COLUMN `dueOn` TEXT")
+            }
+        }
+
+        /** v15: a weight typed for a day without the scale. Must match TypedWeightEntity exactly. */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `typed_weights` (`date` TEXT NOT NULL, " +
+                        "`weightLb` REAL NOT NULL, PRIMARY KEY(`date`))"
+                )
             }
         }
 

@@ -108,6 +108,15 @@ fun QuestDetailSheet(
     usualMinute: Int? = null,
     /** What each action would do (core WhatIf), worked out off the main thread; null hides it. */
     preview: (suspend (canCheck: Boolean, canSkip: Boolean, canSnooze: Boolean) -> SwipePreview?)? = null,
+    /**
+     * On a synced quest only its data completes: check it off by hand anyway (turns on "Also check
+     * off by hand"). Hidden when null.
+     */
+    onCheckByHand: (() -> Unit)? = null,
+    /** The weight typed for this day, if any (the weigh-in quest without the scale). */
+    typedWeight: Double? = null,
+    /** The weigh-in quest's hand check: opens "No scale? Type your weight". Hidden when null. */
+    onTypeWeight: (() -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -192,7 +201,8 @@ fun QuestDetailSheet(
                 }
                 if (byHand) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        if (!row.complete) {
+                        // The weigh-in checks off only with a typed weight: its button is below.
+                        if (!row.complete && !habit.typesWeight) {
                             Button(onClick = onCheck, modifier = Modifier.weight(1f)) {
                                 Text(if (row.target > 1) "+1" else "✓ Check off")
                             }
@@ -205,10 +215,28 @@ fun QuestDetailSheet(
                     }
                 } else if (auto && !habit.checkableByHand && !parked) {
                     HintLine("⚡ Checks itself off from ${sourceName(habit.autoRule.source)}",
-                        "You can't check it by hand. Some days the data won't show it? Edit → Auto-complete → " +
-                            "\"Also check off by hand\".")
+                        if (habit.typesWeight) {
+                            "No scale today? Type your weight below. It checks this off like a weigh-in, " +
+                                "is saved for the day, and a sync never undoes it."
+                        } else {
+                            "Some days the data won't show it (no watch on a walk)? Check it off by hand below. " +
+                                "That turns on Edit → Auto-complete → \"Also check off by hand\" for this quest, " +
+                                "so you can tap it on those days. A tap counts like the data and a sync never undoes it."
+                        })
+                    if (onCheckByHand != null && habit.canAllowHand && !row.complete && !future) {
+                        OutlinedButton(onClick = onCheckByHand, modifier = Modifier.fillMaxWidth()) {
+                            Text("✓ Didn't sync? Check off by hand")
+                        }
+                    }
                     if (row.manual > 0) {
                         TextButton(onClick = onMinus) { Text("Clear an old hand check", color = Bbh.Muted) }
+                    }
+                }
+                // The weigh-in's hand check is a typed weight, whether or not taps are allowed.
+                if (onTypeWeight != null && habit.typesWeight && !future && !parked &&
+                    (!row.complete || typedWeight != null)) {
+                    OutlinedButton(onClick = onTypeWeight, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (typedWeight != null) "⚖️ Change typed weight" else "⚖️ No scale? Type your weight")
                     }
                 }
                 if (parked) {
@@ -268,7 +296,7 @@ fun QuestDetailSheet(
                         }
                     }
                     sync.phase?.let { Text("⟳ $it", style = BbhType.Caption, color = Bbh.Primary) }
-                    if (!habit.checkableByHand) {
+                    if (!habit.checkableByHand && onCheckByHand == null) {
                         HintLine("Data won't show it some days?", "Edit → Auto-complete → \"Also check off by hand\", " +
                             "and you can tap it done yourself.")
                     }

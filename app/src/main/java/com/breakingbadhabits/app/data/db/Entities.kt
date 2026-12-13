@@ -122,6 +122,18 @@ data class DayLimitEntity(
 )
 
 /**
+ * A weight typed in by hand for one day the scale wasn't there (the weigh-in quest's "No scale?
+ * Type your weight"; core TypedWeight). Kept apart from health_days so a Health Connect sync
+ * never replaces it. Must match MIGRATION_14_15 exactly.
+ */
+@Serializable
+@Entity(tableName = "typed_weights")
+data class TypedWeightEntity(
+    @PrimaryKey val date: String,
+    val weightLb: Double,
+)
+
+/**
  * A goal with a deadline (core: Milestone). Only the goal itself is stored: checkpoints and
  * payouts are worked out again from history every time, never saved.
  */

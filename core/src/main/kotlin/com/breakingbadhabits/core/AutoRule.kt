@@ -66,14 +66,23 @@ sealed interface AutoRule {
         override val explain get() = "Done when Health Connect shows ${"%,d".format(min)} steps for the day."
     }
 
-    /** Done by any weigh-in that day. */
+    /**
+     * Done by any weigh-in that day: from the scale through Health Connect, or a weight typed in
+     * by hand on a day without the scale ([HealthDay.typedWeightLb]). Typing a weight is the only
+     * way to check it off by hand; a typed weight is kept apart from synced data, so a sync can't
+     * undo it.
+     */
     data object WeightLogged : AutoRule {
         override fun progress(day: HealthDay?, target: Int, periodStart: LocalDate?) =
-            if (day?.weightLb != null) target else 0
-        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?) =
-            day?.weightLb?.let { "Weighed in: %.1f lb".format(it) } ?: "No weigh-in yet today"
+            if (day?.weighIn != null) target else 0
+        override fun status(day: HealthDay?, target: Int, periodStart: LocalDate?) = when {
+            day?.weightLb != null -> "Weighed in: %.1f lb".format(day.weightLb)
+            day?.typedWeightLb != null -> "Typed in: %.1f lb".format(day.typedWeightLb)
+            else -> "No weigh-in yet today"
+        }
         override val describe = "Auto: any weigh-in"
-        override val explain = "Done when any weigh-in for the day reaches Health Connect."
+        override val explain = "Done when any weigh-in for the day reaches Health Connect. No scale? " +
+            "Type your weight on the quest and that counts too."
     }
 
     /**
