@@ -3,6 +3,7 @@ package com.breakingbadhabits.app.data.snapshot
 import com.breakingbadhabits.app.data.db.BudgetDayEntity
 import com.breakingbadhabits.app.data.db.CheckinEntity
 import com.breakingbadhabits.app.data.db.DayLimitEntity
+import com.breakingbadhabits.app.data.db.TypedWeightEntity
 import com.breakingbadhabits.app.data.db.DayMarkEntity
 import com.breakingbadhabits.app.data.db.HabitEntity
 import com.breakingbadhabits.app.data.db.HealthDayEntity
@@ -65,6 +66,8 @@ data class Snapshot(
      */
     /** Calorie limits typed for a day, added with database v11; older snapshots have none. */
     val dayLimits: List<DayLimitEntity> = emptyList(),
+    /** Weights typed for a day without the scale, added with database v15; older snapshots have none. */
+    val typedWeights: List<TypedWeightEntity> = emptyList(),
     /**
      * True once [milestones] carry rewards on the current rule (database v12). Older snapshots
      * and backups have false, and their rewards are resized once as they load.

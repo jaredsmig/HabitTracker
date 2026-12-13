@@ -278,7 +278,7 @@ internal class MilestoneTracker(
 
         val day = health[date]
         when (m.measure) {
-            MilestoneMeasure.WEIGHT -> day?.weightLb?.let { run.value = it }
+            MilestoneMeasure.WEIGHT -> day?.weighIn?.let { run.value = it }
             MilestoneMeasure.MANUAL -> entryOn[m.id]?.get(date)?.let { run.value = it }
             MilestoneMeasure.STEPS_TOTAL -> {
                 run.total += (day?.steps ?: 0L).toDouble()

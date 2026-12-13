@@ -250,3 +250,11 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
   It turns on the quest's existing "Also check off by hand" switch and checks it off. No rule
   changes: a tap is stored apart from synced data and the day counts whichever is more, so it
   earns XP and keeps the streak like the data would, and a later sync can't undo it.
+- Type your weight on a day without the scale (asked for by the owner, Dec 2026): the weigh-in
+  quest's only hand check is "No scale? Type your weight" (a bare tap asks for a weight instead).
+  The weight is stored per date in its own table (`typed_weights`, database v15, and in
+  snapshots), never in Health Connect's rows, so a sync can't replace it. The weigh-in rule reads
+  the scale's weight, else the typed one (core `HealthDay.weighIn`), so the quest completes the
+  way a weigh-in would: same XP and streak. The typed weight also shows in Stats and moves a
+  weight milestone. A scale weigh-in the same day wins. It doesn't make the day count as
+  "Health Connect reported", so it can't turn other quests' excused days into misses.

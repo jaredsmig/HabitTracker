@@ -119,7 +119,14 @@ data class Habit(
      * A synced quest that only its data can complete right now (a walk the watch didn't record).
      * The quest's sheet offers to check it off by hand anyway, which turns on [handToo].
      */
-    val canAllowHand: Boolean get() = autoRule != AutoRule.None && !autoRule.manual && !handToo
+    val canAllowHand: Boolean get() =
+        autoRule != AutoRule.None && !autoRule.manual && !handToo && !typesWeight
+
+    /**
+     * The weigh-in quest: checked off by hand only by typing a weight ([TypedWeight]), never by a
+     * bare tap, whatever [handToo] says.
+     */
+    val typesWeight: Boolean get() = autoRule is AutoRule.WeightLogged
 
     /** This quest with hand checks allowed ([handToo] on), when [canAllowHand]; otherwise unchanged. */
     fun allowingHand(): Habit = if (canAllowHand) copy(handToo = true) else this

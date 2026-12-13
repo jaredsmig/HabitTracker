@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.breakingbadhabits.core.Targets
+import com.breakingbadhabits.core.TypedWeight
 import com.breakingbadhabits.app.data.budget.YnabRepository
 import com.breakingbadhabits.core.AppGate
 import com.breakingbadhabits.app.util.AppUsage
@@ -276,6 +277,19 @@ class TodayViewModel @Inject constructor(
             repo.save(fresh.allowingHand())
             tapOrFinish(row.copy(habit = row.habit.allowingHand()), full = true)
         }
+    }
+
+    /**
+     * Save a weight typed for the day shown (no scale that day). It completes the weigh-in quest
+     * like a weigh-in from the scale and is stored apart from Health Connect, so a sync can't undo
+     * it. Blank clears it. False when it isn't a weight (core TypedWeight).
+     */
+    fun setTypedWeight(text: String): Boolean {
+        val date = shownDate()
+        if (date.isAfter(GameClock.today())) return false
+        val value = if (text.isBlank()) null else TypedWeight.parse(text) ?: return false
+        viewModelScope.launch { repo.setTypedWeight(date, value) }
+        return true
     }
 
     /** Pause or unpause a day still to come, from the Coming up sheet. */
@@ -602,6 +616,11 @@ class TodayViewModel @Inject constructor(
     private fun tapOrFinish(row: HabitDay, full: Boolean): Boolean {
         val date = shownDate()
         if (date.isAfter(GameClock.today()) || row.skipped || row.snoozed) return false
+        // The weigh-in is checked off by hand only with a weight typed in: ask for one.
+        if (row.habit.typesWeight && row.progress < row.target) {
+            _askWeight.trySend(Unit)
+            return false
+        }
         // Automatic quests complete from their data, never from a tap.
         if (!row.habit.checkableByHand) return false
         // Finishing something already finished does nothing (a tap would clear it).
@@ -743,6 +762,10 @@ class TodayViewModel @Inject constructor(
 
     private val _linkError = Channel<String>(Channel.BUFFERED)
     val linkErrors = _linkError.receiveAsFlow()
+
+    /** A tap on the weigh-in quest asks for a weight instead of checking off (core Habit.typesWeight). */
+    private val _askWeight = Channel<Unit>(Channel.CONFLATED)
+    val askWeight = _askWeight.receiveAsFlow()
 
     fun openLink(row: HabitDay) {
         val link = row.habit.link ?: return
