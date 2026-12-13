@@ -23,7 +23,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -133,13 +140,21 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
     var undoTo by remember(s) { mutableStateOf<Int?>(null) }
     var undoAction by remember(s) { mutableStateOf(false) }
 
+    // The system bars' sizes, read from the app's own window. Android 15 (target SDK 35) draws
+    // every window edge to edge, this dialog's too, but the dialog's Compose content was told the
+    // bars take no space, so "Back to Today" ended up under the gesture handle. The app's window
+    // always knows the real sizes, so they're read here, outside the dialog, and padded by below
+    // (whichever is larger per side, in case the dialog does get its own).
+    val hostView = LocalView.current
+    val config = LocalConfiguration.current
+    val bars = remember(hostView, config) {
+        ViewCompat.getRootWindowInsets(hostView)
+            ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+    }
+    val hostInsets = WindowInsets(bars?.left ?: 0, bars?.top ?: 0, bars?.right ?: 0, bars?.bottom ?: 0)
+
     Dialog(
         onDismissRequest = onClose,
-        // Edge to edge, like the app: the dialog's window draws under the status and navigation
-        // bars and hands their sizes to Compose, so the padding below keeps everything clear of
-        // them (gesture handle or 3-button bar). With the default (decor fits), the window can
-        // still reach under the bars on newer Android while reporting no insets, which cut off
-        // the bottom button.
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnClickOutside = false,
@@ -147,7 +162,8 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
         ),
     ) {
         Column(
-            Modifier.fillMaxSize().background(Bbh.Background).safeDrawingPadding()
+            Modifier.fillMaxSize().background(Bbh.Background)
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(hostInsets))
                 .padding(horizontal = Space.screen, vertical = Space.sm),
         ) {
             // Top bar: close, title with the count, undo.
