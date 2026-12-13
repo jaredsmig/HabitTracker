@@ -18,11 +18,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -134,10 +135,19 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
 
     Dialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+        // Edge to edge, like the app: the dialog's window draws under the status and navigation
+        // bars and hands their sizes to Compose, so the padding below keeps everything clear of
+        // them (gesture handle or 3-button bar). With the default (decor fits), the window can
+        // still reach under the bars on newer Android while reporting no insets, which cut off
+        // the bottom button.
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Column(
-            Modifier.fillMaxSize().background(Bbh.Background).statusBarsPadding().navigationBarsPadding()
+            Modifier.fillMaxSize().background(Bbh.Background).safeDrawingPadding()
                 .padding(horizontal = Space.screen, vertical = Space.sm),
         ) {
             // Top bar: close, title with the count, undo.
@@ -379,7 +389,9 @@ private fun WrapCardFace(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(420.dp)
+            // Up to 420dp tall, less on a short screen, so it never runs into the buttons below.
+            .heightIn(max = 420.dp)
+            .fillMaxHeight()
             .shadow(10.dp, shape)
             .clip(shape)
             .background(Bbh.Surface1)
