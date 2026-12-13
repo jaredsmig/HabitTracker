@@ -245,3 +245,8 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
    burn when on, XP with heat and level-ups); each quest gets a full history page (month calendars,
    streaks, 30/90-day completion, total XP). No new data: all read from the replay.
 
+- Check off a synced quest by hand (asked for by the owner, Dec 2026): a quest only its data
+  completes (a walk the watch didn't record) gets "Didn't sync? Check off by hand" on its sheet.
+  It turns on the quest's existing "Also check off by hand" switch and checks it off. No rule
+  changes: a tap is stored apart from synced data and the day counts whichever is more, so it
+  earns XP and keeps the streak like the data would, and a later sync can't undo it.

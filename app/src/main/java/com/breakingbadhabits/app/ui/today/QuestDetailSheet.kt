@@ -108,6 +108,11 @@ fun QuestDetailSheet(
     usualMinute: Int? = null,
     /** What each action would do (core WhatIf), worked out off the main thread; null hides it. */
     preview: (suspend (canCheck: Boolean, canSkip: Boolean, canSnooze: Boolean) -> SwipePreview?)? = null,
+    /**
+     * On a synced quest only its data completes: check it off by hand anyway (turns on "Also check
+     * off by hand"). Hidden when null.
+     */
+    onCheckByHand: (() -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -205,8 +210,14 @@ fun QuestDetailSheet(
                     }
                 } else if (auto && !habit.checkableByHand && !parked) {
                     HintLine("⚡ Checks itself off from ${sourceName(habit.autoRule.source)}",
-                        "You can't check it by hand. Some days the data won't show it? Edit → Auto-complete → " +
-                            "\"Also check off by hand\".")
+                        "Some days the data won't show it (no watch on a walk)? Check it off by hand below. " +
+                            "That turns on Edit → Auto-complete → \"Also check off by hand\" for this quest, " +
+                            "so you can tap it on those days. A tap counts like the data and a sync never undoes it.")
+                    if (onCheckByHand != null && habit.canAllowHand && !row.complete && !future) {
+                        OutlinedButton(onClick = onCheckByHand, modifier = Modifier.fillMaxWidth()) {
+                            Text("✓ Didn't sync? Check off by hand")
+                        }
+                    }
                     if (row.manual > 0) {
                         TextButton(onClick = onMinus) { Text("Clear an old hand check", color = Bbh.Muted) }
                     }
@@ -268,7 +279,7 @@ fun QuestDetailSheet(
                         }
                     }
                     sync.phase?.let { Text("⟳ $it", style = BbhType.Caption, color = Bbh.Primary) }
-                    if (!habit.checkableByHand) {
+                    if (!habit.checkableByHand && onCheckByHand == null) {
                         HintLine("Data won't show it some days?", "Edit → Auto-complete → \"Also check off by hand\", " +
                             "and you can tap it done yourself.")
                     }

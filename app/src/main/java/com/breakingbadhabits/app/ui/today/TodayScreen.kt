@@ -493,6 +493,7 @@ fun TodayScreen(
             onBumpCount = { delta -> vm.bumpNameCount(detailRow.habit.id, delta) },
             usualMinute = ui.game?.usualTimes?.get(detailRow.habit.id),
             preview = { c, k, z -> vm.preview(detailRow, c, k, z) },
+            onCheckByHand = { vm.checkOffByHand(detailRow) },
         )
     }
 

@@ -114,6 +114,15 @@ data class Habit(
 
     /** Whether a tap or swipe may check it off. */
     val checkableByHand: Boolean get() = autoRule == AutoRule.None || autoRule.manual || handToo
+
+    /**
+     * A synced quest that only its data can complete right now (a walk the watch didn't record).
+     * The quest's sheet offers to check it off by hand anyway, which turns on [handToo].
+     */
+    val canAllowHand: Boolean get() = autoRule != AutoRule.None && !autoRule.manual && !handToo
+
+    /** This quest with hand checks allowed ([handToo] on), when [canAllowHand]; otherwise unchanged. */
+    fun allowingHand(): Habit = if (canAllowHand) copy(handToo = true) else this
 }
 
 /**

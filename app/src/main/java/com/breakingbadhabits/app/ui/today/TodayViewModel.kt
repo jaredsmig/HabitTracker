@@ -261,6 +261,23 @@ class TodayViewModel @Inject constructor(
         }
     }
 
+    /**
+     * "Check off by hand" on a synced quest its data missed (a walk without the watch). Turns on
+     * "Also check off by hand" for the quest, then checks it off like any tap. A tap is stored
+     * apart from synced data and the day counts whichever is more, so a later sync can't undo it.
+     */
+    fun checkOffByHand(row: HabitDay) {
+        if (!row.habit.canAllowHand) {
+            finish(row)
+            return
+        }
+        viewModelScope.launch {
+            val fresh = repo.habit(row.habit.id) ?: return@launch
+            repo.save(fresh.allowingHand())
+            tapOrFinish(row.copy(habit = row.habit.allowingHand()), full = true)
+        }
+    }
+
     /** Pause or unpause a day still to come, from the Coming up sheet. */
     fun setDayPaused(date: LocalDate, pause: Boolean) {
         viewModelScope.launch { settingsRepo.setDayPaused(date, pause) }
