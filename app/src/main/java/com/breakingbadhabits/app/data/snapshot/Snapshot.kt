@@ -15,6 +15,7 @@ import com.breakingbadhabits.app.data.db.RoutineExerciseEntity
 import com.breakingbadhabits.app.data.db.WorkoutEntity
 import com.breakingbadhabits.app.data.db.WorkoutSetEntity
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * All of your progress, as one JSON document. The real app hands this to BBH Lab at launch so a
@@ -78,4 +79,11 @@ data class Snapshot(
      * Older snapshots have none: then whatever is set here stays.
      */
     val dayEndHour: Int? = null,
+    /**
+     * What the app worked out from all of the above (core Standing): XP, level, heat, shields,
+     * streaks, milestones, and each day's score step by step. Only the export file has it, so the
+     * file explains the standing on its own. Never read back: import ignores it and replays the
+     * history, and BBH Lab's copy leaves it out.
+     */
+    val computed: JsonElement? = null,
 )
