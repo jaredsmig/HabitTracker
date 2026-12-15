@@ -21,6 +21,7 @@ import com.breakingbadhabits.app.data.settings.ReminderSettings
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.app.data.settings.TargetStyle
 import com.breakingbadhabits.app.data.snapshot.SnapshotStore
+import com.breakingbadhabits.app.data.snapshot.withStanding
 import com.breakingbadhabits.app.data.update.UpdateRepository
 import com.breakingbadhabits.app.data.update.UpdateStatus
 import com.breakingbadhabits.app.ui.theme.AppTheme
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -278,7 +280,9 @@ class SettingsViewModel @Inject constructor(
     fun export(uri: Uri) {
         viewModelScope.launch {
             _message.value = runCatching {
-                val text = store.encode(store.build())
+                // History plus what the game made of it, so the file explains the standing alone.
+                val game = habits.state.first()
+                val text = store.encode(store.build().withStanding(game.ledger, game.habits))
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
                 }

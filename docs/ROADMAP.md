@@ -24,7 +24,9 @@ at a time.
 - Two apps (real + BBH Lab), not one swapped in place: unfinished code never touches real data.
 - Misses tax XP (heat), and a weak day loses XP (below the difficulty's safe line), so you can
   level down. Heat itself no longer drains XP.
-- Backup: Android auto-backup + manual export file; no cloud backend for now.
+- Backup: Android auto-backup + manual export file; no cloud backend for now. The export also
+  carries the computed standing (XP, level, heat, shields, streaks, each day's score) as a
+  read-only report; import ignores it and replays the history.
 - Look-only choices get built both ways with a switch in Settings rather than a question.
 - Skips cost a little (unlimited); snooze pushes to tomorrow, owed twice.
 - Attributes (Chemistry, Muscle, Stamina, Discipline: the periodic-table stat tiles) are gone
