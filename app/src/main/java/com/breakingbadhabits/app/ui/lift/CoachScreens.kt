@@ -391,8 +391,9 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
                 Button(
                     onClick = {
                         vm.save(
-                            start.copy(
-                                dumbbells = dumbbells.sorted(), gear = gear, daysPerWeek = days,
+                            // A days change is kept with the week it starts, so past weeks keep theirs.
+                            start.withDays(days, GameClock.today()).copy(
+                                dumbbells = dumbbells.sorted(), gear = gear,
                                 minutes = minutes, core = core, avoid = avoid,
                             ),
                             onDone,

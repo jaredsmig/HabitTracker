@@ -225,7 +225,7 @@ interface LiftDao {
     suspend fun setRir(id: Long, rir: Int?)
 
     /** The coach's in-workout change: a new weight for the sets of one lift not ticked yet. */
-    @Query("UPDATE workout_sets SET weight = :weight WHERE workoutId = :workoutId AND position = :position AND done = 0 AND kind != 'WARMUP'")
+    @Query("UPDATE workout_sets SET weight = :weight WHERE workoutId = :workoutId AND position = :position AND done = 0 AND kind IN ('NORMAL', 'FAILURE')")
     suspend fun setOpenWeights(workoutId: Long, position: Int, weight: Double)
 
     @Query("UPDATE workouts SET note = :note WHERE id = :id")

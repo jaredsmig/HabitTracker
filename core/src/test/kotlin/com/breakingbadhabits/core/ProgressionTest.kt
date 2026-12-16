@@ -23,6 +23,27 @@ class ProgressionTest {
         assertEquals(Verdict.NEW, t.verdict)
     }
 
+    @Test fun `way too hard is judged by the short set, not a strong first set`() {
+        // Review finding: 12, 9, 5 at 20 once said "already the lightest" and cut a set though 15 was owned.
+        val owns = setup.copy(dumbbells = listOf(15.0, 20.0, 22.5, 25.0, 30.0))
+        val t = Progression.next(listOf(session(20.0, 12, 9, 5)), main, 3, owns, db)
+        assertEquals(15.0, t.weight!!, 1e-9)
+        assertEquals(3, t.sets)
+        assertEquals(Verdict.WAY_TOO_HARD, t.verdict)
+        // A set just short enough whose e1RM still fits the same weight: at least one step down.
+        val one = Progression.next(listOf(listOf(s(25.0, 5))), main, 3, owns, db)
+        assertEquals(22.5, one.weight!!, 1e-9)
+    }
+
+    @Test fun `sets ticked at 0 lb don't turn a dumbbell lift into a bodyweight one`() {
+        val zero = Progression.next(listOf(session(0.0, 10, 10, 10)), main, 3, setup, db, start = 20.0)
+        assertEquals(20.0, zero.weight!!, 1e-9)
+        assertEquals(Verdict.NEW, zero.verdict)
+        // A last set left at 0 doesn't hide the real weight.
+        val mixed = Progression.next(listOf(listOf(s(25.0, 10, 2, 0), s(25.0, 10, 2, 1), s(0.0, 10, 2, 2))), main, 3, setup, db)
+        assertEquals(25.0, mixed.weight!!, 1e-9)
+    }
+
     @Test fun `a new lift takes the coach's starting weight`() {
         val t = Progression.next(emptyList(), main, 3, setup, db, start = 20.0)
         assertEquals(20.0, t.weight!!, 1e-9)
@@ -172,8 +193,9 @@ class ProgressionTest {
         assertNull(Progression.afterSet(s(30.0, 7, 0), main, setup, db))
         assertNull(Progression.afterSet(s(30.0, 10, Effort.RIGHT.rir), main, setup, db))
         assertNull(Progression.afterSet(s(30.0, 9, Effort.HARD.rir), main, setup, db))
-        // Way short wins over a mistaken Easy.
-        assertEquals(25.0, Progression.afterSet(s(30.0, 3, Effort.EASY.rir), main, setup, db)!!, 1e-9)
+        // Way short but rated Easy disagree: no change, and never a drop on Easy.
+        assertNull(Progression.afterSet(s(30.0, 3, Effort.EASY.rir), main, setup, db))
+        assertNull(Progression.afterSet(s(20.0, 5, Effort.EASY.rir), main, setup.copy(dumbbells = listOf(15.0, 20.0)), db))
         assertNull(Progression.afterSet(s(0.0, 3), main, setup, Equipment.BODYWEIGHT))
     }
 }

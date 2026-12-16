@@ -19,10 +19,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -149,6 +153,8 @@ private fun SetPage(
                 enabled = !s.done,
                 onMinus = { vm.stepOwned(row, block, up = false) },
                 onPlus = { vm.stepOwned(row, block, up = true) },
+                onType = { vm.typeWeight(row, it) },
+                decimal = true,
             )
         }
         BigNumber(
@@ -158,6 +164,8 @@ private fun SetPage(
             enabled = !s.done,
             onMinus = { vm.stepReps(row, -1) },
             onPlus = { vm.stepReps(row, 1) },
+            onType = { vm.typeReps(row, it) },
+            decimal = false,
         )
 
         if (!s.done) {
@@ -179,16 +187,41 @@ private fun SetPage(
     }
 }
 
-/** A big number with − and + on either side. */
+/** A big number with − and + on either side. Tap the number to type one. */
 @Composable
-private fun BigNumber(value: String, unit: String, faint: Boolean, enabled: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
+private fun BigNumber(
+    value: String, unit: String, faint: Boolean, enabled: Boolean,
+    onMinus: () -> Unit, onPlus: () -> Unit, onType: (String) -> Unit, decimal: Boolean,
+) {
+    var typing by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
         RoundStep("−", enabled, onMinus)
-        Column(Modifier.widthIn(min = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.widthIn(min = 120.dp).clip(RoundedCornerShape(Radius.md))
+                .clickable(enabled = enabled, onClickLabel = "Type $unit") { typing = true },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(value, fontSize = 48.sp, fontWeight = FontWeight.Bold, color = if (faint) Bbh.Muted else Bbh.Text)
             Text(unit, style = BbhType.Caption, color = Bbh.Muted)
         }
         RoundStep("+", enabled, onPlus)
+    }
+    if (typing) {
+        var text by remember { mutableStateOf(if (faint) "" else value) }
+        AlertDialog(
+            onDismissRequest = { typing = false },
+            title = { Text(unit.replaceFirstChar { it.uppercase() }) },
+            text = {
+                OutlinedTextField(
+                    text, { t -> text = t.filter { it.isDigit() || (decimal && (it == '.' || it == ',')) }.take(6) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+                )
+            },
+            confirmButton = { TextButton(onClick = { onType(text); typing = false }) { Text("Set") } },
+            dismissButton = { TextButton(onClick = { typing = false }) { Text("Cancel") } },
+            containerColor = Bbh.Surface1,
+        )
     }
 }
 

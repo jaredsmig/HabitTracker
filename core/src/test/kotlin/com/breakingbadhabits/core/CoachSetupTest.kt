@@ -19,6 +19,17 @@ class CoachSetupTest {
         assertEquals(bare, CoachSetup.decode(bare.encode()))
     }
 
+    @Test fun `a days-a-week change is kept with the week it started`() {
+        val changed = setup.withDays(3, LocalDate.of(2026, 2, 4))
+        assertEquals(3, changed.daysPerWeek)
+        assertEquals(4, changed.daysIn(LocalDate.of(2026, 1, 26)))
+        assertEquals(3, changed.daysIn(LocalDate.of(2026, 2, 2)))
+        assertEquals(changed, CoachSetup.decode(changed.encode()))
+        // Changing back the same week replaces the change instead of piling up.
+        val again = changed.withDays(5, LocalDate.of(2026, 2, 5))
+        assertEquals(listOf(LocalDate.of(2026, 1, 5) to 4, LocalDate.of(2026, 2, 2) to 5), again.daysFrom)
+    }
+
     @Test fun `nothing or nonsense reads as no setup`() {
         assertNull(CoachSetup.decode(null))
         assertNull(CoachSetup.decode(""))

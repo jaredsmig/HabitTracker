@@ -165,6 +165,38 @@ class CoachTest {
         assertEquals(listOf(true, false, false), week.days.map { it.done })
     }
 
+    @Test fun `changing days a week keeps your place in the plan`() {
+        // Review finding: three full 3-day weeks, then 4 days a week, once showed week 1 again.
+        val history = (0 until 3).flatMap { fullWeek(monday.plusWeeks(it.toLong())) }
+        val today = monday.plusWeeks(3)
+        val four = home.withDays(4, today)
+        val week = Coach.weeks(four, history, today)[0]
+        assertEquals(4, week.number)
+        assertEquals(4, week.weekInBlock)
+        assertEquals(4, week.days.size)
+        // And the other way: a 4-day week with D missed stays incomplete after going to 3.
+        val fourDays = home.copy(daysPerWeek = 4)
+        val partial = listOf("A", "B", "C").mapIndexed { i, l -> did(monday.plusDays(i.toLong()), l, fourDays) }
+        val three = fourDays.withDays(3, monday.plusWeeks(1))
+        assertEquals(1, Coach.weeks(three, partial, monday.plusWeeks(1))[0].number)
+    }
+
+    @Test fun `with no bar or bench the rows are spread over the days`() {
+        // Review finding: dumbbells only, 3 days, once gave Day A and Day B the same row.
+        val dbOnly = home.copy(gear = emptySet())
+        val days = Coach.liftsFor(dbOnly, 0)
+        assertNotEquals(days[0][2].first.id, days[1][2].first.id)
+    }
+
+    @Test fun `swapping a lift changes only that lift`() {
+        val before = Coach.liftsFor(home, 0)
+        val after = Coach.liftsFor(home.copy(avoid = setOf(before[0][0].first.id)), 0)
+        assertNotEquals(before[0][0].first.id, after[0][0].first.id)
+        // Day C's squat stays as it was.
+        assertEquals(before[2][0].first.id, after[2][0].first.id)
+        assertNotEquals(after[0][0].first.id, after[2][0].first.id)
+    }
+
     @Test fun `next week is shown too`() {
         val weeks = Coach.weeks(home, emptyList(), monday)
         assertEquals(2, weeks.size)

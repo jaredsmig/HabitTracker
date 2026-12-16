@@ -212,16 +212,34 @@ object Coach {
      * different lifts when the gear allows; each new block moves on through the list.
      */
     fun liftsFor(setup: CoachSetup, block: Int): List<List<Pair<LibraryExercise, Pattern>>> {
+        // The movement each slot really uses: the one wanted, else its sibling when nothing fits.
+        fun actual(wanted: Pattern): Pattern? = when {
+            candidates(wanted, setup).isNotEmpty() -> wanted
+            wanted.sibling?.let { candidates(it, setup).isNotEmpty() } == true -> wanted.sibling
+            else -> null
+        }
+        val days = (0 until setup.daysPerWeek).map { d -> patternsFor(d).mapNotNull { actual(it) } }
+        val perWeek = days.flatten().groupingBy { it }.eachCount()
+        // Lifts are placed by their slot in the list as if nothing were swapped out, so swapping
+        // one lift changes only that slot: it takes an allowed lift no other slot uses this week.
+        val noSwaps = setup.copy(avoid = emptySet())
         val seen = mutableMapOf<Pattern, Int>()
-        val perWeek = (0 until setup.daysPerWeek).flatMap { patternsFor(it) }.groupingBy { it }.eachCount()
-        return (0 until setup.daysPerWeek).map { day ->
-            patternsFor(day).mapNotNull { wanted ->
-                val pattern = if (candidates(wanted, setup).isNotEmpty()) wanted else wanted.sibling ?: wanted
-                val list = candidates(pattern, setup)
-                if (list.isEmpty()) return@mapNotNull null
-                val k = seen.getOrDefault(wanted, 0).also { seen[wanted] = it + 1 }
-                val step = perWeek.getValue(wanted)
-                list[(block * step + k) % list.size] to pattern
+        val placed = days.map { patterns ->
+            patterns.map { pattern ->
+                val full = candidates(pattern, noSwaps)
+                val k = seen.getOrDefault(pattern, 0).also { seen[pattern] = it + 1 }
+                Triple(pattern, k, full.getOrNull((block * perWeek.getValue(pattern) + k) % full.size.coerceAtLeast(1)))
+            }
+        }
+        val used = placed.flatten().mapNotNull { (p, _, ex) -> ex?.takeIf { it in candidates(p, setup) }?.id }.toMutableSet()
+        return placed.map { slots ->
+            slots.map { (pattern, k, ex) ->
+                val allowed = candidates(pattern, setup)
+                if (ex != null && ex in allowed) return@map ex to pattern
+                val pick = allowed.indices.map { allowed[(it + k) % allowed.size] }.firstOrNull { it.id !in used }
+                    ?: allowed[k % allowed.size]
+                used += pick.id
+                pick to pattern
             }
         }
     }
@@ -236,15 +254,18 @@ object Coach {
 
     /** This week and next, worked out from the setup and every finished workout. */
     fun weeks(setup: CoachSetup, workouts: List<CoachWorkout>, today: LocalDate): List<PlanWeek> {
-        val n = setup.daysPerWeek
-        val letters = LETTERS.take(n).toSet()
         val start = CoachSetup.mondayOf(setup.start)
         val thisMonday = maxOf(CoachSetup.mondayOf(today), start)
         val newestFirst = workouts.sortedByDescending { it.startedAt }
 
-        fun doneIn(monday: LocalDate): Set<String> = workouts
-            .filter { !it.date.isBefore(monday) && it.date.isBefore(monday.plusDays(7)) }
-            .mapNotNull { it.day }.filter { it in letters }.toSet()
+        // Each week is judged against the days a week it had (a change doesn't reset the plan).
+        fun daysIn(monday: LocalDate) = if (monday == thisMonday) setup.daysPerWeek else setup.daysIn(monday)
+        fun doneIn(monday: LocalDate): Set<String> {
+            val letters = LETTERS.take(daysIn(monday)).toSet()
+            return workouts
+                .filter { !it.date.isBefore(monday) && it.date.isBefore(monday.plusDays(7)) }
+                .mapNotNull { it.day }.filter { it in letters }.toSet()
+        }
 
         fun deloadAt(monday: LocalDate, block: Int, inBlock: Int): Boolean =
             inBlock == WORK_WEEKS || (inBlock in 1 until WORK_WEEKS && stalled(setup, block, newestFirst.filter { it.date.isBefore(monday) }))
@@ -255,7 +276,7 @@ object Coach {
         var monday = start
         while (monday.isBefore(thisMonday)) {
             val deload = deloadAt(monday, block, inBlock)
-            if (doneIn(monday).size == n) {
+            if (doneIn(monday).size == daysIn(monday)) {
                 if (deload) { block++; inBlock = 0 } else inBlock++
                 number++
             }
@@ -283,7 +304,7 @@ object Coach {
             fun plan(ex: LibraryExercise, pattern: Pattern, count: Int): PlanLift {
                 val range = rangeFor(ex)
                 val sessions = sessionsOf(ex.id, newestFirst)
-                val start = if (sessions.isEmpty()) startWeight(ex, pattern, setup, newestFirst) else null
+                val start = startWeight(ex, pattern, setup, newestFirst)
                 val target = Progression.next(sessions, range, count, setup, ex.equipment, deload, start)
                 return PlanLift(ex, pattern, range, target)
             }

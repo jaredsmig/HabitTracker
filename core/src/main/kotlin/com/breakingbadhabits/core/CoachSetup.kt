@@ -34,16 +34,37 @@ data class CoachSetup(
     val core: Boolean = true,
     val start: LocalDate,
     val avoid: Set<Long> = emptySet(),
+    /**
+     * When days a week changed: (the Monday it took effect, the days from then). Past weeks are
+     * judged complete against the days they had, so a change doesn't reset the plan. Empty: the
+     * same days all along.
+     */
+    val daysFrom: List<Pair<LocalDate, Int>> = emptyList(),
 ) {
     init {
         require(daysPerWeek in DAYS) { "days per week must be 2 to 5" }
     }
 
+    /** The days a week in force in the week starting [monday]. */
+    fun daysIn(monday: LocalDate): Int =
+        daysFrom.sortedBy { it.first }.lastOrNull { !it.first.isAfter(monday) }?.second
+            ?: daysFrom.minByOrNull { it.first }?.second ?: daysPerWeek
+
+    /** Change days a week from [today]'s week on; earlier weeks keep what they had. */
+    fun withDays(days: Int, today: LocalDate): CoachSetup {
+        if (days == daysPerWeek) return this
+        val monday = mondayOf(today)
+        val before = daysFrom.ifEmpty { listOf(mondayOf(start) to daysPerWeek) }.filter { it.first.isBefore(monday) }
+        return copy(daysPerWeek = days, daysFrom = before + (monday to days))
+    }
+
     /** The weights the coach may suggest for [equipment], lightest first. Empty: reps only. */
     fun weightsFor(equipment: Equipment): List<Double> = when (equipment) {
         Equipment.DUMBBELL -> dumbbells.filter { it > 0 }.map(::tidy).distinct().sorted()
-        Equipment.BARBELL, Equipment.EZ_BAR, Equipment.SMITH ->
-            if (Gear.BARBELL in gear) (BAR..400 step 5).map { it.toDouble() } else emptyList()
+        Equipment.BARBELL -> if (Gear.BARBELL in gear) (BAR..400 step 5).map { it.toDouble() } else emptyList()
+        // Lighter bars: an EZ bar is about 20 lb, a Smith bar 15 to 25.
+        Equipment.EZ_BAR, Equipment.SMITH ->
+            if (Gear.BARBELL in gear || Gear.CABLES in gear) (15..300 step 5).map { it.toDouble() } else emptyList()
         Equipment.CABLE, Equipment.MACHINE ->
             if (Gear.CABLES in gear) (10..300 step 5).map { it.toDouble() } else emptyList()
         else -> emptyList()
@@ -73,6 +94,7 @@ data class CoachSetup(
         "c=" + if (core) "1" else "0",
         "s=$start",
         "a=" + avoid.sorted().joinToString(","),
+        "h=" + daysFrom.joinToString(",") { (d, n) -> "$d:$n" },
     ).joinToString(";")
 
     companion object {
@@ -120,6 +142,10 @@ data class CoachSetup(
                     core = parts["c"] != "0",
                     start = LocalDate.parse(parts.getValue("s")),
                     avoid = list("a").map { it.toLong() }.toSet(),
+                    daysFrom = list("h").map { e ->
+                        val (d, n) = e.split(':')
+                        LocalDate.parse(d) to n.toInt().coerceIn(DAYS)
+                    },
                 )
             }.getOrNull()
         }

@@ -118,8 +118,11 @@ data class ExerciseBlock(
     val perDumbbell: Boolean = false,
 )
 
-/** A weight the coach just changed for the rest of a lift's sets, and how to undo it. */
-data class WeightChange(val text: String, val previous: List<Pair<Long, Double>>)
+/**
+ * A weight the coach just changed for the rest of a lift's sets after [fromSet] was rated: the
+ * new [weight] and each changed set's old weight, for Undo.
+ */
+data class WeightChange(val fromSet: Long, val weight: Double, val text: String, val previous: List<Pair<Long, Double>>)
 
 data class WorkoutUi(
     val loaded: Boolean = false,
@@ -189,6 +192,8 @@ class ActiveWorkoutViewModel @Inject constructor(
     }
 
     private val _change = MutableStateFlow<WeightChange?>(null)
+    /** Changes still undoable, by the set whose rating made them. Touched only inside [write]. */
+    private val pending = mutableMapOf<Long, WeightChange>()
     /** The last weight the coach changed mid-workout, shown with Undo until dismissed. */
     val change: StateFlow<WeightChange?> = _change.asStateFlow()
 
@@ -204,6 +209,9 @@ class ActiveWorkoutViewModel @Inject constructor(
             val cur = repo.set(row.set.id) ?: return@write
             val again = Effort.of(cur.rir) == effort
             repo.setRir(cur.id, if (again) null else effort.rir)
+            // A new answer (or clearing it) takes back what the old answer changed.
+            pending.remove(cur.id)?.let { restore(it) }
+            if (_change.value?.fromSet == cur.id) _change.value = null
             if (again || !cur.done || workout.coachDay == null) return@write
             val setup = settings.coachSetup.first() ?: return@write
             val exercise = block.exercise ?: return@write
@@ -211,19 +219,39 @@ class ActiveWorkoutViewModel @Inject constructor(
             val rated = cur.toCore().copy(rir = effort.rir)
             val w = Progression.afterSet(rated, Coach.rangeFor(lib), setup, exercise.equipment) ?: return@write
             val open = repo.setsFor(workout.id)
-                .filter { it.position == block.position && !it.done && SetKind.of(it.kind).working && it.weight != w }
+                .filter { it.position == block.position && !it.done && it.kind.let { k -> k == "NORMAL" || k == "FAILURE" } && it.weight != w }
             if (open.isEmpty()) return@write
             repo.setOpenWeights(workout.id, block.position, w)
             val each = if (exercise.equipment == Equipment.DUMBBELL) " each" else ""
             val way = if (w > cur.weight) "Up" else "Down"
-            _change.value = WeightChange("$way to ${Lifting.formatWeight(w)} lb$each for the next sets", open.map { it.id to it.weight })
+            val change = WeightChange(cur.id, w, "$way to ${Lifting.formatWeight(w)} lb$each for the next sets", open.map { it.id to it.weight })
+            pending[cur.id] = change
+            _change.value = change
         }
     }
 
     fun undoChange() {
         val c = _change.value ?: return
         _change.value = null
-        write { c.previous.forEach { (id, w) -> repo.setWeight(id, w) } }
+        write { pending.remove(c.fromSet)?.let { restore(it) } }
+    }
+
+    /** Put back the old weights, but only on sets still open and still at the coach's weight. */
+    private suspend fun restore(c: WeightChange) {
+        c.previous.forEach { (id, old) ->
+            val s = repo.set(id) ?: return@forEach
+            if (!s.done && s.weight == c.weight) repo.setWeight(id, old)
+        }
+    }
+
+    /** A weight or reps typed into the one-set view. */
+    fun typeWeight(row: SetRow, text: String) = write {
+        val w = if (text.isBlank()) 0.0 else CoachSetup.parseWeight(text) ?: return@write
+        repo.setWeight(row.set.id, w)
+    }
+
+    fun typeReps(row: SetRow, text: String) = write {
+        text.trim().toIntOrNull()?.takeIf { it in 0..999 }?.let { repo.setReps(row.set.id, it) }
     }
 
     fun dismissChange() {
@@ -457,7 +485,7 @@ fun ActiveWorkoutScreen(
         }
         change?.let { c ->
             LaunchedEffect(c) {
-                kotlinx.coroutines.delay(6_000)
+                kotlinx.coroutines.delay(10_000)
                 vm.dismissChange()
             }
             Row(

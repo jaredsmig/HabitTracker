@@ -76,7 +76,10 @@ object Progression {
         start: Double? = null,
     ): LiftTarget {
         val sets = sets.coerceAtLeast(1)
-        val read = sessions.mapNotNull { Session.of(it) }
+        // A lift that takes weight ignores sets ticked at 0 lb (a weight never entered), so they
+        // can't turn it into a reps-only lift; with nothing else logged it starts like a new one.
+        val takesWeight = setup.weightsFor(equipment).isNotEmpty()
+        val read = sessions.mapNotNull { s -> Session.of(if (takesWeight) s.filter { it.weight > 0 } else s) }
         val last = read.firstOrNull()
             ?: return if (start != null) {
                 LiftTarget(start, List(sets) { range.middle }, Verdict.NEW,
@@ -95,12 +98,12 @@ object Progression {
         }
 
         if (last.wayTooHard(range)) {
-            val best = last.sets.maxBy { Lifting.e1rm(it) }
-            val fits = Lifting.e1rm(best) / (1 + range.lo / 30.0)
-            val down = setup.atOrBelow(equipment, fits)
-            return if (down != null && key(down) < key(w)) {
+            // Judged by the set that fell short, not the best one.
+            val short = last.sets.minBy { Lifting.e1rm(it) }
+            val down = dropFor(short, range, setup, equipment)
+            return if (down != null) {
                 LiftTarget(down, List(sets) { range.lo }, Verdict.WAY_TOO_HARD,
-                    "${best.reps} reps at ${Lifting.formatWeight(w)}: down to ${Lifting.formatWeight(down)} for ${range.lo}.")
+                    "${short.reps} reps at ${Lifting.formatWeight(w)}: down to ${Lifting.formatWeight(down)} for ${range.lo}.")
             } else {
                 LiftTarget(w, List((sets - 1).coerceAtLeast(1)) { range.lo }, Verdict.WAY_TOO_HARD,
                     "Already the lightest you own: one set fewer.")
@@ -152,14 +155,23 @@ object Progression {
      */
     fun afterSet(set: LiftSet, range: RepRange, setup: CoachSetup, equipment: Equipment): Double? {
         if (set.weight <= 0 || setup.weightsFor(equipment).isEmpty() || set.reps <= 0) return null
+        val easy = (set.rir ?: -1) >= 3
         return when {
-            set.reps <= range.lo - 3 -> {
-                val fits = Lifting.e1rm(set) / (1 + range.lo / 30.0)
-                setup.atOrBelow(equipment, fits)?.takeIf { key(it) < key(set.weight) }
-            }
-            (set.rir ?: -1) >= 3 -> setup.nextUp(equipment, set.weight)
+            // Way short but rated Easy: the two disagree, so nothing changes (never a drop on Easy).
+            set.reps <= range.lo - 3 -> if (easy) null else dropFor(set, range, setup, equipment)
+            easy -> setup.nextUp(equipment, set.weight)
             else -> null
         }
+    }
+
+    /**
+     * Way short: the heaviest owned weight at or below what [short]'s e1RM allows for the bottom
+     * of the range; at least one step down. Null on the lightest owned already.
+     */
+    private fun dropFor(short: LiftSet, range: RepRange, setup: CoachSetup, equipment: Equipment): Double? {
+        val fits = Lifting.e1rm(short) / (1 + range.lo / 30.0)
+        val down = setup.atOrBelow(equipment, fits)?.takeIf { key(it) < key(short.weight) }
+        return down ?: setup.nextDown(equipment, short.weight)
     }
 
     private fun bodyweight(last: Session, range: RepRange, sets: Int, deload: Boolean): LiftTarget = when {

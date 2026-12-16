@@ -97,7 +97,8 @@ at a time.
   set at the top with 3+ left jumps to the next owned weight; at the top with 1–2 left holds, twice
   moves up; in range adds 2, 1 or 0 reps per set by what was left (blank counts as 1–2). Any
   lift can be swapped (always for pain, never progressed through). No-gear lifts (bodyweight
-  squats, push-ups) are only picked when nothing with gear fits. A week with missed days is repeated. Deload every
+  squats, push-ups) are only picked when nothing with gear fits. A week with missed days is repeated; changing days a week keeps your place (each past week is
+  judged by the days it had, kept in the setup). Deload every
   5th week (same weight, half the sets), or early when 2+ lifts stall. Dumbbells are per
   dumbbell. The coach picks every weight, starting safe (asked for by the owner): a lift never
   logged starts from the newest logged lift of the same movement (what its best set says for 10
