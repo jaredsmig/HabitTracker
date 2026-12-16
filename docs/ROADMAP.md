@@ -216,8 +216,8 @@ at a time.
   you finish" one or more other quests (push-ups and sit-ups on a Workout day). Set from either
   end: on the covered quest, or "Also covers" on the covering one. On a day any covering quest is
   done (by hand or its own data) the covered one isn't owed: out of the day's count, no XP, no
-  heat, no miss, streak kept. It stays on Today, greyed at the bottom with "○ not needed ·
-  Workout done" and an ⓘ saying why (never tucked away with the other not-needed rows). Being covered doesn't cover
+  heat, no miss, streak kept. Filed with the other not-needed rows (counted there, and hidden
+  or shown with them); shown greyed at the bottom with "○ not needed · Workout done" and an ⓘ. Being covered doesn't cover
   anything else. A skip or snooze set that day is ignored; a snooze carried in from yesterday is
   still owed. The wrap deals covering quests first and passes over covered ones once they're
   done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core

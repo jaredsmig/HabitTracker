@@ -407,10 +407,7 @@ class TodayViewModel @Inject constructor(
         fun parked(row: HabitDay) = !row.complete && (row.skipped || row.snoozed || row.putAway)
         // Not-needed rows (ticked, but nothing was owed or tapped today) have a part of their own,
         // so "done" only counts what you did.
-        // A quest covered by another (push-ups on a Workout day) always stays in sight, greyed at
-        // the bottom with its reason, so it's clear why it dropped off.
-        fun tucked(row: HabitDay) = if (row.coveredBy != null) false
-            else if (row.notNeeded) !showNotNeeded
+        fun tucked(row: HabitDay) = if (row.notNeeded) !showNotNeeded
             else (hide && row.complete) || (!showParked && parked(row))
         TodayUi(
             autoStatus = status,
@@ -425,7 +422,7 @@ class TodayViewModel @Inject constructor(
             showParked = showParked,
             showNotNeeded = showNotNeeded,
             doneRows = rows.count { it.complete && !it.notNeeded },
-            notNeededRows = rows.count { it.notNeeded && it.coveredBy == null },
+            notNeededRows = rows.count { it.notNeeded },
             skippedRows = rows.count { it.skipped },
             snoozedRows = rows.count { !it.complete && !it.skipped && (it.snoozed || it.putAway) },
             doneCount = done,
