@@ -15,6 +15,7 @@ import com.breakingbadhabits.app.data.settings.TodaySort
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
 import com.breakingbadhabits.app.util.Links
+import com.breakingbadhabits.core.CoverOrder
 import com.breakingbadhabits.core.AutoRule
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
@@ -389,7 +390,8 @@ class TodayViewModel @Inject constructor(
             !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed || row.coveredBy != null)
         // The still-to-do quests in the order picked above the list (see sorted). The rest keep
         // their groups.
-        val ordered = sorted(grouped.filter(::isOpen), todaySort, game) { it.habit }
+        // A covering quest (Workout) sits above the quests it covers (Push-ups), whatever the sort.
+        val ordered = CoverOrder.parentsFirst(sorted(grouped.filter(::isOpen), todaySort, game) { it.habit }) { it.habit }
         // One-off tasks always sit on top of what's still to do: overdue first, then by due date.
         val rows = QuickTask.pinOneOffs(ordered, { it.habit.schedule is Schedule.UntilDone }, { it.habit.dueOn }) +
             grouped.filterNot(::isOpen)
