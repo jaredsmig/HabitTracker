@@ -212,14 +212,15 @@ at a time.
   what each swipe is worth, from the same replay as Today's swipes. Same actions and costs as
   Today, nothing new stored. The closing recap (done, skipped, snoozed, still open, XP, tonight's
   heat, streaks kept, reset and at risk) is read from the replay (core `EndOfDayWrap`).
-- Workout covers push-ups (approved, Dec 2026): a daily or set-day quest can be marked "Not
-  needed on workout days". On a day you work out it isn't owed: out of the day's count, no XP, no
-  heat, no miss, streak kept, shown as "○ not needed · workout today". A workout day is a strength
-  or calisthenics workout in Health Connect, a workout finished in Lift, or a chosen workout quest
-  checked off. Based on what you did, not the schedule. A skip or snooze set that day is ignored;
-  a snooze carried in from yesterday is still owed. The wrap deals the workout quest first and
-  passes over push-ups once it's done. Stored on the rule string (`+offwork:<id>`), no database
-  change (core `WorkoutDay`, `HabitDay.coveredByWorkout`).
+- Quest covers quest (approved, Dec 2026): a daily or set-day quest can be "Not needed on days
+  you finish" one or more other quests (push-ups and sit-ups on a Workout day). Set from either
+  end: on the covered quest, or "Also covers" on the covering one. On a day any covering quest is
+  done (by hand or its own data) the covered one isn't owed: out of the day's count, no XP, no
+  heat, no miss, streak kept, shown as "○ not needed · Workout done". Being covered doesn't cover
+  anything else. A skip or snooze set that day is ignored; a snooze carried in from yesterday is
+  still owed. The wrap deals covering quests first and passes over covered ones once they're
+  done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core
+  `Habit.coveredBy`, `HabitDay.coveredBy`).
 
 ## How features arrive from here
 

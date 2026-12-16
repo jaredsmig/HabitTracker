@@ -68,32 +68,31 @@ object HabitCodec {
         rule: AutoRule,
         handToo: Boolean,
         appGate: Boolean = false,
-        offWorkout: Boolean = false,
-        workoutQuestId: Long? = null,
+        coveredBy: Set<Long> = emptySet(),
     ): String =
         encode(rule) + (if (handToo && rule != AutoRule.None) HAND_TOO else "") + (if (appGate) APP_GATE else "") +
-            (if (offWorkout) OFF_WORK + (workoutQuestId?.let { ":$it" } ?: "") else "")
+            (if (coveredBy.isEmpty()) "" else COVERED_BY + coveredBy.sorted().joinToString(","))
 
     /**
-     * Suffix meaning "not needed on workout days" ([Habit.offWorkout]), always last:
-     * `+offwork` or `+offwork:12` (12 being the workout quest, [Habit.workoutQuestId]).
+     * Suffix listing the quests that cover this one ([Habit.coveredBy]), always last:
+     * `+coveredby:2,5`.
      */
-    private const val OFF_WORK = "+offwork"
-    private val OFF_WORK_TAIL = Regex("""\+offwork(:[^+]*)?$""")
+    private const val COVERED_BY = "+coveredby:"
+    private val COVERED_TAIL = Regex("""\+coveredby:([^+]*)$""")
 
-    private fun stripOffWork(code: String): String = code.trim().replace(OFF_WORK_TAIL, "")
+    private fun stripCovered(code: String): String = code.trim().replace(COVERED_TAIL, "")
 
-    fun decodeHandToo(code: String): Boolean = stripOffWork(code).removeSuffix(APP_GATE).endsWith(HAND_TOO)
+    fun decodeHandToo(code: String): Boolean = stripCovered(code).removeSuffix(APP_GATE).endsWith(HAND_TOO)
 
-    fun decodeAppGate(code: String): Boolean = stripOffWork(code).endsWith(APP_GATE)
+    fun decodeAppGate(code: String): Boolean = stripCovered(code).endsWith(APP_GATE)
 
-    fun decodeOffWorkout(code: String): Boolean = OFF_WORK_TAIL.containsMatchIn(code.trim())
-
-    fun decodeWorkoutQuestId(code: String): Long? =
-        OFF_WORK_TAIL.find(code.trim())?.groupValues?.get(1)?.removePrefix(":")?.toLongOrNull()?.takeIf { it > 0 }
+    /** The quest ids in a `+coveredby:` suffix; damaged ids are dropped. */
+    fun decodeCoveredBy(code: String): Set<Long> =
+        COVERED_TAIL.find(code.trim())?.groupValues?.get(1).orEmpty().split(',')
+            .mapNotNull { it.trim().toLongOrNull()?.takeIf { id -> id > 0 } }.toSet()
 
     fun decodeAutoRule(code: String): AutoRule {
-        val c = stripOffWork(code).removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
+        val c = stripCovered(code).removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged

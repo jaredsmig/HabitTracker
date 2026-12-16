@@ -74,10 +74,10 @@ data class HabitDay(
     /** A one-off with a due date still ahead of this day (or none at all): it may be snoozed. */
     val dueAhead: Boolean = false,
     /**
-     * Not needed because you worked out today ([Habit.offWorkout]): not owed, no XP, no heat,
-     * streak kept. Shown under "not needed".
+     * The quest that covered this one today ([Habit.coveredBy]): not needed, not owed, no XP, no
+     * heat, streak kept. Shown under "not needed". Null when not covered.
      */
-    val coveredByWorkout: Boolean = false,
+    val coveredBy: Habit? = null,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -92,7 +92,7 @@ data class HabitDay(
      * reconcile already done earlier in the week keeps reading as done). Today files these
      * under "not needed" rather than "done". Read from the replay; nothing is stored.
      */
-    val notNeeded: Boolean get() = (notOwed && manual == 0) || coveredByWorkout
+    val notNeeded: Boolean get() = (notOwed && manual == 0) || coveredBy != null
     /** True when Health Connect, not a tap, is what completed it. */
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
@@ -728,7 +728,6 @@ class Ledger private constructor(
                     val data = q.autoRule.progress(ruleDay, q.target, periodStartFor(q.schedule, date, q.createdOn))
                     return maxOf(hand, data) >= q.target
                 }
-                val workedOut = WorkoutDay.fromData(ruleDay)
 
                 for (habit in ordered) {
                     if (date.isBefore(habit.createdOn)) continue
@@ -849,11 +848,13 @@ class Ledger private constructor(
                             // A day the data says asked nothing of you (YNAB quiet all day) isn't
                             // owed: it plays out like a day the quest isn't due. Not for a day
                             // carrying a snooze, or one you skipped or snoozed yourself.
-                            // A workout day covers a quest marked "not needed on workout days":
-                            // it plays out the same way, and the day's own skip or snooze is
-                            // ignored (you did the 2-for-1). A snooze carried in is still owed.
-                            val covered = habit.offWorkout && carry == 0 && (workedOut ||
-                                habit.workoutQuestId?.takeIf { it != habit.id }?.let(::questDone) == true)
+                            // A quest done today that covers this one (a workout covering push-ups)
+                            // makes it not needed: it plays out the same way, and the day's own skip
+                            // or snooze is ignored (you did the 2-for-1). A snooze carried in is
+                            // still owed. Only the coverer's own check counts, never its being covered.
+                            val coverer = if (carry > 0) null else habit.coveredBy
+                                .filter { it != habit.id }.sorted().firstOrNull(::questDone)?.let(byId::get)
+                            val covered = coverer != null
                             val quiet = covered || (carry == 0 && markOf[habit.id to date] == null &&
                                 habit.autoRule.notNeeded(ruleDay))
                             val occurrences = if (habit.archived || quiet) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
@@ -984,7 +985,7 @@ class Ledger private constructor(
                                 }
                                 covered && !habit.archived && schedule.isDue(date) ->
                                     record(HabitDay(habit, false, tapped, auto, 0, streakBefore, 0,
-                                        strict = false, coveredByWorkout = true))
+                                        strict = false, coveredBy = coverer))
                             }
                         }
 
@@ -1246,16 +1247,4 @@ class Ledger private constructor(
                 pausedDays = paused)
         }
     }
-}
-
-/**
- * What makes a day a workout day for [Habit.offWorkout], from the data alone: a strength or
- * calisthenics session in Health Connect, or a workout finished in the Lift tab. (The quest's
- * chosen workout quest, checked off, also counts; [Ledger] checks that.)
- */
-object WorkoutDay {
-    val KINDS: Set<ExerciseKind> = setOf(ExerciseKind.STRENGTH, ExerciseKind.CALISTHENICS)
-
-    fun fromData(day: HealthDay?): Boolean =
-        day != null && (day.exercises.any { it in KINDS } || day.liftWorkouts > 0)
 }

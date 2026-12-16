@@ -107,13 +107,11 @@ data class Habit(
      */
     val dueOn: LocalDate? = null,
     /**
-     * Not needed on a workout day (push-ups when you lifted): not owed, no XP, no heat, streak
-     * kept. A workout day is a strength or calisthenics session in Health Connect, a finished
-     * Lift workout, or [workoutQuestId] checked off. Daily and set-day quests only. See [Ledger].
+     * Quests that cover this one: on a day any of them is done (by hand or by its own data), this
+     * one isn't needed (push-ups on a workout day): not owed, no XP, no heat, streak kept. Daily
+     * and set-day quests only. See [Ledger].
      */
-    val offWorkout: Boolean = false,
-    /** With [offWorkout]: the quest whose check-off also counts as a workout. Optional. */
-    val workoutQuestId: Long? = null,
+    val coveredBy: Set<Long> = emptySet(),
 ) {
     init { require(target >= 1) { "target must be at least 1" } }
 

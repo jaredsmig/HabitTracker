@@ -163,34 +163,44 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     onMinus = { vm.edit { it.copy(target = (it.target - 1).coerceAtLeast(1)) } },
                     onPlus = { vm.edit { it.copy(target = (it.target + 1).coerceAtMost(20)) } },
                 )
-                if (f.scheduleKind == ScheduleKind.DAILY || f.scheduleKind == ScheduleKind.WEEKLY) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        LabelWithInfo(
-                            "Not needed on workout days",
-                            "On a day you work out, this one isn't needed: no XP, no heat, and the streak " +
-                                "keeps going. On other days it's due as usual.\n\n" +
-                                "A workout is a strength or calisthenics workout in Health Connect, a workout " +
-                                "finished in the Lift tab, or the workout quest you pick below checked off.",
-                            Modifier.weight(1f),
-                        )
-                        Switch(checked = f.offWorkout, onCheckedChange = { on -> vm.edit { it.copy(offWorkout = on) } })
-                    }
-                    if (f.offWorkout) {
-                        val quests by vm.otherQuests.collectAsStateWithLifecycle()
-                        HintLine("Workout quest (optional)", "Checking this quest off also counts as a workout.")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val others by vm.otherQuests.collectAsStateWithLifecycle()
+                val coverable = f.scheduleKind == ScheduleKind.DAILY || f.scheduleKind == ScheduleKind.WEEKLY
+                if (coverable && others.isNotEmpty()) {
+                    LabelWithInfo(
+                        "Not needed on days you finish",
+                        "Pick a quest (or a few). On a day any of them is done, this one isn't needed: " +
+                            "no XP, no heat, and the streak keeps going. Other days it's due as usual.\n\n" +
+                            "Example: push-ups not needed on days you finish Workout. For a Health Connect " +
+                            "workout to count, give that quest its auto-complete (and Also check off by hand).",
+                        Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        others.forEach { q ->
+                            val on = q.id in f.coveredBy
                             FilterChip(
-                                selected = f.workoutQuestId == null,
-                                onClick = { vm.edit { it.copy(workoutQuestId = null) } },
-                                label = { Text("None") },
+                                selected = on,
+                                onClick = { vm.edit { it.copy(coveredBy = if (on) it.coveredBy - q.id else it.coveredBy + q.id) } },
+                                label = { Text("${q.emoji} ${q.name}") },
                             )
-                            quests.forEach { (qid, label) ->
-                                FilterChip(
-                                    selected = f.workoutQuestId == qid,
-                                    onClick = { vm.edit { it.copy(workoutQuestId = qid) } },
-                                    label = { Text(label) },
-                                )
-                            }
+                        }
+                    }
+                }
+                val coverTargets = others.filter { it.schedule is Schedule.Daily || it.schedule is Schedule.Weekly }
+                if (coverTargets.isNotEmpty()) {
+                    LabelWithInfo(
+                        "Also covers",
+                        "The other way round: on a day this quest is done, the quests you pick here aren't " +
+                            "needed. Same as setting \"Not needed on days you finish\" on each of them.",
+                        Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        coverTargets.forEach { q ->
+                            val on = q.id in f.covers
+                            FilterChip(
+                                selected = on,
+                                onClick = { vm.edit { it.copy(covers = if (on) it.covers - q.id else it.covers + q.id) } },
+                                label = { Text("${q.emoji} ${q.name}") },
+                            )
                         }
                     }
                 }

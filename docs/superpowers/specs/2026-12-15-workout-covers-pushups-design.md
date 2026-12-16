@@ -35,3 +35,10 @@ it should be a free 2-for-1: not owed, no XP, no heat, no miss, streak kept. On 
 
 ## Left to the builder
 - Exact wording and placement of the switch; Snapshot already carries the rule string.
+
+## Revision (Dec 16): generic "quest covers quest"
+The owner asked for the generic form. `Habit.coveredBy: Set<Long>` replaces the workout switch and
+the built-in workout-day check. A covered quest isn't needed on a day any covering quest is done,
+by hand or by its own rule. It's editable from either end: "Not needed on days you finish" on the
+covered quest, "Also covers" on the covering one. Stored as `+coveredby:2,5`. XP and heat are the
+same as any "not needed" day: out of the day's count.

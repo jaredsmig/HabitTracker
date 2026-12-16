@@ -314,7 +314,7 @@ fun QuestRow(
 
 /** The short line under a quest's name: what's special about today, or how often it's due. */
 fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = GameClock.today()): String = when {
-    row.coveredByWorkout -> "○ not needed · workout today"
+    row.coveredBy != null -> "○ not needed · ${row.coveredBy?.name} done"
     row.notNeeded && row.weekTarget != null -> "○ not needed today · done this ${row.period}"
     row.notOwed && row.weekTarget != null -> "✓ done this ${row.period}"
     row.notNeeded && row.habit.autoRule is AutoRule.BudgetClean -> "○ not needed today · nothing came in"

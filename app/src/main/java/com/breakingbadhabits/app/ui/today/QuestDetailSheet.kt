@@ -498,7 +498,8 @@ private fun dayLabel(date: LocalDate): String =
 /** One line under the big progress figure. */
 private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = when {
     future -> "Not here yet."
-    row.coveredByWorkout -> "You worked out today, so this one isn't needed. No XP, no heat, and the streak keeps going."
+    row.coveredBy != null ->
+        "${row.coveredBy?.name} is done today, so this one isn't needed. No XP, no heat, and the streak keeps going."
     row.notOwed && row.weekTarget != null -> "Done for the ${row.period}. Not owed today, so not in today's count."
     row.notNeeded && row.habit.autoRule is AutoRule.BudgetClean ->
         "Nothing came in today: not needed, not in today's count."
