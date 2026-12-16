@@ -1,0 +1,112 @@
+package com.breakingbadhabits.core
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+import kotlin.math.roundToLong
+
+/** Gear besides dumbbells that the coach can plan around. */
+enum class Gear(val label: String) {
+    BENCH("Bench"),
+    BARBELL("Barbell and plates"),
+    PULL_UP_BAR("Pull-up bar"),
+    CABLES("Gym cables and machines"),
+    ;
+
+    companion object {
+        fun of(name: String): Gear? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/**
+ * The coach's setup, the only thing about the plan that is stored (in settings and snapshots).
+ * The plan itself is worked out again from this and the logged workouts (see [Coach]).
+ *
+ * [dumbbells] are the weights of the dumbbell pairs owned, per dumbbell, in pounds. [start] is
+ * the Monday of the week the coach was first set up: plan weeks count from it. [avoid] holds
+ * lifts swapped out because they hurt; the plan never picks them.
+ */
+data class CoachSetup(
+    val dumbbells: List<Double> = emptyList(),
+    val gear: Set<Gear> = emptySet(),
+    val daysPerWeek: Int = 3,
+    val minutes: Int = 45,
+    val core: Boolean = true,
+    val start: LocalDate,
+    val avoid: Set<Long> = emptySet(),
+) {
+    init {
+        require(daysPerWeek in DAYS) { "days per week must be 2 to 5" }
+    }
+
+    /** The weights the coach may suggest for [equipment], lightest first. Empty: reps only. */
+    fun weightsFor(equipment: Equipment): List<Double> = when (equipment) {
+        Equipment.DUMBBELL -> dumbbells.filter { it > 0 }.map(::tidy).distinct().sorted()
+        Equipment.BARBELL, Equipment.EZ_BAR, Equipment.SMITH ->
+            if (Gear.BARBELL in gear) (BAR..400 step 5).map { it.toDouble() } else emptyList()
+        Equipment.CABLE, Equipment.MACHINE ->
+            if (Gear.CABLES in gear) (10..300 step 5).map { it.toDouble() } else emptyList()
+        else -> emptyList()
+    }
+
+    /** The next weight up that's owned, or null at the top (or with no weights at all). */
+    fun nextUp(equipment: Equipment, weight: Double): Double? =
+        weightsFor(equipment).firstOrNull { key(it) > key(weight) }
+
+    /** The next weight down that's owned, or null at the lightest. */
+    fun nextDown(equipment: Equipment, weight: Double): Double? =
+        weightsFor(equipment).lastOrNull { key(it) < key(weight) }
+
+    /** The heaviest owned weight at or below [weight]; the lightest one if all are heavier. */
+    fun atOrBelow(equipment: Equipment, weight: Double): Double? {
+        val ws = weightsFor(equipment)
+        return ws.lastOrNull { key(it) <= key(weight) } ?: ws.firstOrNull()
+    }
+
+    /** One line for settings and snapshots. Unknown parts are ignored when read back. */
+    fun encode(): String = listOf(
+        "v1",
+        "d=" + dumbbells.joinToString(",") { Lifting.formatWeight(it) },
+        "g=" + gear.sortedBy { it.ordinal }.joinToString(",") { it.name },
+        "n=$daysPerWeek",
+        "m=$minutes",
+        "c=" + if (core) "1" else "0",
+        "s=$start",
+        "a=" + avoid.sorted().joinToString(","),
+    ).joinToString(";")
+
+    companion object {
+        val DAYS = 2..5
+        val LENGTHS = listOf(30, 45, 60)
+        /** Dumbbell weights offered as chips in setup, per dumbbell. */
+        val COMMON_DUMBBELLS = listOf(5.0, 8.0, 10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0)
+        private const val BAR = 45
+
+        private fun key(w: Double): Long = (w * 100).roundToLong()
+        private fun tidy(w: Double): Double = key(w) / 100.0
+
+        /** The Monday of [date]'s week: where plan weeks begin. */
+        fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+        /** Null for nothing stored or anything that doesn't read as a setup. */
+        fun decode(text: String?): CoachSetup? {
+            if (text.isNullOrBlank() || !text.startsWith("v1;")) return null
+            val parts = text.split(';').drop(1).mapNotNull {
+                val i = it.indexOf('=')
+                if (i < 0) null else it.substring(0, i) to it.substring(i + 1)
+            }.toMap()
+            fun list(k: String) = parts[k].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            return runCatching {
+                CoachSetup(
+                    dumbbells = list("d").map { it.toDouble() },
+                    gear = list("g").mapNotNull { Gear.of(it) }.toSet(),
+                    daysPerWeek = parts["n"]?.toInt()?.coerceIn(DAYS) ?: 3,
+                    minutes = parts["m"]?.toInt() ?: 45,
+                    core = parts["c"] != "0",
+                    start = LocalDate.parse(parts.getValue("s")),
+                    avoid = list("a").map { it.toLong() }.toSet(),
+                )
+            }.getOrNull()
+        }
+    }
+}

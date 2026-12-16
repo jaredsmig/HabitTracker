@@ -1,0 +1,167 @@
+package com.breakingbadhabits.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** Made-up gear and weights throughout. */
+class CoachTest {
+    private val monday = LocalDate.of(2026, 1, 5)
+    private val home = CoachSetup(
+        dumbbells = listOf(15.0, 20.0, 25.0, 30.0, 35.0),
+        gear = setOf(Gear.BENCH, Gear.PULL_UP_BAR),
+        daysPerWeek = 3, minutes = 45, start = monday,
+    )
+    private var clock = 0L
+
+    /** A finished coach day: every main lift of that day logged at [w] for [reps]. */
+    private fun did(date: LocalDate, letter: String?, setup: CoachSetup = home, block: Int = 0, w: Double = 25.0, reps: Int = 10, rir: Int? = 2): CoachWorkout {
+        val index = letter?.let { Coach.LETTERS.indexOf(it) } ?: 0
+        val sets = Coach.liftsFor(setup, block)[index].flatMapIndexed { pos, (ex, _) ->
+            (0 until 3).map { i -> LiftSet(ex.id, w, reps, position = pos, setIndex = i, rir = rir) }
+        }
+        clock += 1000
+        return CoachWorkout(clock, date, letter, sets)
+    }
+
+    private fun fullWeek(monday: LocalDate, setup: CoachSetup = home, block: Int = 0) =
+        Coach.LETTERS.take(setup.daysPerWeek).mapIndexed { i, l -> did(monday.plusDays(i * 2L), l, setup, block) }
+
+    @Test fun `each day is one lower, one push, one pull, alternating`() {
+        val days = Coach.liftsFor(home, 0)
+        assertEquals(3, days.size)
+        assertEquals(listOf(Pattern.SQUAT, Pattern.PUSH_H, Pattern.PULL_V), days[0].map { it.second })
+        assertEquals(listOf(Pattern.HINGE, Pattern.PUSH_V, Pattern.PULL_H), days[1].map { it.second })
+        assertEquals(listOf(Pattern.SQUAT, Pattern.PUSH_H, Pattern.PULL_V), days[2].map { it.second })
+        // Two squat days get two different squats.
+        assertNotEquals(days[0][0].first.id, days[2][0].first.id)
+        val all = days.flatten().map { it.second }
+        val push = all.count { it == Pattern.PUSH_H || it == Pattern.PUSH_V }
+        val pull = all.count { it == Pattern.PULL_H || it == Pattern.PULL_V }
+        assertEquals(push, pull)
+    }
+
+    @Test fun `core is 4 to 6 sets a week`() {
+        for (n in CoachSetup.DAYS) {
+            val setup = home.copy(daysPerWeek = n)
+            val week = Coach.weeks(setup, emptyList(), monday)[0]
+            val coreSets = week.days.sumOf { d -> d.core.sumOf { it.target.sets } }
+            assertTrue("$n days: $coreSets", coreSets in 4..6)
+        }
+        val off = Coach.weeks(home.copy(core = false), emptyList(), monday)[0]
+        assertTrue(off.days.all { it.core.isEmpty() })
+    }
+
+    @Test fun `with no gear at all every pattern still gets a bodyweight lift`() {
+        val bare = CoachSetup(start = monday, daysPerWeek = 2)
+        val days = Coach.liftsFor(bare, 0)
+        assertTrue(days.all { it.size == 3 })
+        assertTrue(days.flatten().all { it.first.equipment == Equipment.BODYWEIGHT })
+    }
+
+    @Test fun `dumbbells without a bench avoid bench lifts`() {
+        val noBench = home.copy(gear = emptySet())
+        val ids = Coach.liftsFor(noBench, 0).flatten().map { it.first.id }
+        assertFalse(4L in ids) // dumbbell bench press
+        assertTrue(96L in ids) // floor press instead
+    }
+
+    @Test fun `a lift that hurts is swapped for another of the same movement`() {
+        val first = Coach.liftsFor(home, 0)[0][0]
+        val swapped = Coach.liftsFor(home.copy(avoid = setOf(first.first.id)), 0)[0][0]
+        assertNotEquals(first.first.id, swapped.first.id)
+        assertEquals(first.second, swapped.second)
+    }
+
+    @Test fun `lifts stay for 4 weeks, week 5 deloads, then new lifts`() {
+        val history = (0 until 5).flatMap { fullWeek(monday.plusWeeks(it.toLong())) }
+        fun weekAt(k: Long) = Coach.weeks(home, history.filter { it.date.isBefore(monday.plusWeeks(k)) }, monday.plusWeeks(k))[0]
+        val w1 = weekAt(0)
+        assertEquals(1, w1.number)
+        for (k in 1L..3L) assertEquals(w1.days.map { d -> d.lifts.map { it.exercise.id } }, weekAt(k).days.map { d -> d.lifts.map { it.exercise.id } })
+        val w5 = weekAt(4)
+        assertTrue(w5.deload)
+        assertEquals(5, w5.weekInBlock)
+        assertEquals((3 + 1) / 2, w5.days[0].lifts[0].target.sets) // 3 sets halved, rounded up
+        val w6 = weekAt(5)
+        assertFalse(w6.deload)
+        assertEquals(1, w6.block)
+        assertNotEquals(w1.days[0].lifts[0].exercise.id, w6.days[0].lifts[0].exercise.id)
+    }
+
+    @Test fun `a week with a missed day is repeated`() {
+        val history = listOf(did(monday, "A"), did(monday.plusDays(2), "B")) // no C
+        val week = Coach.weeks(home, history, monday.plusWeeks(1))[0]
+        assertEquals(1, week.number)
+        assertEquals(1, week.weekInBlock)
+        assertTrue(week.days.none { it.done })
+    }
+
+    @Test fun `the same day twice counts once`() {
+        val history = listOf(did(monday, "A"), did(monday.plusDays(1), "A"), did(monday.plusDays(2), "B"))
+        val week = Coach.weeks(home, history, monday.plusDays(3))[0]
+        assertEquals(listOf(true, true, false), week.days.map { it.done })
+        assertEquals("C", week.nextDay!!.letter)
+        assertEquals(1, Coach.weeks(home, history, monday.plusWeeks(1))[0].number)
+    }
+
+    @Test fun `workouts outside the plan count for progression but not for days`() {
+        val squat = Coach.liftsFor(home, 0)[0][0].first
+        val loose = CoachWorkout(1, monday, null, listOf(LiftSet(squat.id, 30.0, 12, rir = 4)))
+        val week = Coach.weeks(home, listOf(loose), monday.plusDays(1))[0]
+        assertTrue(week.days.none { it.done })
+        assertEquals(35.0, week.days[0].lifts[0].target.weight!!, 1e-9)
+    }
+
+    @Test fun `fewer days per week mid-week ignores the extra letters`() {
+        val four = home.copy(daysPerWeek = 4)
+        val history = listOf(did(monday, "A", four), did(monday.plusDays(1), "D", four))
+        val week = Coach.weeks(home, history, monday.plusDays(2))[0]
+        assertEquals(3, week.days.size)
+        assertEquals(listOf(true, false, false), week.days.map { it.done })
+    }
+
+    @Test fun `next week is shown too`() {
+        val weeks = Coach.weeks(home, emptyList(), monday)
+        assertEquals(2, weeks.size)
+        assertEquals(monday.plusWeeks(1), weeks[1].monday)
+        assertEquals(2, weeks[1].number)
+    }
+
+    @Test fun `before the start date the plan shows the first week`() {
+        val week = Coach.weeks(home, emptyList(), monday.minusDays(3))[0]
+        assertEquals(monday, week.monday)
+    }
+
+    @Test fun `session length sets sets, rest and cardio`() {
+        val short = Coach.weeks(home.copy(minutes = 30), emptyList(), monday)[0].days[0]
+        val long = Coach.weeks(home.copy(minutes = 60), emptyList(), monday)[0].days[0]
+        assertEquals(3, short.lifts[0].target.sets)
+        assertEquals(60, short.restSeconds)
+        assertTrue(short.cardio.startsWith("4 min"))
+        assertEquals(4, long.lifts[0].target.sets)
+        assertTrue(long.cardio.startsWith("8 min"))
+    }
+
+    @Test fun `two stalled lifts bring the deload early`() {
+        // Weeks 1-3 complete, each with the same weight and reps and RIR dropping.
+        val history = mutableListOf<CoachWorkout>()
+        for ((k, rir) in listOf(3, 2, 1).withIndex()) {
+            val m = monday.plusWeeks(k.toLong())
+            history += Coach.LETTERS.take(3).mapIndexed { i, l -> did(m.plusDays(i * 2L), l, reps = 9, rir = rir) }
+        }
+        val week = Coach.weeks(home, history, monday.plusWeeks(3))[0]
+        assertTrue(week.deload)
+        assertEquals(4, week.weekInBlock)
+    }
+
+    @Test fun `no history means no weight yet`() {
+        val lift = Coach.weeks(home, emptyList(), monday)[0].days[0].lifts[0]
+        assertNull(lift.target.weight)
+        assertEquals(Verdict.NEW, lift.target.verdict)
+    }
+}

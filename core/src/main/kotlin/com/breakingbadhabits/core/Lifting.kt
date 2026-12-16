@@ -27,7 +27,10 @@ enum class SetKind(val short: String, val label: String) {
     }
 }
 
-/** One logged set. [position] is where its exercise sits in the workout; [setIndex] its row. */
+/**
+ * One logged set. [position] is where its exercise sits in the workout; [setIndex] its row.
+ * [rir] is reps in reserve as logged (0 to 4, 4 meaning "4 or more"), or null if not given.
+ */
 data class LiftSet(
     val exerciseId: Long,
     val weight: Double,
@@ -36,6 +39,7 @@ data class LiftSet(
     val done: Boolean = true,
     val setIndex: Int = 0,
     val position: Int = 0,
+    val rir: Int? = null,
 ) {
     /** A checked-off working set with at least one rep: the only kind that counts. */
     val counts: Boolean get() = done && kind.working && reps > 0

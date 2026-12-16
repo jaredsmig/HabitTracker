@@ -1,0 +1,296 @@
+package com.breakingbadhabits.core
+
+import java.time.LocalDate
+
+/** The movement a main lift trains. Each day has one lower, one push and one pull. */
+enum class Pattern(val label: String) {
+    SQUAT("Squat"),
+    HINGE("Hinge"),
+    PUSH_H("Push"),
+    PUSH_V("Overhead push"),
+    PULL_H("Row"),
+    PULL_V("Vertical pull"),
+    CORE("Core"),
+    ;
+
+    /** The pattern to borrow from when nothing of this one fits the gear. */
+    val sibling: Pattern?
+        get() = when (this) {
+            SQUAT -> HINGE
+            HINGE -> SQUAT
+            PUSH_H -> PUSH_V
+            PUSH_V -> PUSH_H
+            PULL_H -> PULL_V
+            PULL_V -> PULL_H
+            CORE -> null
+        }
+}
+
+/** A finished workout as the coach reads it: the day it counts for, its plan day letter if any. */
+data class CoachWorkout(val startedAt: Long, val date: LocalDate, val day: String?, val sets: List<LiftSet>)
+
+/** One lift on a plan day, with what to aim for. */
+data class PlanLift(val exercise: LibraryExercise, val pattern: Pattern, val range: RepRange, val target: LiftTarget)
+
+/** One plan day: warm-up, the main lifts, the cardio finisher, core (some days) and a stretch. */
+data class PlanDay(
+    val letter: String,
+    val warmUp: String,
+    val lifts: List<PlanLift>,
+    val cardio: String,
+    val core: List<PlanLift>,
+    val stretch: String,
+    val restSeconds: Int,
+    val done: Boolean,
+) {
+    val all: List<PlanLift> get() = lifts + core
+}
+
+/**
+ * One plan week. [number] counts complete weeks since setup, plus one (a week with missed days
+ * is repeated, so it keeps its number). [weekInBlock] is 1 to 5; 5 is the deload.
+ */
+data class PlanWeek(
+    val monday: LocalDate,
+    val number: Int,
+    val block: Int,
+    val weekInBlock: Int,
+    val deload: Boolean,
+    val days: List<PlanDay>,
+) {
+    /** The first day not done yet, or null when the week is done. */
+    val nextDay: PlanDay? get() = days.firstOrNull { !it.done }
+}
+
+/**
+ * The coach (approved by the owner, Dec 2026). Nothing about the plan is stored: it is worked
+ * out again from the [CoachSetup] and the logged workouts, like the game's replay.
+ *
+ * - Weeks run Monday to Sunday from the setup's start. A week is complete when every plan day
+ *   (A, B, C…) has a finished workout. Only complete weeks move the plan on, so a week with
+ *   missed days is repeated.
+ * - A block is 4 work weeks and a deload week (every 5th), and keeps the same lifts. The next
+ *   block picks new ones where the gear allows. If 2 or more main lifts stalled (3 sessions at
+ *   the same weight, reps not up, RIR going down), the week becomes the deload early.
+ * - Each day: one lower (squat and hinge alternate), one push (horizontal and overhead
+ *   alternate) and one pull (vertical and row alternate), 8–12 reps. Core (12–20 reps, 2 sets)
+ *   on every day up to 3 a week, on every other day from 4 a week: 4 to 6 core sets a week.
+ * - Session length sets the work: 30 min = 3 sets, 60 s rest, 4 min cardio; 45 = 3 sets, 90 s,
+ *   6 min; 60 = 4 sets, 90 s, 8 min.
+ */
+object Coach {
+    val MAIN = RepRange(8, 12)
+    val CORE = RepRange(12, 20)
+    const val WORK_WEEKS = 4
+    const val CORE_SETS = 2
+    val LETTERS = listOf("A", "B", "C", "D", "E")
+
+    private enum class Need { DUMBBELLS, BENCH, BARBELL, PULL_UP_BAR, CABLES }
+
+    private data class Option(val id: Long, val needs: Set<Need> = emptySet())
+
+    private fun o(id: Long, vararg needs: Need) = Option(id, needs.toSet())
+
+    /** Candidates per pattern, best first. Ids are [ExerciseLibrary] ids. */
+    private val catalog: Map<Pattern, List<Option>> = mapOf(
+        Pattern.SQUAT to listOf(
+            o(57, Need.DUMBBELLS), o(61, Need.DUMBBELLS, Need.BENCH), o(62, Need.DUMBBELLS),
+            o(63, Need.DUMBBELLS, Need.BENCH), o(55, Need.BARBELL), o(58, Need.CABLES),
+            o(89), o(90),
+        ),
+        Pattern.HINGE to listOf(
+            o(66, Need.DUMBBELLS), o(95, Need.DUMBBELLS), o(65, Need.BARBELL), o(70, Need.BARBELL, Need.BENCH),
+            o(13, Need.BARBELL), o(68, Need.CABLES), o(71), o(91),
+        ),
+        Pattern.PUSH_H to listOf(
+            o(4, Need.DUMBBELLS, Need.BENCH), o(5, Need.DUMBBELLS, Need.BENCH), o(96, Need.DUMBBELLS),
+            o(1, Need.BARBELL, Need.BENCH), o(8, Need.CABLES), o(10),
+        ),
+        Pattern.PUSH_V to listOf(
+            o(29, Need.DUMBBELLS), o(30, Need.DUMBBELLS), o(28, Need.BARBELL), o(31, Need.CABLES), o(92),
+        ),
+        Pattern.PULL_H to listOf(
+            o(17, Need.DUMBBELLS), o(98, Need.DUMBBELLS), o(14, Need.BARBELL), o(21, Need.CABLES),
+            o(25, Need.PULL_UP_BAR), o(93),
+        ),
+        Pattern.PULL_V to listOf(
+            o(18, Need.PULL_UP_BAR), o(19, Need.PULL_UP_BAR), o(20, Need.CABLES), o(94, Need.DUMBBELLS, Need.BENCH),
+        ),
+        Pattern.CORE to listOf(
+            o(97), o(79), o(83), o(80, Need.PULL_UP_BAR), o(81, Need.CABLES), o(84),
+        ),
+    )
+
+    private val byId = ExerciseLibrary.all.associateBy { it.id }
+
+    private fun has(setup: CoachSetup, need: Need) = when (need) {
+        Need.DUMBBELLS -> setup.dumbbells.any { it > 0 }
+        Need.BENCH -> Gear.BENCH in setup.gear
+        Need.BARBELL -> Gear.BARBELL in setup.gear
+        Need.PULL_UP_BAR -> Gear.PULL_UP_BAR in setup.gear
+        Need.CABLES -> Gear.CABLES in setup.gear
+    }
+
+    /** The lifts the coach may pick for [pattern] with this gear, best first, minus swapped-out ones. */
+    fun candidates(pattern: Pattern, setup: CoachSetup): List<LibraryExercise> =
+        catalog.getValue(pattern)
+            .filter { opt -> opt.id !in setup.avoid && opt.needs.all { has(setup, it) } }
+            .mapNotNull { byId[it.id] }
+
+    /** The rep range the coach uses for an exercise: core 12–20, everything else 8–12. */
+    fun rangeFor(exercise: LibraryExercise): RepRange = if (exercise.muscle == MuscleGroup.CORE) CORE else MAIN
+
+    fun setsFor(minutes: Int): Int = if (minutes >= 60) 4 else 3
+    fun restFor(minutes: Int): Int = if (minutes <= 30) 60 else 90
+    fun cardioMinutes(minutes: Int): Int = when {
+        minutes <= 30 -> 4
+        minutes >= 60 -> 8
+        else -> 6
+    }
+
+    /** Which plan days (0-based) carry the core block. */
+    fun coreDays(days: Int): Set<Int> = if (days <= 3) (0 until days).toSet() else (0 until days).filter { it % 2 == 0 }.toSet()
+
+    /** The main patterns of day [index]: lower, push, pull. */
+    fun patternsFor(index: Int): List<Pattern> =
+        if (index % 2 == 0) listOf(Pattern.SQUAT, Pattern.PUSH_H, Pattern.PULL_V)
+        else listOf(Pattern.HINGE, Pattern.PUSH_V, Pattern.PULL_H)
+
+    /**
+     * The main lifts of each day for [block]. A pattern used on two days a week gets two
+     * different lifts when the gear allows; each new block moves on through the list.
+     */
+    fun liftsFor(setup: CoachSetup, block: Int): List<List<Pair<LibraryExercise, Pattern>>> {
+        val seen = mutableMapOf<Pattern, Int>()
+        val perWeek = (0 until setup.daysPerWeek).flatMap { patternsFor(it) }.groupingBy { it }.eachCount()
+        return (0 until setup.daysPerWeek).map { day ->
+            patternsFor(day).mapNotNull { wanted ->
+                val pattern = if (candidates(wanted, setup).isNotEmpty()) wanted else wanted.sibling ?: wanted
+                val list = candidates(pattern, setup)
+                if (list.isEmpty()) return@mapNotNull null
+                val k = seen.getOrDefault(wanted, 0).also { seen[wanted] = it + 1 }
+                val step = perWeek.getValue(wanted)
+                list[(block * step + k) % list.size] to pattern
+            }
+        }
+    }
+
+    private fun coreFor(setup: CoachSetup, block: Int, day: Int): LibraryExercise? {
+        if (!setup.core || day !in coreDays(setup.daysPerWeek)) return null
+        val list = candidates(Pattern.CORE, setup)
+        if (list.isEmpty()) return null
+        val k = coreDays(setup.daysPerWeek).sorted().indexOf(day)
+        return list[(block * coreDays(setup.daysPerWeek).size + k) % list.size]
+    }
+
+    /** This week and next, worked out from the setup and every finished workout. */
+    fun weeks(setup: CoachSetup, workouts: List<CoachWorkout>, today: LocalDate): List<PlanWeek> {
+        val n = setup.daysPerWeek
+        val letters = LETTERS.take(n).toSet()
+        val start = CoachSetup.mondayOf(setup.start)
+        val thisMonday = maxOf(CoachSetup.mondayOf(today), start)
+        val newestFirst = workouts.sortedByDescending { it.startedAt }
+
+        fun doneIn(monday: LocalDate): Set<String> = workouts
+            .filter { !it.date.isBefore(monday) && it.date.isBefore(monday.plusDays(7)) }
+            .mapNotNull { it.day }.filter { it in letters }.toSet()
+
+        fun deloadAt(monday: LocalDate, block: Int, inBlock: Int): Boolean =
+            inBlock == WORK_WEEKS || (inBlock in 1 until WORK_WEEKS && stalled(setup, block, newestFirst.filter { it.date.isBefore(monday) }))
+
+        var block = 0
+        var inBlock = 0
+        var number = 1
+        var monday = start
+        while (monday.isBefore(thisMonday)) {
+            val deload = deloadAt(monday, block, inBlock)
+            if (doneIn(monday).size == n) {
+                if (deload) { block++; inBlock = 0 } else inBlock++
+                number++
+            }
+            monday = monday.plusWeeks(1)
+        }
+
+        val deloadNow = deloadAt(thisMonday, block, inBlock)
+        val current = week(setup, thisMonday, number, block, inBlock, deloadNow, doneIn(thisMonday), newestFirst)
+        val (nb, ni) = if (deloadNow) block + 1 to 0 else block to inBlock + 1
+        val next = week(setup, thisMonday.plusWeeks(1), number + 1, nb, ni, ni == WORK_WEEKS, emptySet(), newestFirst)
+        return listOf(current, next)
+    }
+
+    /** Sets of [exerciseId], one list per workout that logged it, newest first. */
+    private fun sessionsOf(exerciseId: Long, newestFirst: List<CoachWorkout>): List<List<LiftSet>> =
+        newestFirst.map { w -> w.sets.filter { it.exerciseId == exerciseId && it.counts } }.filter { it.isNotEmpty() }
+
+    private fun week(
+        setup: CoachSetup, monday: LocalDate, number: Int, block: Int, inBlock: Int, deload: Boolean,
+        done: Set<String>, newestFirst: List<CoachWorkout>,
+    ): PlanWeek {
+        val sets = setsFor(setup.minutes)
+        val lifts = liftsFor(setup, block)
+        val days = lifts.mapIndexed { i, dayLifts ->
+            fun plan(ex: LibraryExercise, pattern: Pattern, count: Int): PlanLift {
+                val range = rangeFor(ex)
+                val target = Progression.next(sessionsOf(ex.id, newestFirst), range, count, setup, ex.equipment, deload)
+                return PlanLift(ex, pattern, range, target)
+            }
+            val main = dayLifts.map { (ex, p) -> plan(ex, p, sets) }
+            val core = listOfNotNull(coreFor(setup, block, i)).map { plan(it, Pattern.CORE, CORE_SETS) }
+            PlanDay(
+                letter = LETTERS[i],
+                warmUp = warmUp(main.firstOrNull()),
+                lifts = main,
+                cardio = cardio(setup.minutes, i + block),
+                core = core,
+                stretch = stretch(main),
+                restSeconds = restFor(setup.minutes),
+                done = LETTERS[i] in done,
+            )
+        }
+        return PlanWeek(monday, number, block, inBlock + 1, deload, days)
+    }
+
+    /**
+     * Stalled: 2 or more of the block's main lifts whose last 3 sessions ended at the same
+     * weight, with reps not up from the oldest to the newest and RIR lower in the newest.
+     */
+    fun stalled(setup: CoachSetup, block: Int, newestFirst: List<CoachWorkout>): Boolean {
+        val ids = liftsFor(setup, block).flatten().map { it.first.id }.distinct()
+        return ids.count { id ->
+            val last3 = sessionsOf(id, newestFirst).take(3)
+            if (last3.size < 3) return@count false
+            val ends = last3.map { s -> s.sortedWith(compareBy({ it.position }, { it.setIndex })).last().weight }
+            if (ends.any { it != ends[0] }) return@count false
+            val reps = last3.map { s -> s.filter { it.weight == ends[0] }.sumOf { it.reps } }
+            val rir = last3.map { s -> s.filter { it.weight == ends[0] }.mapNotNull { it.rir }.takeIf { r -> r.isNotEmpty() }?.average() }
+            val newest = rir[0]
+            val oldest = rir[2]
+            reps[0] <= reps[2] && newest != null && oldest != null && newest < oldest
+        } >= 2
+    }
+
+    private fun warmUp(first: PlanLift?): String =
+        "5 min: march or jog in place, arm circles, hip hinges, bodyweight squats." +
+            (first?.let { " Then 1 light set of ${it.exercise.name}." } ?: "")
+
+    private val finishers = listOf("burpees", "jumping jacks", "mountain climbers", "high knees")
+
+    private fun cardio(minutes: Int, seed: Int): String {
+        val m = cardioMinutes(minutes)
+        return "$m min: 30 s ${finishers[seed.mod(finishers.size)]}, 30 s easy, repeat."
+    }
+
+    private fun stretch(lifts: List<PlanLift>): String {
+        val parts = lifts.map {
+            when (it.pattern) {
+                Pattern.SQUAT -> "quads"
+                Pattern.HINGE -> "hamstrings"
+                Pattern.PUSH_H -> "chest"
+                Pattern.PUSH_V -> "shoulders"
+                Pattern.PULL_H, Pattern.PULL_V -> "lats"
+                Pattern.CORE -> "hips"
+            }
+        }.distinct()
+        return "5 min: stretch ${parts.joinToString(", ")} and hips, 30 s each side."
+    }
+}

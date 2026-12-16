@@ -156,6 +156,17 @@ object ExerciseLibrary {
         e(86, "Power Clean (Barbell)", MuscleGroup.FULL_BODY, Equipment.BARBELL),
         e(87, "Thruster (Barbell)", MuscleGroup.FULL_BODY, Equipment.BARBELL),
         e(88, "Burpee", MuscleGroup.FULL_BODY, Equipment.BODYWEIGHT),
+        // Added for the coach: home-gym and no-gear choices for each movement.
+        e(89, "Bodyweight Squat", MuscleGroup.QUADS, Equipment.BODYWEIGHT),
+        e(90, "Reverse Lunge", MuscleGroup.QUADS, Equipment.BODYWEIGHT),
+        e(91, "Single Leg Glute Bridge", MuscleGroup.GLUTES, Equipment.BODYWEIGHT),
+        e(92, "Pike Push-up", MuscleGroup.SHOULDERS, Equipment.BODYWEIGHT),
+        e(93, "Superman", MuscleGroup.BACK, Equipment.BODYWEIGHT),
+        e(94, "Pullover (Dumbbell)", MuscleGroup.BACK, Equipment.DUMBBELL),
+        e(95, "Single Leg Romanian Deadlift (Dumbbell)", MuscleGroup.HAMSTRINGS, Equipment.DUMBBELL),
+        e(96, "Floor Press (Dumbbell)", MuscleGroup.CHEST, Equipment.DUMBBELL),
+        e(97, "Dead Bug", MuscleGroup.CORE, Equipment.BODYWEIGHT),
+        e(98, "Renegade Row (Dumbbell)", MuscleGroup.BACK, Equipment.DUMBBELL),
     )
 
     /**
