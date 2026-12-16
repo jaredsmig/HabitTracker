@@ -228,6 +228,8 @@ fun QuestRow(
     handle: @Composable () -> Unit,
 ) {
     val parked = row.skipped || row.snoozed
+    /** Covered by another quest done today (push-ups on a Workout day): greyed, at the bottom. */
+    val covered = row.coveredBy != null
     val shape = RoundedCornerShape(Radius.lg)
     val strip = when {
         row.complete -> Bbh.Success
@@ -257,21 +259,21 @@ fun QuestRow(
         Box(
             Modifier.size(Space.emojiTile).clip(if (Bbh.fresh) CircleShape else RoundedCornerShape(Radius.md))
                 .background(Bbh.Surface2)
-                .alpha(if (future || parked) .6f else 1f),
+                .alpha(if (covered) .4f else if (future || parked) .6f else 1f),
             contentAlignment = Alignment.Center,
         ) {
             Text(row.habit.emoji, fontSize = if (Bbh.compact) 18.sp else 22.sp)
         }
         Spacer(Modifier.width(Space.md))
         Column(
-            Modifier.weight(1f).alpha(if (future || parked) .6f else 1f),
+            Modifier.weight(1f).alpha(if (covered) .5f else if (future || parked) .6f else 1f),
             verticalArrangement = Arrangement.spacedBy(Space.xxs),
         ) {
             Text(
                 row.habit.name,
                 style = BbhType.Title,
                 fontSize = if (Bbh.compact) 15.sp else 16.sp,
-                color = if (row.complete) Bbh.Muted else Bbh.Text,
+                color = if (row.complete || covered) Bbh.Muted else Bbh.Text,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             FlowRow(
@@ -308,7 +310,8 @@ fun QuestRow(
                 }
             }
         }
-        QuestCheck(row, future, onClick = if (canHand) onCheck else onOpen)
+        QuestCheck(row, future, onClick = if (canHand) onCheck else onOpen,
+            modifier = Modifier.alpha(if (covered) .35f else 1f))
     }
 }
 
@@ -340,6 +343,9 @@ fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = GameClock.today()):
 
 /** Why a row that isn't owed today sits at the bottom and doesn't count; null for the rest. */
 fun notOwedWhy(row: HabitDay): String? = when {
+    row.coveredBy != null -> "${row.coveredBy?.name ?: "Another quest"} is done today, and it covers this one, " +
+        "so today doesn't ask for it. It isn't in today's count or %, it earns no XP and adds no heat, " +
+        "and your streak carries on. Uncheck ${row.coveredBy?.name ?: "it"} and this is due again."
     !row.notOwed -> null
     row.habit.autoRule is AutoRule.BudgetClean -> "Nothing came into YNAB today, so there was nothing to do. " +
         "It isn't in today's count or %, and your streak carries on. If something comes in, it's back on the list."
