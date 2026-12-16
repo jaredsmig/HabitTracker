@@ -285,13 +285,14 @@ class EditHabitViewModel @Inject constructor(
             // The gate needs an app to wait for.
             appGate = f.appGate && LinkSpec.decode(f.link) is LinkSpec.App,
             // Only a daily or set-day quest can be covered.
+            // A quest can't cover the one that covers it: the cover-by side wins.
             coveredBy = if (coverable) f.coveredBy - f.id else emptySet(),
         )
         viewModelScope.launch {
             val savedId = repo.save(habit)
             // "Also covers" is stored on the other quests: add or remove this one on each.
             repo.state.first().habits.filter { !it.archived && it.id != savedId }.forEach { other ->
-                val want = other.id in f.covers && other.schedule.let { it is Schedule.Daily || it is Schedule.Weekly }
+                val want = other.id in f.covers && other.id !in habit.coveredBy && other.schedule.let { it is Schedule.Daily || it is Schedule.Weekly }
                 val has = savedId in other.coveredBy
                 if (want != has) repo.save(other.copy(coveredBy = if (want) other.coveredBy + savedId else other.coveredBy - savedId))
             }

@@ -720,12 +720,17 @@ class Ledger private constructor(
                     monthReported.clear()
                 }
 
-                /** Whether the quest with [id] was checked off today, by hand or by its own data. */
+                /**
+                 * Whether the quest with [id] was checked off today, by hand or by its own data. An
+                 * archived quest still counts for the days it was done (archiving keeps what it
+                 * earned), read the way its own row is: hand checks only.
+                 */
                 fun questDone(id: Long): Boolean {
                     val q = byId[id] ?: return false
-                    if (q.archived || date.isBefore(q.createdOn)) return false
+                    if (date.isBefore(q.createdOn)) return false
                     val hand = if (q.autoRule.allowsHand(ruleDay)) manual[id to date] ?: 0 else 0
-                    val data = q.autoRule.progress(ruleDay, q.target, periodStartFor(q.schedule, date, q.createdOn))
+                    val data = if (q.archived) 0
+                        else q.autoRule.progress(ruleDay, q.target, periodStartFor(q.schedule, date, q.createdOn))
                     return maxOf(hand, data) >= q.target
                 }
 
@@ -852,8 +857,12 @@ class Ledger private constructor(
                             // makes it not needed: it plays out the same way, and the day's own skip
                             // or snooze is ignored (you did the 2-for-1). A snooze carried in is
                             // still owed. Only the coverer's own check counts, never its being covered.
+                            // Two quests that cover each other and were both done both count as done.
+                            val doneItself = questDone(habit.id)
                             val coverer = if (carry > 0) null else habit.coveredBy
-                                .filter { it != habit.id }.sorted().firstOrNull(::questDone)?.let(byId::get)
+                                .filter { id -> id != habit.id && questDone(id) &&
+                                    !(doneItself && habit.id in byId[id]?.coveredBy.orEmpty()) }
+                                .sorted().firstOrNull()?.let(byId::get)
                             val covered = coverer != null
                             val quiet = covered || (carry == 0 && markOf[habit.id to date] == null &&
                                 habit.autoRule.notNeeded(ruleDay))

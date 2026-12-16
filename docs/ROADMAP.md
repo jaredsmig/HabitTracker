@@ -218,8 +218,9 @@ at a time.
   done (by hand or its own data) the covered one isn't owed: out of the day's count, no XP, no
   heat, no miss, streak kept. Filed with the other not-needed rows (counted there, and hidden
   or shown with them); shown greyed at the bottom with "○ not needed · Workout done" and an ⓘ. Being covered doesn't cover
-  anything else. A skip or snooze set that day is ignored; a snooze carried in from yesterday is
-  still owed. The wrap deals covering quests first and passes over covered ones once they're
+  anything else. A skip or snooze set that day is ignored; a snooze carried in from yesterday, or
+  a set-day quest's open make-up day, is still owed. Two quests that cover each other and are
+  both done both count as done. Archiving the covering quest keeps its past covered days. The wrap deals covering quests first and passes over covered ones once they're
   done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core
   `Habit.coveredBy`, `HabitDay.coveredBy`).
 

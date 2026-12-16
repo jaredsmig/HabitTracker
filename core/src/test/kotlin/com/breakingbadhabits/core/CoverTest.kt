@@ -116,14 +116,11 @@ class CoverTest {
         assertTrue(l.day(tue)!!.habits.none { it.habit.id == 1L })
     }
 
-    @Test fun `a missing, archived or self covering quest is ignored`() {
+    @Test fun `a missing or self covering quest is ignored`() {
         for (p in listOf(pushups.copy(coveredBy = setOf(99)), pushups.copy(coveredBy = setOf(1)))) {
             val l = Ledger.compute(listOf(p), listOf(Checkin(1, mon, 1)), emptyMap(), mon, tue)
             assertNull(row(l, mon, 1).coveredBy)
         }
-        val gone = workout.copy(archived = true)
-        val l = Ledger.compute(listOf(pushups, gone), listOf(Checkin(2, mon, 1)), emptyMap(), mon, tue)
-        assertTrue(row(l, mon, 1).due)
     }
 
     @Test fun `being covered doesn't cover anything else`() {
@@ -132,6 +129,30 @@ class CoverTest {
         val l = Ledger.compute(listOf(p, workout, situps), listOf(Checkin(2, mon, 1)), emptyMap(), mon, tue)
         assertEquals(2L, row(l, mon, 3).coveredBy?.id)
         assertTrue(row(l, mon, 1).due)
+    }
+
+    @Test fun `archiving the workout keeps its past covered days`() {
+        val taps = listOf(Checkin(1, mon, 1), Checkin(2, tue, 1), Checkin(1, wed, 1))
+        val live = Ledger.compute(listOf(pushups, workout), taps, emptyMap(), mon, wed)
+        val archived = Ledger.compute(listOf(pushups, workout.copy(archived = true)), taps, emptyMap(), mon, wed)
+        assertEquals(2L, row(archived, tue, 1).coveredBy?.id)
+        assertEquals(row(live, wed, 1).streak, row(archived, wed, 1).streak)
+        assertEquals(live.heat, archived.heat)
+        // From then on, nothing covers it: a day with no workout tap is owed.
+        assertTrue(row(archived, wed, 1).due)
+    }
+
+    @Test fun `two quests that cover each other both count when both are done`() {
+        val w = workout.copy(coveredBy = setOf(1))
+        val habits = listOf(pushups, w)
+        val both = Ledger.compute(habits, listOf(Checkin(1, mon, 1), Checkin(2, mon, 1)), emptyMap(), mon, tue)
+        assertTrue(row(both, mon, 1).complete && row(both, mon, 1).due)
+        assertTrue(row(both, mon, 2).complete && row(both, mon, 2).due)
+        assertEquals(2, both.day(mon)!!.heatJudged)
+        val one = Ledger.compute(habits, listOf(Checkin(2, mon, 1)), emptyMap(), mon, tue)
+        assertEquals(2L, row(one, mon, 1).coveredBy?.id)
+        // Doing more never earns less.
+        assertTrue(both.totalXp >= one.totalXp)
     }
 
     // --- The wrap ---
@@ -147,5 +168,17 @@ class CoverTest {
         val after = Ledger.compute(all, listOf(Checkin(2, mon, 1)), emptyMap(), mon, mon)
         assertEquals(deck.size, EndOfDayWrap.nextOpen(deck, 1, after.day(mon)!!.habits))
         assertEquals(1, EndOfDayWrap.nextOpen(deck, 1, before.day(mon)!!.habits))
+    }
+
+    @Test fun `the wrap recap counts covered cards as not needed, not left open`() {
+        val p = pushups
+        val before = Ledger.compute(listOf(p, workout), listOf(Checkin(1, tue, 1)), emptyMap(), tue, wed)
+        val deck = EndOfDayWrap.deck(before.day(wed)!!.habits)
+        val after = Ledger.compute(listOf(p, workout), listOf(Checkin(1, tue, 1), Checkin(2, wed, 1)), emptyMap(), tue, wed)
+        val r = EndOfDayWrap.recap(before, after, wed, deck)
+        assertEquals(1, r.done)
+        assertEquals(0, r.leftOpen)
+        assertEquals(1, r.notNeeded)
+        assertTrue(r.atRisk.isEmpty())
     }
 }
