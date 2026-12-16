@@ -72,12 +72,19 @@ object Progression {
         setup: CoachSetup,
         equipment: Equipment,
         deload: Boolean = false,
+        /** For a lift never logged: the weight the coach starts it at (see Coach.startWeight). */
+        start: Double? = null,
     ): LiftTarget {
         val sets = sets.coerceAtLeast(1)
         val read = sessions.mapNotNull { Session.of(it) }
         val last = read.firstOrNull()
-            ?: return LiftTarget(null, List(sets) { range.middle }, Verdict.NEW,
-                "New lift: pick a weight you can do ${range.middle} times with 2 or 3 left.")
+            ?: return if (start != null) {
+                LiftTarget(start, List(sets) { range.middle }, Verdict.NEW,
+                    "First time: starting light. Tap Easy and the next set goes up.")
+            } else {
+                LiftTarget(null, List(sets) { range.middle }, Verdict.NEW,
+                    "New lift: pick a weight you can do ${range.middle} times with 2 or 3 left.")
+            }
         val weighted = setup.weightsFor(equipment).isNotEmpty() && last.weight > 0
 
         if (!weighted) return bodyweight(last, range, sets, deload)

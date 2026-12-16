@@ -23,6 +23,12 @@ class ProgressionTest {
         assertEquals(Verdict.NEW, t.verdict)
     }
 
+    @Test fun `a new lift takes the coach's starting weight`() {
+        val t = Progression.next(emptyList(), main, 3, setup, db, start = 20.0)
+        assertEquals(20.0, t.weight!!, 1e-9)
+        assertEquals(Verdict.NEW, t.verdict)
+    }
+
     @Test fun `3 reps when 8 were asked drops to the owned weight the e1rm allows`() {
         // 30 × (1 + 3/30) = 33 e1RM; for 8 reps: 33 / (1 + 8/30) = 26.05 → 25 owned.
         val t = next(session(30.0, 3, 3, 2))

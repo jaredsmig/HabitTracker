@@ -76,7 +76,33 @@ class CoachTest {
             val lifts = Coach.liftsFor(noBench, block).flatten().map { it.first }
             assertTrue("block $block: ${lifts.map { it.name }}", lifts.none { it.equipment == Equipment.BODYWEIGHT })
         }
-        assertFalse(Coach.weeks(home, emptyList(), monday)[0].days[0].warmUp.contains("bodyweight squat", ignoreCase = true))
+    }
+
+    @Test fun `the warm-up is made for the day's lifts`() {
+        val squatDay = Coach.weeks(home, emptyList(), monday)[0].days[0]
+        val hingeDay = Coach.weeks(home, emptyList(), monday)[0].days[1]
+        assertTrue(squatDay.warmUp.first().contains("march"))
+        // Two moves for the first (hardest) lift, one for each other lift.
+        assertTrue("Bodyweight squats × 10" in squatDay.warmUp)
+        assertTrue("Leg swings, front to back × 10 each leg" in squatDay.warmUp)
+        assertTrue("Arm circles × 10 each way" in squatDay.warmUp)
+        assertTrue("Shoulder blade squeezes × 10" in squatDay.warmUp)
+        assertTrue("Hip hinges, hands on hips × 10" in hingeDay.warmUp)
+        assertFalse(hingeDay.warmUp.any { it.contains("squat", ignoreCase = true) && !it.contains("Light set") })
+        assertEquals(squatDay.warmUp.size, squatDay.warmUp.distinct().size)
+        // No history: the coach starts the goblet squat at 20, so the light set is the lightest owned, 15.
+        assertEquals("Light set: ${squatDay.lifts[0].exercise.name}, 15 lb each × 8", squatDay.warmUp.last())
+        // A lift with no weight gets an easy set instead.
+        val bare = Coach.weeks(CoachSetup(start = monday), emptyList(), monday)[0].days[0]
+        assertEquals("Light set: ${bare.lifts[0].exercise.name} × 8, easy", bare.warmUp.last())
+    }
+
+    @Test fun `the light warm-up set is about half the working weight, on a dumbbell you own`() {
+        val squat = Coach.liftsFor(home, 0)[0][0].first
+        val history = listOf(CoachWorkout(1, monday.minusDays(3), null, (0..2).map { LiftSet(squat.id, 35.0, 10, setIndex = it, rir = 2) }))
+        val day = Coach.weeks(home, history, monday)[0].days[0]
+        // 35 / 2 = 17.5 → 15 is the heaviest owned at or below it.
+        assertEquals("Light set: ${squat.name}, 15 lb each × 8", day.warmUp.last())
     }
 
     @Test fun `bodyweight lifts come back when every gear lift is swapped out`() {
@@ -173,9 +199,38 @@ class CoachTest {
         assertEquals(4, week.weekInBlock)
     }
 
-    @Test fun `no history means no weight yet`() {
+    @Test fun `with no history the coach still picks a safe weight`() {
         val lift = Coach.weeks(home, emptyList(), monday)[0].days[0].lifts[0]
-        assertNull(lift.target.weight)
+        assertEquals(57L, lift.exercise.id) // goblet squat
+        assertEquals(20.0, lift.target.weight!!, 1e-9)
         assertEquals(Verdict.NEW, lift.target.verdict)
+        assertEquals(listOf(10, 10, 10), lift.target.reps)
+    }
+
+    private val lib = ExerciseLibrary.all.associateBy { it.id }
+
+    @Test fun `some lifts start lighter than others`() {
+        fun start(id: Long, p: Pattern) = Coach.startWeight(lib.getValue(id), p, home, emptyList())
+        assertEquals(20.0, start(4, Pattern.PUSH_H)!!, 1e-9) // dumbbell bench
+        assertEquals(15.0, start(5, Pattern.PUSH_H)!!, 1e-9) // incline: lighter
+        assertEquals(15.0, start(61, Pattern.SQUAT)!!, 1e-9) // split squat 10, but the lightest owned is 15
+        assertNull(start(10, Pattern.PUSH_H)) // push-ups: no weight
+    }
+
+    @Test fun `a lift you've logged sets the start of a related one, less 15 percent`() {
+        // Floor press 35 × 10 → good for 35 × 10 → dumbbell bench (same start) 35 × 0.85 = 29.75 → 25 owned.
+        val floor = CoachWorkout(1, monday.minusDays(2), null, listOf(LiftSet(96, 35.0, 10)))
+        assertEquals(25.0, Coach.startWeight(lib.getValue(4), Pattern.PUSH_H, home, listOf(floor))!!, 1e-9)
+        // Incline starts at 15/20 of flat: 35 × 0.75 × 0.85 = 22.3 → 20.
+        assertEquals(20.0, Coach.startWeight(lib.getValue(5), Pattern.PUSH_H, home, listOf(floor))!!, 1e-9)
+        // An overhead press borrows from the push you logged when it has nothing of its own: 35 × 15/20 × 0.85 → 20.
+        assertEquals(20.0, Coach.startWeight(lib.getValue(29), Pattern.PUSH_V, home, listOf(floor))!!, 1e-9)
+    }
+
+    @Test fun `the newest related lift wins`() {
+        val old = CoachWorkout(1, monday.minusDays(9), null, listOf(LiftSet(96, 20.0, 10)))
+        val new = CoachWorkout(2, monday.minusDays(2), null, listOf(LiftSet(5, 30.0, 10)))
+        // Incline 30 × 10 → flat bench: 30 × 20/15 × 0.85 = 34 → 30.
+        assertEquals(30.0, Coach.startWeight(lib.getValue(4), Pattern.PUSH_H, home, listOf(new, old))!!, 1e-9)
     }
 }

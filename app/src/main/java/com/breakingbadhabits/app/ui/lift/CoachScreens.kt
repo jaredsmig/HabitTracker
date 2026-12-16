@@ -177,7 +177,6 @@ fun CoachCard(onPlan: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Unit, vm
             }
             OutlinedButton(onClick = onPlan, modifier = Modifier.weight(1f).height(Space.touch)) { Text("See plan") }
         }
-        TextButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text("Edit equipment, days or length") }
     }
 }
 
@@ -190,9 +189,7 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
     val ui by vm.ui.collectAsStateWithLifecycle()
     var swapping by remember { mutableStateOf<PlanLift?>(null) }
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Coach", onBack = onBack) {
-            IconButton(onClick = onSetup) { Icon(Icons.Filled.Settings, "Coach setup", tint = Bbh.Muted) }
-        }
+        ScreenHeader("Coach", onBack = onBack)
         if (!ui.loaded) return@Column
         LazyColumn(
             Modifier.weight(1f),
@@ -204,8 +201,6 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
                     Icon(Icons.Filled.Settings, null)
                     Text("  Edit equipment, days or length")
                 }
-                Text("The plan is rebuilt from your setup and what you log, so a change shows here right away. Tap ⋮ on a lift to swap it.",
-                    style = BbhType.Caption, color = Bbh.Muted)
             }
             ui.weeks.forEachIndexed { i, week ->
                 item(key = "week-$i") {
@@ -252,7 +247,7 @@ private fun DayCard(day: PlanDay, current: Boolean, canStart: Boolean, onStart: 
                 color = if (day.done) Bbh.Success else Bbh.Text)
             if (day.done) Text("✓ Done", style = BbhType.Caption, color = Bbh.Success)
         }
-        Block("Warm-up", day.warmUp)
+        Block("Warm-up", day.warmUp.joinToString("\n") { "• $it" })
         day.lifts.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
         Text("Rest ${day.restSeconds} s between sets.", style = BbhType.Caption, color = Bbh.Muted)
         Block("Cardio finisher", day.cardio)

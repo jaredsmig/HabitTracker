@@ -35,7 +35,8 @@ data class PlanLift(val exercise: LibraryExercise, val pattern: Pattern, val ran
 /** One plan day: warm-up, the main lifts, the cardio finisher, core (some days) and a stretch. */
 data class PlanDay(
     val letter: String,
-    val warmUp: String,
+    /** Warm-up moves, in order (see [Coach.warmUpFor]). */
+    val warmUp: List<String>,
     val lifts: List<PlanLift>,
     val cardio: String,
     val core: List<PlanLift>,
@@ -122,6 +123,50 @@ object Coach {
     )
 
     private val byId = ExerciseLibrary.all.associateBy { it.id }
+
+    /**
+     * A safe first weight for each lift that takes weight: per dumbbell for dumbbell lifts, the
+     * bar or stack for the rest. They also say how lifts compare (an incline press starts lighter
+     * than a flat one), which is how a lift you've logged sets the start of one you haven't.
+     */
+    private val startWeights: Map<Long, Double> = mapOf(
+        // Squat
+        57L to 20.0, 61L to 10.0, 62L to 10.0, 63L to 10.0, 55L to 45.0, 58L to 90.0,
+        // Hinge
+        66L to 20.0, 95L to 10.0, 65L to 65.0, 70L to 65.0, 13L to 95.0, 68L to 40.0,
+        // Push
+        4L to 20.0, 5L to 15.0, 96L to 20.0, 1L to 45.0, 8L to 40.0,
+        29L to 15.0, 30L to 10.0, 28L to 45.0, 31L to 30.0,
+        // Pull
+        17L to 20.0, 98L to 10.0, 14L to 65.0, 21L to 50.0, 20L to 50.0, 94L to 15.0,
+        // Core
+        81L to 40.0,
+    )
+
+    /** How much lighter than the estimate a first session starts: start safe, work up. */
+    const val START_SAFETY = 0.85
+
+    /**
+     * The weight to start [exercise] at when it has never been logged (asked for by the owner,
+     * Dec 2026: the coach picks, starting safe). From the newest lift of the same movement you
+     * have logged (else the sibling movement): what its best set says you can do for 10, scaled
+     * by how the two lifts compare, less 15%. With nothing like it logged, the lift's own safe
+     * start. Always rounded down to a weight you own (or your lightest). Null for lifts without
+     * weights.
+     */
+    fun startWeight(exercise: LibraryExercise, pattern: Pattern, setup: CoachSetup, newestFirst: List<CoachWorkout>): Double? {
+        val base = startWeights[exercise.id] ?: return null
+        if (setup.weightsFor(exercise.equipment).isEmpty()) return null
+        val estimate = listOfNotNull(pattern, pattern.sibling).firstNotNullOfOrNull { p ->
+            val related = catalog.getValue(p).map { it.id }.filter { it != exercise.id && it in startWeights }.toSet()
+            newestFirst.firstNotNullOfOrNull { w ->
+                w.sets.filter { it.counts && it.weight > 0 && it.exerciseId in related }
+                    .maxByOrNull { Lifting.e1rm(it) }
+                    ?.let { best -> Lifting.e1rm(best) / (1 + 10 / 30.0) * base / startWeights.getValue(best.exerciseId) * START_SAFETY }
+            }
+        }
+        return setup.atOrBelow(exercise.equipment, estimate ?: base)
+    }
 
     private fun has(setup: CoachSetup, need: Need) = when (need) {
         Need.DUMBBELLS -> setup.dumbbells.any { it > 0 }
@@ -237,14 +282,16 @@ object Coach {
         val days = lifts.mapIndexed { i, dayLifts ->
             fun plan(ex: LibraryExercise, pattern: Pattern, count: Int): PlanLift {
                 val range = rangeFor(ex)
-                val target = Progression.next(sessionsOf(ex.id, newestFirst), range, count, setup, ex.equipment, deload)
+                val sessions = sessionsOf(ex.id, newestFirst)
+                val start = if (sessions.isEmpty()) startWeight(ex, pattern, setup, newestFirst) else null
+                val target = Progression.next(sessions, range, count, setup, ex.equipment, deload, start)
                 return PlanLift(ex, pattern, range, target)
             }
             val main = dayLifts.map { (ex, p) -> plan(ex, p, sets) }
             val core = listOfNotNull(coreFor(setup, block, i)).map { plan(it, Pattern.CORE, CORE_SETS) }
             PlanDay(
                 letter = LETTERS[i],
-                warmUp = warmUp(main.firstOrNull()),
+                warmUp = warmUpFor(main, setup),
                 lifts = main,
                 cardio = cardio(setup.minutes, i + block),
                 core = core,
@@ -275,9 +322,40 @@ object Coach {
         } >= 2
     }
 
-    private fun warmUp(first: PlanLift?): String =
-        "5 min easy: march or jog in place, arm circles, hip circles." +
-            (first?.let { " Then 1 light set of ${it.exercise.name}." } ?: "")
+    /** Warm-up moves for each movement, the one to do first listed first. */
+    private val drills: Map<Pattern, List<String>> = mapOf(
+        Pattern.SQUAT to listOf("Bodyweight squats × 10", "Leg swings, front to back × 10 each leg"),
+        Pattern.HINGE to listOf("Hip hinges, hands on hips × 10", "Glute bridges × 10"),
+        Pattern.PUSH_H to listOf("Arm circles × 10 each way", "Incline push-ups (hands on a bench or wall) × 8"),
+        Pattern.PUSH_V to listOf("Wall slides × 10", "Arm circles × 10 each way"),
+        Pattern.PULL_H to listOf("Shoulder blade squeezes × 10", "Cat-cow × 8"),
+        Pattern.PULL_V to listOf("Shoulder blade squeezes × 10", "Side reach stretch × 8 each side"),
+        Pattern.CORE to listOf("Dead bugs × 6 each side"),
+    )
+
+    /**
+     * A warm-up made for the day, like Liftoff's: a minute to get warm, two moves for the
+     * muscles the first lift hits hardest (the day's lower-body lift), one for each other lift,
+     * then a light set of the first lift at about half its weight, on a weight you own.
+     */
+    fun warmUpFor(lifts: List<PlanLift>, setup: CoachSetup): List<String> {
+        val moves = mutableListOf("1 min: march or jog in place")
+        lifts.forEachIndexed { i, lift ->
+            val forIt = drills[lift.pattern].orEmpty()
+            val take = if (i == 0) forIt else forIt.filter { it !in moves }.take(1)
+            moves += take.filter { it !in moves }
+        }
+        val first = lifts.firstOrNull() ?: return moves
+        val w = first.target.weight
+        val light = w?.let { setup.atOrBelow(first.exercise.equipment, it / 2) }?.takeIf { it < w }
+        val each = if (first.exercise.equipment == Equipment.DUMBBELL) " each" else ""
+        moves += if (light != null) {
+            "Light set: ${first.exercise.name}, ${Lifting.formatWeight(light)} lb$each × 8"
+        } else {
+            "Light set: ${first.exercise.name} × 8, easy"
+        }
+        return moves
+    }
 
     private val finishers = listOf("burpees", "jumping jacks", "mountain climbers", "high knees")
 

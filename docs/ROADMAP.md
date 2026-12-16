@@ -99,7 +99,12 @@ at a time.
   lift can be swapped (always for pain, never progressed through). No-gear lifts (bodyweight
   squats, push-ups) are only picked when nothing with gear fits. A week with missed days is repeated. Deload every
   5th week (same weight, half the sets), or early when 2+ lifts stall. Dumbbells are per
-  dumbbell. No XP, heat or quest rules change.
+  dumbbell. The coach picks every weight, starting safe (asked for by the owner): a lift never
+  logged starts from the newest logged lift of the same movement (what its best set says for 10
+  reps, scaled by how the two lifts compare, less 15%), else from that lift's own safe start;
+  rounded down to a weight owned. Each day's warm-up is made from its lifts (two moves for the
+  first lift's muscles, one per other lift, then a light set of the first lift at about half its
+  weight). No XP, heat or quest rules change.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only
