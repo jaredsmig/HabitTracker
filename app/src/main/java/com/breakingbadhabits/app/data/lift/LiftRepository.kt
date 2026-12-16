@@ -177,11 +177,12 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
      * reps (change them to what you actually did before ticking). Like [startWorkout], an
      * active workout wins.
      */
-    suspend fun startCoachWorkout(day: PlanDay, weekNumber: Int, now: Long = System.currentTimeMillis()): Long = db.withTransaction {
+    suspend fun startCoachWorkout(
+        day: PlanDay, weekNumber: Int, now: Long = System.currentTimeMillis(),
+        name: String = "Coach · Week $weekNumber · Day ${day.letter}",
+    ): Long = db.withTransaction {
         dao.active()?.let { return@withTransaction it.id }
-        val id = dao.insertWorkout(
-            WorkoutEntity(name = "Coach · Week $weekNumber · Day ${day.letter}", startedAt = now, coachDay = day.letter)
-        )
+        val id = dao.insertWorkout(WorkoutEntity(name = name, startedAt = now, coachDay = day.letter))
         val sets = day.all.flatMapIndexed { position, lift ->
             lift.target.reps.mapIndexed { i, reps ->
                 WorkoutSetEntity(
@@ -193,6 +194,10 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
         if (sets.isNotEmpty()) dao.insertSets(sets)
         id
     }
+
+    /** Swap for similar: the lift at [position] becomes [exerciseId] on the sets not ticked yet. */
+    suspend fun swapOpenSets(workoutId: Long, position: Int, exerciseId: Long, weight: Double, reps: Int) =
+        dao.swapOpenSets(workoutId, position, exerciseId, weight.coerceIn(0.0, 9999.0), reps.coerceIn(0, 999))
 
     suspend fun setRir(setId: Long, rir: Int?) = dao.setRir(setId, rir?.coerceIn(0, 4))
 

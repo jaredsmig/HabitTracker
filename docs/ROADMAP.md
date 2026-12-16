@@ -106,6 +106,14 @@ at a time.
   rounded down to a weight owned. Each day's warm-up is made from its lifts (two moves for the
   first lift's muscles, one per other lift, then a light set of the first lift at about half its
   weight). No XP, heat or quest rules change.
+- One-off workouts and swaps (asked for by the owner, Dec 2026): "Generate a workout" builds one
+  day outside the plan (core `QuickWorkout`): pick full body, upper, legs, push, pull or abs and
+  30/45/60 min (3/4/5 lifts, plus an ab move when abs are on). Full body starts with the movements
+  trained longest ago. Weights use the plan's rules. It is logged as a coach workout with day "Q",
+  so it feeds the coach but never ticks off a plan day. "Swap for similar" (workout ⋮ menu, and
+  Swap on the generate page) picks a lift of the same movement, else the same muscle, that fits
+  the gear. Exercise pictures are drawn by the app (start and finish, Darebee-style); the step
+  text is public-domain data. Next asked for: the coach's plan saved as routines.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only

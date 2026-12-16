@@ -73,12 +73,14 @@ import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.util.GameClock
 import com.breakingbadhabits.core.Coach
 import com.breakingbadhabits.core.CoachSetup
 import com.breakingbadhabits.core.Effort
 import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.LibraryExercise
 import com.breakingbadhabits.core.Progression
+import com.breakingbadhabits.core.QuickWorkout
 import com.breakingbadhabits.core.LiftSet
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.MuscleGroup
@@ -244,6 +246,42 @@ class ActiveWorkoutViewModel @Inject constructor(
         c.previous.forEach { (id, old) ->
             val s = repo.set(id) ?: return@forEach
             if (!s.done && s.weight == c.weight) repo.setWeight(id, old)
+        }
+    }
+
+    /** Lifts swapped away from each position this workout, so Swap again offers a new one. */
+    private val swappedAway = mutableMapOf<Int, MutableSet<Long>>()
+
+    /**
+     * Swap for similar: the lift becomes the next one that works the same movement or muscles
+     * with your gear (core QuickWorkout.similar), with the coach's weight and reps for it. Only
+     * before any of its sets is ticked. [onResult] says what happened.
+     */
+    fun swapSimilar(block: ExerciseBlock, onResult: (String) -> Unit) {
+        val workout = ui.value.workout ?: return
+        if (block.rows.any { it.set.done }) {
+            onResult("Untick its sets to swap it")
+            return
+        }
+        write {
+            val setup = settings.coachSetup.first() ?: CoachSetup(start = GameClock.today())
+            val away = swappedAway.getOrPut(block.position) { mutableSetOf() }.apply { add(block.exerciseId) }
+            val inWorkout = ui.value.blocks.map { it.exerciseId }.toSet()
+            val options = QuickWorkout.similar(block.exerciseId, setup, exclude = inWorkout + away).ifEmpty {
+                // Went through them all: start the round again.
+                away.retainAll(setOf(block.exerciseId))
+                QuickWorkout.similar(block.exerciseId, setup, exclude = inWorkout)
+            }
+            val pick = options.firstOrNull()
+            if (pick == null) {
+                onResult("Nothing similar fits your gear")
+                return@write
+            }
+            val history = repo.coachWorkouts.first().sortedByDescending { it.startedAt }
+            val working = block.rows.count { it.kind == SetKind.NORMAL }.coerceAtLeast(1)
+            val lift = QuickWorkout.planLift(pick, QuickWorkout.patternOf(pick.id), working, setup, history)
+            repo.swapOpenSets(workout.id, block.position, pick.id, lift.target.weight ?: 0.0, lift.target.reps.firstOrNull() ?: 0)
+            onResult("Swapped to ${pick.name}")
         }
     }
 
@@ -611,6 +649,7 @@ private fun ExerciseBlockCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     var howTo by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     if (howTo) HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
     BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -624,6 +663,10 @@ private fun ExerciseBlockCard(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options", tint = Bbh.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("How to do it") }, onClick = { menu = false; howTo = true })
+                    DropdownMenuItem(
+                        text = { Text("Swap for similar") },
+                        onClick = { menu = false; vm.swapSimilar(block) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } },
+                    )
                     DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onHistory() })
                     DropdownMenuItem(
                         text = { Text("Remove exercise", color = Bbh.Danger) },

@@ -86,14 +86,14 @@ object Coach {
     const val CORE_SETS = 2
     val LETTERS = listOf("A", "B", "C", "D", "E")
 
-    private enum class Need { DUMBBELLS, BENCH, BARBELL, PULL_UP_BAR, CABLES }
+    internal enum class Need { DUMBBELLS, BENCH, BARBELL, PULL_UP_BAR, CABLES }
 
-    private data class Option(val id: Long, val needs: Set<Need> = emptySet())
+    internal data class Option(val id: Long, val needs: Set<Need> = emptySet())
 
-    private fun o(id: Long, vararg needs: Need) = Option(id, needs.toSet())
+    internal fun o(id: Long, vararg needs: Need) = Option(id, needs.toSet())
 
     /** Candidates per pattern, best first. Ids are [ExerciseLibrary] ids. */
-    private val catalog: Map<Pattern, List<Option>> = mapOf(
+    internal val catalog: Map<Pattern, List<Option>> = mapOf(
         Pattern.SQUAT to listOf(
             o(57, Need.DUMBBELLS), o(61, Need.DUMBBELLS, Need.BENCH), o(62, Need.DUMBBELLS),
             o(63, Need.DUMBBELLS, Need.BENCH), o(55, Need.BARBELL), o(58, Need.CABLES),
@@ -122,14 +122,14 @@ object Coach {
         ),
     )
 
-    private val byId = ExerciseLibrary.all.associateBy { it.id }
+    internal val byId = ExerciseLibrary.all.associateBy { it.id }
 
     /**
      * A safe first weight for each lift that takes weight: per dumbbell for dumbbell lifts, the
      * bar or stack for the rest. They also say how lifts compare (an incline press starts lighter
      * than a flat one), which is how a lift you've logged sets the start of one you haven't.
      */
-    private val startWeights: Map<Long, Double> = mapOf(
+    internal val startWeights: Map<Long, Double> = mapOf(
         // Squat
         57L to 20.0, 61L to 10.0, 62L to 10.0, 63L to 10.0, 55L to 45.0, 58L to 90.0,
         // Hinge
@@ -141,6 +141,9 @@ object Coach {
         17L to 20.0, 98L to 10.0, 14L to 65.0, 21L to 50.0, 20L to 50.0, 94L to 15.0,
         // Core
         81L to 40.0,
+        // Extras for one-off workouts (QuickWorkout)
+        32L to 5.0, 33L to 10.0, 35L to 5.0, 37L to 20.0, 40L to 10.0, 41L to 10.0, 44L to 20.0,
+        46L to 30.0, 48L to 10.0, 52L to 5.0, 60L to 40.0, 77L to 15.0,
     )
 
     /** How much lighter than the estimate a first session starts: start safe, work up. */
@@ -168,7 +171,7 @@ object Coach {
         return setup.atOrBelow(exercise.equipment, estimate ?: base)
     }
 
-    private fun has(setup: CoachSetup, need: Need) = when (need) {
+    internal fun has(setup: CoachSetup, need: Need) = when (need) {
         Need.DUMBBELLS -> setup.dumbbells.any { it > 0 }
         Need.BENCH -> Gear.BENCH in setup.gear
         Need.BARBELL -> Gear.BARBELL in setup.gear
@@ -291,7 +294,7 @@ object Coach {
     }
 
     /** Sets of [exerciseId], one list per workout that logged it, newest first. */
-    private fun sessionsOf(exerciseId: Long, newestFirst: List<CoachWorkout>): List<List<LiftSet>> =
+    internal fun sessionsOf(exerciseId: Long, newestFirst: List<CoachWorkout>): List<List<LiftSet>> =
         newestFirst.map { w -> w.sets.filter { it.exerciseId == exerciseId && it.counts } }.filter { it.isNotEmpty() }
 
     private fun week(
@@ -380,12 +383,12 @@ object Coach {
 
     private val finishers = listOf("burpees", "jumping jacks", "mountain climbers", "high knees")
 
-    private fun cardio(minutes: Int, seed: Int): String {
+    internal fun cardio(minutes: Int, seed: Int): String {
         val m = cardioMinutes(minutes)
         return "$m min: 30 s ${finishers[seed.mod(finishers.size)]}, 30 s easy, repeat."
     }
 
-    private fun stretch(lifts: List<PlanLift>): String {
+    internal fun stretch(lifts: List<PlanLift>): String {
         val parts = lifts.map {
             when (it.pattern) {
                 Pattern.SQUAT -> "quads"

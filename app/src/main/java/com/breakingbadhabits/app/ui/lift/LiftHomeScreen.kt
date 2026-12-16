@@ -100,6 +100,7 @@ fun LiftHomeScreen(
     onExercises: () -> Unit,
     onCoachPlan: () -> Unit,
     onCoachSetup: () -> Unit,
+    onGenerate: () -> Unit,
     vm: LiftHomeViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -116,6 +117,16 @@ fun LiftHomeScreen(
         if (!ui.loaded) return@LazyColumn
 
         item { CoachCard(onPlan = onCoachPlan, onSetup = onCoachSetup, onWorkout = onWorkout) }
+
+        item {
+            SystemPanel(Modifier.fillMaxWidth(), title = "ONE-OFF WORKOUT", accent = Bbh.Primary) {
+                Text("Off-plan today? Pick what to work and how long; the coach picks lifts and weights.",
+                    style = BbhType.BodySmall, color = Bbh.Text)
+                Button(onClick = onGenerate, modifier = Modifier.fillMaxWidth()) {
+                    Text("Generate a workout", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
 
         item {
             val active = ui.active

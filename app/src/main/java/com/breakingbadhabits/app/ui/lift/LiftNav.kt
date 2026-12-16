@@ -17,6 +17,7 @@ object LiftRoutes {
     const val EXERCISES = "lift/exercises"
     const val COACH = "lift/coach"
     const val COACH_SETUP = "lift/coach/setup"
+    const val GENERATE = "lift/generate"
     fun routine(id: Long) = "lift/routine/$id"
     fun session(id: Long) = "lift/session/$id"
     fun finished(id: Long) = "lift/finished/$id"
@@ -38,6 +39,15 @@ fun NavGraphBuilder.liftGraph(nav: NavHostController) {
             onExercises = { nav.navigate(LiftRoutes.EXERCISES) },
             onCoachPlan = { nav.navigate(LiftRoutes.COACH) },
             onCoachSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },
+            onGenerate = { nav.navigate(LiftRoutes.GENERATE) },
+        )
+    }
+    composable(LiftRoutes.GENERATE) {
+        GenerateWorkoutScreen(
+            onBack = { nav.popBackStack() },
+            onSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },
+            // The workout replaces this page, so Back from it lands on the Lift tab.
+            onWorkout = { nav.navigate(LiftRoutes.WORKOUT) { popUpTo(LiftRoutes.HOME); launchSingleTop = true } },
         )
     }
     composable(LiftRoutes.COACH) {

@@ -1,0 +1,109 @@
+package com.breakingbadhabits.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** Made-up gear and weights throughout. */
+class QuickWorkoutTest {
+    private val monday = LocalDate.of(2026, 1, 5)
+    private val home = CoachSetup(
+        dumbbells = listOf(5.0, 10.0, 15.0, 20.0, 25.0, 30.0),
+        gear = setOf(Gear.BENCH),
+        daysPerWeek = 3, minutes = 45, start = monday,
+    )
+
+    @Test fun lengthSetsTheNumberOfLiftsPlusAbs() {
+        assertEquals(3, QuickWorkout.build(home, Focus.FULL, 30, emptyList()).lifts.size)
+        assertEquals(4, QuickWorkout.build(home, Focus.FULL, 45, emptyList()).lifts.size)
+        assertEquals(5, QuickWorkout.build(home, Focus.FULL, 60, emptyList()).lifts.size)
+        assertEquals(1, QuickWorkout.build(home, Focus.FULL, 45, emptyList()).core.size)
+        assertTrue(QuickWorkout.build(home.copy(core = false), Focus.FULL, 45, emptyList()).core.isEmpty())
+    }
+
+    @Test fun fullBodyHasALowerAPushAndAPull() {
+        val day = QuickWorkout.build(home, Focus.FULL, 30, emptyList())
+        val ps = day.lifts.map { it.pattern }.toSet()
+        assertTrue(ps.any { it == Pattern.SQUAT || it == Pattern.HINGE })
+        assertTrue(ps.any { it == Pattern.PUSH_H || it == Pattern.PUSH_V })
+        assertTrue(ps.any { it == Pattern.PULL_H || it == Pattern.PULL_V })
+        assertEquals(QuickWorkout.LETTER, day.letter)
+    }
+
+    @Test fun fullBodyPicksTheMovementTrainedLongestAgo() {
+        // Squatted yesterday, never hinged: today hinges.
+        val squat = CoachWorkout(1, monday.minusDays(1), "A", listOf(LiftSet(57, 20.0, 10)))
+        val day = QuickWorkout.build(home, Focus.FULL, 30, listOf(squat))
+        assertTrue(day.lifts.any { it.pattern == Pattern.HINGE })
+        assertFalse(day.lifts.any { it.pattern == Pattern.SQUAT })
+    }
+
+    @Test fun noLiftTwice() {
+        Focus.entries.forEach { f ->
+            listOf(30, 45, 60).forEach { m ->
+                val ids = QuickWorkout.build(home, f, m, emptyList()).all.map { it.exercise.id }
+                assertEquals("$f $m", ids.size, ids.toSet().size)
+            }
+        }
+    }
+
+    @Test fun everyLiftFitsTheGearAndHasAWeightWhenItTakesOne() {
+        Focus.entries.forEach { f ->
+            QuickWorkout.build(home, f, 60, emptyList()).all.forEach { l ->
+                assertTrue("${l.exercise.name} fits", QuickWorkout.fits(l.exercise, home))
+                if (l.exercise.equipment == Equipment.DUMBBELL) {
+                    val w = l.target.weight
+                    assertTrue("${l.exercise.name} has a weight", w != null && w in home.dumbbells)
+                }
+            }
+        }
+    }
+
+    @Test fun pushIsAllPushing() {
+        val day = QuickWorkout.build(home.copy(core = false), Focus.PUSH, 45, emptyList())
+        day.lifts.forEach { assertTrue(it.exercise.name, it.exercise.muscle in setOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS)) }
+    }
+
+    @Test fun absIsAllAbs() {
+        val day = QuickWorkout.build(home, Focus.ABS, 45, emptyList())
+        assertTrue(day.lifts.isNotEmpty())
+        day.lifts.forEach { assertEquals(MuscleGroup.CORE, it.exercise.muscle) }
+    }
+
+    @Test fun shuffleAndSwapChangeTheLifts() {
+        val a = QuickWorkout.build(home, Focus.FULL, 45, emptyList())
+        val b = QuickWorkout.build(home, Focus.FULL, 45, emptyList(), seed = 1)
+        assertNotEquals(a.lifts.map { it.exercise.id }, b.lifts.map { it.exercise.id })
+        val swapped = QuickWorkout.build(home, Focus.FULL, 45, emptyList(), swaps = mapOf(0 to 1))
+        assertNotEquals(a.lifts[0].exercise.id, swapped.lifts[0].exercise.id)
+        assertEquals(a.lifts[1].pattern, swapped.lifts[1].pattern)
+    }
+
+    @Test fun weightsFollowWhatWasLogged() {
+        // Goblet squats at 20 felt easy at the top of the range: next time goes up.
+        val easy = CoachWorkout(1, monday.minusDays(3), null, (0..2).map { LiftSet(57, 20.0, 12, setIndex = it, rir = 3) })
+        val day = QuickWorkout.build(home, Focus.LOWER, 30, listOf(easy))
+        val goblet = day.lifts.first { it.exercise.id == 57L }
+        assertEquals(25.0, goblet.target.weight!!, 0.0)
+    }
+
+    @Test fun similarKeepsTheMovementFirstAndFitsTheGear() {
+        val like = QuickWorkout.similar(4, home) // dumbbell bench press
+        assertTrue(like.isNotEmpty())
+        assertFalse(like.any { it.id == 4L })
+        assertTrue(like.first().muscle == MuscleGroup.CHEST || like.first().muscle == MuscleGroup.SHOULDERS)
+        like.forEach { assertTrue(it.name, QuickWorkout.fits(it, home)) }
+        // No barbell, cables or bar in this setup.
+        assertFalse(like.any { it.equipment == Equipment.BARBELL || it.equipment == Equipment.CABLE })
+    }
+
+    @Test fun similarForAnExtraUsesItsMuscle() {
+        val like = QuickWorkout.similar(40, home, exclude = setOf(41)) // dumbbell curl
+        assertTrue(like.isNotEmpty())
+        like.forEach { assertEquals(MuscleGroup.BICEPS, it.muscle) }
+        assertFalse(like.any { it.id == 41L })
+    }
+}

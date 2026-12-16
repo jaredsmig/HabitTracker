@@ -228,6 +228,9 @@ interface LiftDao {
     @Query("UPDATE workout_sets SET weight = :weight WHERE workoutId = :workoutId AND position = :position AND done = 0 AND kind IN ('NORMAL', 'FAILURE')")
     suspend fun setOpenWeights(workoutId: Long, position: Int, weight: Double)
 
+    @Query("UPDATE workout_sets SET exerciseId = :exerciseId, weight = :weight, reps = :reps, rir = NULL WHERE workoutId = :workoutId AND position = :position AND done = 0")
+    suspend fun swapOpenSets(workoutId: Long, position: Int, exerciseId: Long, weight: Double, reps: Int)
+
     @Query("UPDATE workouts SET note = :note WHERE id = :id")
     suspend fun setNote(id: Long, note: String)
 
