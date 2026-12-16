@@ -73,6 +73,11 @@ data class HabitDay(
     val periodSlack: Boolean = false,
     /** A one-off with a due date still ahead of this day (or none at all): it may be snoozed. */
     val dueAhead: Boolean = false,
+    /**
+     * The quest that covered this one today ([Habit.coveredBy]): not needed, not owed, no XP, no
+     * heat, streak kept. Shown under "not needed". Null when not covered.
+     */
+    val coveredBy: Habit? = null,
 ) {
     val target: Int get() = owed
     val complete: Boolean get() = !skipped && !snoozed && progress >= owed
@@ -87,7 +92,7 @@ data class HabitDay(
      * reconcile already done earlier in the week keeps reading as done). Today files these
      * under "not needed" rather than "done". Read from the replay; nothing is stored.
      */
-    val notNeeded: Boolean get() = notOwed && manual == 0
+    val notNeeded: Boolean get() = (notOwed && manual == 0) || coveredBy != null
     /** True when Health Connect, not a tap, is what completed it. */
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
     /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
@@ -642,6 +647,7 @@ class Ledger private constructor(
             // A check-in from before tracking started (backfilling last week) still counts.
             val start = (checkins.map { it.date } + since).min().let { minOf(it, today) }
             val ordered = habits.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+            val byId = habits.associateBy { it.id }
             val diaryQuests = ordered.filter { it.autoRule is AutoRule.FoodDiaryComplete }
             val milestoneTracker = MilestoneTracker(milestones, milestoneEntries, health, start, today)
             // The health history smart targets read, with each replayed day's food-diary verdict
@@ -712,6 +718,20 @@ class Ledger private constructor(
                 if (date.dayOfMonth == 1) {
                     monthCount.clear()
                     monthReported.clear()
+                }
+
+                /**
+                 * Whether the quest with [id] was checked off today, by hand or by its own data. An
+                 * archived quest still counts for the days it was done (archiving keeps what it
+                 * earned), read the way its own row is: hand checks only.
+                 */
+                fun questDone(id: Long): Boolean {
+                    val q = byId[id] ?: return false
+                    if (date.isBefore(q.createdOn)) return false
+                    val hand = if (q.autoRule.allowsHand(ruleDay)) manual[id to date] ?: 0 else 0
+                    val data = if (q.archived) 0
+                        else q.autoRule.progress(ruleDay, q.target, periodStartFor(q.schedule, date, q.createdOn))
+                    return maxOf(hand, data) >= q.target
                 }
 
                 for (habit in ordered) {
@@ -833,8 +853,19 @@ class Ledger private constructor(
                             // A day the data says asked nothing of you (YNAB quiet all day) isn't
                             // owed: it plays out like a day the quest isn't due. Not for a day
                             // carrying a snooze, or one you skipped or snoozed yourself.
-                            val quiet = carry == 0 && markOf[habit.id to date] == null &&
-                                habit.autoRule.notNeeded(ruleDay)
+                            // A quest done today that covers this one (a workout covering push-ups)
+                            // makes it not needed: it plays out the same way, and the day's own skip
+                            // or snooze is ignored (you did the 2-for-1). A snooze carried in is
+                            // still owed. Only the coverer's own check counts, never its being covered.
+                            // Two quests that cover each other and were both done both count as done.
+                            val doneItself = questDone(habit.id)
+                            val coverer = if (carry > 0) null else habit.coveredBy
+                                .filter { id -> id != habit.id && questDone(id) &&
+                                    !(doneItself && habit.id in byId[id]?.coveredBy.orEmpty()) }
+                                .sorted().firstOrNull()?.let(byId::get)
+                            val covered = coverer != null
+                            val quiet = covered || (carry == 0 && markOf[habit.id to date] == null &&
+                                habit.autoRule.notNeeded(ruleDay))
                             val occurrences = if (habit.archived || quiet) 0 else (if (schedule.isDue(date)) 1 else 0) + carry
                             val pending = sliding[habit.id]
                             when {
@@ -961,6 +992,9 @@ class Ledger private constructor(
                                     if (habit.archived && complete) judge(habit.id, 1)
                                     record(HabitDay(habit, false, tapped, auto, progress, streakBefore, xpFor()))
                                 }
+                                covered && !habit.archived && schedule.isDue(date) ->
+                                    record(HabitDay(habit, false, tapped, auto, 0, streakBefore, 0,
+                                        strict = false, coveredBy = coverer))
                             }
                         }
 

@@ -18,6 +18,7 @@ import com.breakingbadhabits.core.VideoLength
 import com.breakingbadhabits.core.YouTubeChannel
 import com.breakingbadhabits.app.data.lift.LiftRepository
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import com.breakingbadhabits.core.AutoRule
@@ -96,6 +97,10 @@ data class EditForm(
     val suppName: String = "",
     /** Lift quests only: the routine a workout must come from; null means any workout. */
     val liftRoutine: Long? = null,
+    /** Daily and set-day quests: quests whose check-off makes this one not needed (core Habit.coveredBy). */
+    val coveredBy: Set<Long> = emptySet(),
+    /** The other way round: quests this one makes not needed. Saved onto those quests. */
+    val covers: Set<Long> = emptySet(),
     val createdOn: LocalDate = GameClock.today(),
     val sortOrder: Int = 0,
     /** Until done only: the day it must be done by; null for none. */
@@ -149,6 +154,11 @@ class EditHabitViewModel @Inject constructor(
     val liftRoutines: StateFlow<List<Pair<Long, String>>> =
         lift.routines.map { rs -> rs.map { it.id to it.name } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** The other live quests, for the "covered by" and "also covers" pickers. */
+    val otherQuests: StateFlow<List<Habit>> =
+        repo.state.map { s -> s.habits.filter { !it.archived && it.id != id } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** YNAB budget accounts to pick from for a reconcile quest (names stay on the phone). */
     val ynabAccounts: StateFlow<List<YnabAccount>> =
         ynab.state.map { it.accounts }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -179,6 +189,7 @@ class EditHabitViewModel @Inject constructor(
         if (id != 0L) viewModelScope.launch {
             val h = repo.habit(id) ?: return@launch
             original = h
+            val covers = repo.state.first().habits.filter { !it.archived && id in it.coveredBy }.map { it.id }.toSet()
             _form.value = EditForm(
                 loaded = true,
                 id = h.id,
@@ -220,6 +231,8 @@ class EditHabitViewModel @Inject constructor(
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 ynabHandFrom = (h.autoRule as? AutoRule.BudgetClean)?.handFrom,
                 liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
+                coveredBy = h.coveredBy,
+                covers = covers,
                 suppName = (h.autoRule as? AutoRule.SupplementLogged)?.nameContains.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
@@ -240,6 +253,7 @@ class EditHabitViewModel @Inject constructor(
             ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
             ScheduleKind.PER_MONTH -> Schedule.TimesPerMonth(f.timesPerMonth.coerceIn(1, 31))
         }
+        val coverable = f.scheduleKind == ScheduleKind.DAILY || f.scheduleKind == ScheduleKind.WEEKLY
         val auto = when (f.autoKind) {
             AutoKind.NONE -> AutoRule.None
             AutoKind.WEIGHT -> AutoRule.WeightLogged
@@ -270,9 +284,18 @@ class EditHabitViewModel @Inject constructor(
             handToo = f.handToo && auto != AutoRule.None && !auto.manual,
             // The gate needs an app to wait for.
             appGate = f.appGate && LinkSpec.decode(f.link) is LinkSpec.App,
+            // Only a daily or set-day quest can be covered.
+            // A quest can't cover the one that covers it: the cover-by side wins.
+            coveredBy = if (coverable) f.coveredBy - f.id else emptySet(),
         )
         viewModelScope.launch {
-            repo.save(habit)
+            val savedId = repo.save(habit)
+            // "Also covers" is stored on the other quests: add or remove this one on each.
+            repo.state.first().habits.filter { !it.archived && it.id != savedId }.forEach { other ->
+                val want = other.id in f.covers && other.id !in habit.coveredBy && other.schedule.let { it is Schedule.Daily || it is Schedule.Weekly }
+                val has = savedId in other.coveredBy
+                if (want != has) repo.save(other.copy(coveredBy = if (want) other.coveredBy + savedId else other.coveredBy - savedId))
+            }
             // A vitamin quest's matches are worked out at sync time: sync now, so the last two
             // weeks and today get them (it runs in its own scope, past this screen).
             if (auto is AutoRule.SupplementLogged && auto != original?.autoRule) syncCenter.syncNow()

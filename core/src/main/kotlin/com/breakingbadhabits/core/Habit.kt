@@ -106,6 +106,12 @@ data class Habit(
      * aside) until it's done. See [Ledger].
      */
     val dueOn: LocalDate? = null,
+    /**
+     * Quests that cover this one: on a day any of them is done (by hand or by its own data), this
+     * one isn't needed (push-ups on a workout day): not owed, no XP, no heat, streak kept. Daily
+     * and set-day quests only. See [Ledger].
+     */
+    val coveredBy: Set<Long> = emptySet(),
 ) {
     init { require(target >= 1) { "target must be at least 1" } }
 

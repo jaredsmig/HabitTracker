@@ -212,6 +212,17 @@ at a time.
   what each swipe is worth, from the same replay as Today's swipes. Same actions and costs as
   Today, nothing new stored. The closing recap (done, skipped, snoozed, still open, XP, tonight's
   heat, streaks kept, reset and at risk) is read from the replay (core `EndOfDayWrap`).
+- Quest covers quest (approved, Dec 2026): a daily or set-day quest can be "Not needed on days
+  you finish" one or more other quests (push-ups and sit-ups on a Workout day). Set from either
+  end: on the covered quest, or "Also covers" on the covering one. On a day any covering quest is
+  done (by hand or its own data) the covered one isn't owed: out of the day's count, no XP, no
+  heat, no miss, streak kept. Filed with the other not-needed rows (counted there, and hidden
+  or shown with them); shown greyed at the bottom with "○ not needed · Workout done" and an ⓘ. Being covered doesn't cover
+  anything else. A skip or snooze set that day is ignored; a snooze carried in from yesterday, or
+  a set-day quest's open make-up day, is still owed. Two quests that cover each other and are
+  both done both count as done. Archiving the covering quest keeps its past covered days. The wrap deals covering quests first and passes over covered ones once they're
+  done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core
+  `Habit.coveredBy`, `HabitDay.coveredBy`).
 
 ## How features arrive from here
 

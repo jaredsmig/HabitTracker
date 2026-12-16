@@ -64,15 +64,35 @@ object HabitCodec {
      * The auto rule as stored, with the by-hand switch and the app gate ([Habit.appGate]) riding
      * along (no schema change needed): `steps:8000+hand+app`.
      */
-    fun encodeAuto(rule: AutoRule, handToo: Boolean, appGate: Boolean = false): String =
-        encode(rule) + (if (handToo && rule != AutoRule.None) HAND_TOO else "") + (if (appGate) APP_GATE else "")
+    fun encodeAuto(
+        rule: AutoRule,
+        handToo: Boolean,
+        appGate: Boolean = false,
+        coveredBy: Set<Long> = emptySet(),
+    ): String =
+        encode(rule) + (if (handToo && rule != AutoRule.None) HAND_TOO else "") + (if (appGate) APP_GATE else "") +
+            (if (coveredBy.isEmpty()) "" else COVERED_BY + coveredBy.sorted().joinToString(","))
 
-    fun decodeHandToo(code: String): Boolean = code.trim().removeSuffix(APP_GATE).endsWith(HAND_TOO)
+    /**
+     * Suffix listing the quests that cover this one ([Habit.coveredBy]), always last:
+     * `+coveredby:2,5`.
+     */
+    private const val COVERED_BY = "+coveredby:"
+    private val COVERED_TAIL = Regex("""\+coveredby:([^+]*)$""")
 
-    fun decodeAppGate(code: String): Boolean = code.trim().endsWith(APP_GATE)
+    private fun stripCovered(code: String): String = code.trim().replace(COVERED_TAIL, "")
+
+    fun decodeHandToo(code: String): Boolean = stripCovered(code).removeSuffix(APP_GATE).endsWith(HAND_TOO)
+
+    fun decodeAppGate(code: String): Boolean = stripCovered(code).endsWith(APP_GATE)
+
+    /** The quest ids in a `+coveredby:` suffix; damaged ids are dropped. */
+    fun decodeCoveredBy(code: String): Set<Long> =
+        COVERED_TAIL.find(code.trim())?.groupValues?.get(1).orEmpty().split(',')
+            .mapNotNull { it.trim().toLongOrNull()?.takeIf { id -> id > 0 } }.toSet()
 
     fun decodeAutoRule(code: String): AutoRule {
-        val c = code.trim().removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
+        val c = stripCovered(code).removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged

@@ -3,7 +3,8 @@ package com.breakingbadhabits.core
 import java.time.LocalDate
 
 /** What was done with one card in the end-of-day wrap. */
-enum class WrapChoice { DONE, SKIP, SNOOZE, LATER }
+/** What became of a wrap card. NOT_NEEDED: another quest done in the wrap covered it. */
+enum class WrapChoice { DONE, SKIP, SNOOZE, LATER, NOT_NEEDED }
 
 /**
  * One quest in the wrap's deck, with the swipes it allows: right finishes it (hand quests only),
@@ -28,6 +29,8 @@ data class WrapRecap(
     val snoozed: Int,
     /** Cards passed over with "Not now", plus any not reached: still open, a miss at day's end. */
     val leftOpen: Int,
+    /** Cards covered by another quest done in the wrap: not needed, streak held. */
+    val notNeeded: Int = 0,
     /** What total XP moved by during the wrap. */
     val xp: Long,
     /** The day's XP as it stands now. */
@@ -51,8 +54,15 @@ object EndOfDayWrap {
     fun isOpen(row: HabitDay): Boolean =
         row.due && !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed || row.excused)
 
-    /** The deck: open quests in Today's order, each with the swipes it allows. Quests with none are left out. */
-    fun deck(rows: List<HabitDay>): List<WrapCard> = rows.filter(::isOpen).map { row ->
+    /**
+     * The deck: open quests in Today's order, each with the swipes it allows. Quests with none are
+     * left out. A quest that covers another ([Habit.coveredBy]) is dealt first, so swiping it done
+     * can take the covered one (push-ups after a workout) off the deck before it comes up.
+     */
+    fun deck(rows: List<HabitDay>): List<WrapCard> = rows.filter(::isOpen).let { open ->
+        val coverers = open.flatMap { it.habit.coveredBy }.toSet()
+        open.sortedBy { if (it.habit.id in coverers) 0 else 1 }
+    }.map { row ->
         val untouched = row.progress == 0
         WrapCard(
             row = row,
@@ -61,6 +71,22 @@ object EndOfDayWrap {
             canSnooze = untouched && row.canSnooze,
         )
     }.filter { it.canDone || it.canSkip || it.canSnooze }
+
+    /**
+     * The first card from [from] on that still needs a decision, read from the [live] rows (a
+     * card whose quest isn't open any more, like push-ups after a workout, is passed over).
+     * [deck]'s size when none is left.
+     */
+    fun nextOpen(deck: List<WrapCard>, from: Int, live: List<HabitDay>): Int {
+        val byId = live.associateBy { it.habit.id }
+        var i = from.coerceAtLeast(0)
+        while (i < deck.size) {
+            val row = byId[deck[i].id]
+            if (row == null || isOpen(row)) return i
+            i++
+        }
+        return deck.size
+    }
 
     private fun rowOn(l: Ledger, date: LocalDate, id: Long): HabitDay? =
         l.day(date)?.habits?.firstOrNull { it.habit.id == id }
@@ -82,6 +108,7 @@ object EndOfDayWrap {
         var skipped = 0
         var snoozed = 0
         var open = 0
+        var notNeeded = 0
         for (card in deck) {
             val was = streakOn(before, date, card.id)
             val now = streakOn(after, date, card.id)
@@ -91,6 +118,7 @@ object EndOfDayWrap {
                 WrapChoice.SKIP -> { skipped++; if (was > now) lost += streak(card, was) }
                 WrapChoice.SNOOZE -> { snoozed++; if (was > now) lost += streak(card, was) }
                 WrapChoice.LATER -> { open++; if (was > 0) atRisk += streak(card, was) }
+                WrapChoice.NOT_NEEDED -> notNeeded++
             }
         }
         return WrapRecap(
@@ -98,6 +126,7 @@ object EndOfDayWrap {
             skipped = skipped,
             snoozed = snoozed,
             leftOpen = open,
+            notNeeded = notNeeded,
             xp = after.totalXp - before.totalXp,
             dayXp = after.day(date)?.xp ?: 0,
             heatTonightBefore = before.tonightHeat,
@@ -112,6 +141,7 @@ object EndOfDayWrap {
     /** What became of a card's quest, read from its row after the wrap; missing reads as still open. */
     fun choiceOf(row: HabitDay?): WrapChoice = when {
         row == null -> WrapChoice.LATER
+        row.coveredBy != null -> WrapChoice.NOT_NEEDED
         row.complete -> WrapChoice.DONE
         row.skipped -> WrapChoice.SKIP
         row.snoozed -> WrapChoice.SNOOZE

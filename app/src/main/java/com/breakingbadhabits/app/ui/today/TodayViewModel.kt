@@ -375,16 +375,18 @@ class TodayViewModel @Inject constructor(
         val date = editing ?: game.ledger.today
         // Still-to-do first, then skipped and snoozed (moved to tomorrow included: the end row
         // counts it as snoozed), then done, and last whatever isn't owed today (a weekly quest
-        // already done this week) — each group keeps your own order (sortedBy is stable).
+        // already done this week, or covered by another quest) — each group keeps your own order
+        // (sortedBy is stable).
         val grouped = game.ledger.habitsOn(date, game.habits).sortedBy { row ->
             when {
-                row.notOwed -> 3
+                row.notOwed || row.coveredBy != null -> 3
                 row.complete -> 2
                 row.skipped || row.snoozed || row.putAway -> 1
                 else -> 0
             }
         }
-        fun isOpen(row: HabitDay) = !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed)
+        fun isOpen(row: HabitDay) =
+            !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed || row.coveredBy != null)
         // The still-to-do quests in the order picked above the list (see sorted). The rest keep
         // their groups.
         val ordered = sorted(grouped.filter(::isOpen), todaySort, game) { it.habit }
