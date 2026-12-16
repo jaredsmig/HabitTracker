@@ -103,6 +103,7 @@ fun ExerciseList(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
+                    DemoThumb(ex.id, ex.equipment)
                     Column(Modifier.weight(1f)) {
                         Text(ex.name, style = BbhType.Body, fontWeight = FontWeight.SemiBold, color = Bbh.Text)
                         Text(ex.subtitle, style = BbhType.Caption, color = Bbh.Muted)

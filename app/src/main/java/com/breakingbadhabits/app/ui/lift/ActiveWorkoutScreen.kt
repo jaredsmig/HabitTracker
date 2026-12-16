@@ -26,6 +26,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -543,6 +546,52 @@ fun ActiveWorkoutScreen(
     }
 }
 
+/**
+ * The pull-up drawer of the one-set view, like Liftoff's: the whole workout as the set table
+ * (the list view). Tap an exercise name to jump to its next set.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WorkoutDrawer(
+    ui: WorkoutUi,
+    vm: ActiveWorkoutViewModel,
+    current: Long?,
+    onExercise: (Long) -> Unit,
+    onNoReps: () -> Unit,
+    onJump: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    var selected by remember { mutableStateOf<Long?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Bbh.Surface1) {
+        LazyColumn(
+            Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.stack),
+        ) {
+            item {
+                Text("Whole workout", style = BbhType.Title, color = Bbh.Text)
+                Text("Tap an exercise name to go to it.", style = BbhType.Caption, color = Bbh.Muted)
+            }
+            items(ui.blocks, key = { "drawer-${it.position}" }) { block ->
+                ExerciseBlockCard(
+                    block = block,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    onExercise = {
+                        val target = block.rows.firstOrNull { !it.set.done } ?: block.rows.firstOrNull()
+                        target?.let { onJump(it.set.id) }
+                    },
+                    vm = vm,
+                    onNoReps = onNoReps,
+                    current = current,
+                    onHistory = { onExercise(block.exerciseId) },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ElapsedTile(startedAt: Long, modifier: Modifier) {
     val now = rememberNow()
@@ -557,10 +606,15 @@ private fun ExerciseBlockCard(
     onExercise: () -> Unit,
     vm: ActiveWorkoutViewModel,
     onNoReps: () -> Unit,
+    current: Long? = null,
+    onHistory: () -> Unit = onExercise,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var howTo by remember { mutableStateOf(false) }
+    if (howTo) HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
     BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            DemoThumb(block.exerciseId, block.exercise?.equipment, onClick = { howTo = true })
             Column(Modifier.weight(1f).clickable(onClick = onExercise).padding(vertical = Space.xs)) {
                 Text(block.exercise?.name ?: "Exercise", style = BbhType.Title, color = Bbh.Primary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -569,7 +623,8 @@ private fun ExerciseBlockCard(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options", tint = Bbh.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onExercise() })
+                    DropdownMenuItem(text = { Text("How to do it") }, onClick = { menu = false; howTo = true })
+                    DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onHistory() })
                     DropdownMenuItem(
                         text = { Text("Remove exercise", color = Bbh.Danger) },
                         onClick = { menu = false; vm.removeExercise(block) },
@@ -586,6 +641,9 @@ private fun ExerciseBlockCard(
             Head("✓", Modifier.width(48.dp))
         }
         block.rows.forEach { row -> key(row.set.id) {
+            if (row.set.id == current) {
+                Text("▶ You are here", style = BbhType.Caption, color = Bbh.Primary)
+            }
             SetRowView(
                 row = row,
                 onSelect = { onSelect(row.set.id) },

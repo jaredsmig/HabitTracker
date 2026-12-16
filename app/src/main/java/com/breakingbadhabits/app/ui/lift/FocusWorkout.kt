@@ -2,6 +2,7 @@ package com.breakingbadhabits.app.ui.lift
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,11 +35,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +57,7 @@ import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.RestTimer
 import com.breakingbadhabits.core.SetKind
+import kotlinx.coroutines.launch
 
 /**
  * The workout one set at a time, like Liftoff: swipe between sets, a big ✓, then "How was
@@ -74,45 +78,79 @@ fun FocusWorkout(
     if (pages.isEmpty()) return
     val firstOpen = pages.indexOfFirst { !it.second.set.done }.let { if (it < 0) pages.lastIndex else it }
     val pager = rememberPagerState(initialPage = firstOpen) { pages.size }
-    // Set after a rating (or Skip): once the rest is over, go to the next set not done.
-    var advance by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // The set to go to after a rating (or Skip). The pager moves there at once, under the rest
+    // screen, so when the rest ends or is skipped the next set is already showing.
+    var resting by remember { mutableStateOf<Int?>(null) }
+    var drawer by remember { mutableStateOf(false) }
 
     fun nextOpen(from: Int): Int? =
         pages.indices.firstOrNull { it > from && !pages[it].second.set.done }
             ?: pages.indices.firstOrNull { !pages[it].second.set.done }
 
-    LaunchedEffect(advance, timer == null) {
-        if (advance && timer == null) {
-            advance = false
-            nextOpen(pager.currentPage)?.let { pager.animateScrollToPage(it) }
-        }
+    fun onRated() {
+        val target = nextOpen(pager.currentPage) ?: return
+        // No rest running (it already ran out): just move on.
+        resting = if (timer != null) target else null
+        scope.launch { pager.animateScrollToPage(target) }
     }
 
+    fun jumpTo(index: Int) {
+        resting = null
+        drawer = false
+        scope.launch { pager.animateScrollToPage(index) }
+    }
+
+    // The rest is over (it ran out, or Skip rest): drop the rest screen.
+    LaunchedEffect(timer) { if (timer == null) resting = null }
+
     Column(modifier.fillMaxSize()) {
-        val t = timer
-        if (advance && t != null) {
-            RestScreen(t, nextOpen(pager.currentPage)?.let { pages[it] }, vm, Modifier.weight(1f))
-        } else {
+        Box(Modifier.weight(1f)) {
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = Space.screen),
                 pageSpacing = Space.md,
                 key = { pages[it].second.set.id },
             ) { i ->
                 val (block, row) = pages[i]
-                SetPage(block, row, vm, onExercise, onNoReps, onRated = { advance = true })
+                SetPage(block, row, vm, onExercise, onNoReps, onRated = ::onRated)
+            }
+            val t = timer
+            val next = resting
+            if (t != null && next != null) {
+                RestScreen(t, pages.getOrNull(next), vm, Modifier.fillMaxSize().background(Bbh.Background))
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Space.screen),
-            verticalAlignment = Alignment.CenterVertically,
+        // The drawer handle: tap it or pull it up for the whole workout as a list.
+        val done = pages.count { it.second.set.done }
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = Radius.lg, topEnd = Radius.lg))
+                .background(Bbh.Surface2)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { _, dy -> if (dy < -8f) drawer = true }
+                }
+                .clickable(onClickLabel = "Show the whole workout") { drawer = true }
+                .padding(horizontal = Space.screen, vertical = Space.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val done = pages.count { it.second.set.done }
-            Text("$done of ${pages.size} sets done · swipe for others", Modifier.weight(1f),
-                style = BbhType.Caption, color = Bbh.Muted)
-            TextButton(onClick = onAddExercise) { Text("+ Exercise") }
+            Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Bbh.Muted))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("$done of ${pages.size} sets done · pull up for all", Modifier.weight(1f),
+                    style = BbhType.Caption, color = Bbh.Muted)
+                TextButton(onClick = onAddExercise) { Text("+ Exercise") }
+            }
         }
+    }
+
+    if (drawer) {
+        WorkoutDrawer(
+            ui = ui, vm = vm, onExercise = onExercise, onNoReps = onNoReps,
+            current = pages.getOrNull(pager.currentPage)?.second?.set?.id,
+            onJump = { id -> pages.indexOfFirst { it.second.set.id == id }.takeIf { it >= 0 }?.let(::jumpTo) },
+            onDismiss = { drawer = false },
+        )
     }
 }
 
@@ -141,6 +179,14 @@ private fun SetPage(
             if (row.kind == SetKind.NORMAL) "Set ${row.label} of $working" else row.kind.label,
             style = BbhType.Label, color = Bbh.Muted,
         )
+        var howTo by remember { mutableStateOf(false) }
+        DemoPair(
+            block.exerciseId, block.exercise?.equipment, height = 96.dp,
+            modifier = Modifier.clip(RoundedCornerShape(Radius.md)).clickable(onClickLabel = "How to do it") { howTo = true },
+        )
+        if (howTo) {
+            HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
+        }
         row.previous?.let { Text("Last time: ${Lifting.describe(it)}", style = BbhType.Caption, color = Bbh.Muted) }
 
         val bodyweight = block.exercise?.equipment == Equipment.BODYWEIGHT && s.weight <= 0
