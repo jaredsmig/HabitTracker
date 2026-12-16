@@ -1,5 +1,9 @@
 package com.breakingbadhabits.app.ui.lift
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.core.ExerciseLibrary
+import com.breakingbadhabits.core.Focus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,7 +104,7 @@ fun LiftHomeScreen(
     onExercises: () -> Unit,
     onCoachPlan: () -> Unit,
     onCoachSetup: () -> Unit,
-    onGenerate: () -> Unit,
+    onGenerate: (Focus?) -> Unit,
     vm: LiftHomeViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -118,12 +122,22 @@ fun LiftHomeScreen(
 
         item { CoachCard(onPlan = onCoachPlan, onSetup = onCoachSetup, onWorkout = onWorkout) }
 
-        item {
-            SystemPanel(Modifier.fillMaxWidth(), title = "ONE-OFF WORKOUT", accent = Bbh.Primary) {
-                Text("Off-plan today? Pick what to work and how long; the coach picks lifts and weights.",
-                    style = BbhType.BodySmall, color = Bbh.Text)
-                Button(onClick = onGenerate, modifier = Modifier.fillMaxWidth()) {
-                    Text("Generate a workout", fontWeight = FontWeight.Bold)
+        if (playful) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Text("Quick workout", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+                    Text("Off-plan today? Pick one. The coach picks the lifts and weights.", style = BbhType.Caption, color = Bbh.Muted)
+                }
+            }
+            item { QuickTiles(onGenerate) }
+        } else {
+            item {
+                SystemPanel(Modifier.fillMaxWidth(), title = "ONE-OFF WORKOUT", accent = Bbh.Primary) {
+                    Text("Off-plan today? Pick what to work and how long; the coach picks lifts and weights.",
+                        style = BbhType.BodySmall, color = Bbh.Text)
+                    Button(onClick = { onGenerate(null) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Generate a workout", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -230,5 +244,36 @@ fun WorkoutCard(w: WorkoutRecord, onClick: () -> Unit) {
             "${Lifting.formatDuration(duration)} · ${volumeText(volume)} · $sets ${if (sets == 1) "set" else "sets"}",
             style = BbhType.BodySmall, color = Bbh.Muted,
         )
+    }
+}
+
+/** Liftoff-style quick start: one chunky tile per focus, each with a lift that shows it. */
+@Composable
+private fun QuickTiles(onGenerate: (Focus?) -> Unit) {
+    val tiles = listOf(
+        Triple(Focus.FULL, 88L, LiftColors.Go),
+        Triple(Focus.UPPER, 29L, LiftColors.Easy),
+        Triple(Focus.LOWER, 62L, LiftColors.Hard),
+        Triple(Focus.PUSH, 10L, Color(0xFFA77BF3)),
+        Triple(Focus.PULL, 17L, Color(0xFF2BB7A9)),
+        Triple(Focus.ABS, 79L, LiftColors.Gold),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        tiles.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                pair.forEach { (focus, demo, color) ->
+                    ChunkyButton({ onGenerate(focus) }, Modifier.weight(1f), color = color, height = 76.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            DemoThumb(demo, ExerciseLibrary.all.firstOrNull { it.id == demo }?.equipment, size = 52.dp)
+                            ChunkyLabel(focus.label, size = 17.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

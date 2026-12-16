@@ -81,6 +81,8 @@ import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.LibraryExercise
 import com.breakingbadhabits.core.Progression
 import com.breakingbadhabits.core.QuickWorkout
+import kotlinx.coroutines.flow.map
+import com.breakingbadhabits.core.ExerciseLibrary
 import com.breakingbadhabits.core.LiftSet
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.MuscleGroup
@@ -249,39 +251,45 @@ class ActiveWorkoutViewModel @Inject constructor(
         }
     }
 
-    /** Lifts swapped away from each position this workout, so Swap again offers a new one. */
-    private val swappedAway = mutableMapOf<Int, MutableSet<Long>>()
+    private val setupNow = settings.coachSetup.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val historyNow = repo.coachWorkouts.map { all -> all.sortedByDescending { it.startedAt } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
-     * Swap for similar: the lift becomes the next one that works the same movement or muscles
-     * with your gear (core QuickWorkout.similar), with the coach's weight and reps for it. Only
-     * before any of its sets is ticked. [onResult] says what happened.
+     * Swap with suggestions (core QuickWorkout.swapOptions): every lift that could stand in for
+     * this one with your gear, closest first, with the coach's weight for each.
      */
-    fun swapSimilar(block: ExerciseBlock, onResult: (String) -> Unit) {
+    fun swapChoices(block: ExerciseBlock): List<SwapChoice> {
+        val setup = setupNow.value ?: CoachSetup(start = GameClock.today())
+        val inWorkout = ui.value.blocks.map { it.exerciseId }.toSet()
+        val sets = block.rows.count { it.kind == SetKind.NORMAL }.coerceAtLeast(1)
+        return QuickWorkout.swapOptions(block.exerciseId, setup, exclude = inWorkout).map { o ->
+            val plan = QuickWorkout.planLift(o.exercise, QuickWorkout.patternOf(o.exercise.id), sets, setup, historyNow.value)
+            SwapChoice(o, targetText(plan))
+        }
+    }
+
+    /** Whether a lift can still be swapped: none of its sets ticked. */
+    fun canSwap(block: ExerciseBlock): Boolean = block.rows.none { it.set.done }
+
+    /**
+     * The lift becomes [exerciseId] on its sets, with the coach's weight and reps for it (a
+     * custom lift keeps the reps and starts with no weight). [onResult] says what happened.
+     */
+    fun swapTo(block: ExerciseBlock, exerciseId: Long, name: String, onResult: (String) -> Unit) {
         val workout = ui.value.workout ?: return
-        if (block.rows.any { it.set.done }) {
+        if (!canSwap(block)) {
             onResult("Untick its sets to swap it")
             return
         }
         write {
-            val setup = settings.coachSetup.first() ?: CoachSetup(start = GameClock.today())
-            val away = swappedAway.getOrPut(block.position) { mutableSetOf() }.apply { add(block.exerciseId) }
-            val inWorkout = ui.value.blocks.map { it.exerciseId }.toSet()
-            val options = QuickWorkout.similar(block.exerciseId, setup, exclude = inWorkout + away).ifEmpty {
-                // Went through them all: start the round again.
-                away.retainAll(setOf(block.exerciseId))
-                QuickWorkout.similar(block.exerciseId, setup, exclude = inWorkout)
-            }
-            val pick = options.firstOrNull()
-            if (pick == null) {
-                onResult("Nothing similar fits your gear")
-                return@write
-            }
-            val history = repo.coachWorkouts.first().sortedByDescending { it.startedAt }
-            val working = block.rows.count { it.kind == SetKind.NORMAL }.coerceAtLeast(1)
-            val lift = QuickWorkout.planLift(pick, QuickWorkout.patternOf(pick.id), working, setup, history)
-            repo.swapOpenSets(workout.id, block.position, pick.id, lift.target.weight ?: 0.0, lift.target.reps.firstOrNull() ?: 0)
-            onResult("Swapped to ${pick.name}")
+            val setup = setupNow.value ?: CoachSetup(start = GameClock.today())
+            val lib = ExerciseLibrary.all.firstOrNull { it.id == exerciseId }
+            val sets = block.rows.count { it.kind == SetKind.NORMAL }.coerceAtLeast(1)
+            val target = lib?.let { QuickWorkout.planLift(it, QuickWorkout.patternOf(it.id), sets, setup, historyNow.value).target }
+            val reps = target?.reps?.firstOrNull() ?: block.rows.firstOrNull()?.set?.reps ?: 0
+            repo.swapOpenSets(workout.id, block.position, exerciseId, target?.weight ?: 0.0, reps)
+            onResult("Swapped to $name")
         }
     }
 
@@ -649,7 +657,8 @@ private fun ExerciseBlockCard(
 ) {
     var menu by remember { mutableStateOf(false) }
     var howTo by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    var swapping by remember { mutableStateOf(false) }
+    if (swapping) SwapFlow(block, vm) { swapping = false }
     if (howTo) HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
     BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -664,8 +673,8 @@ private fun ExerciseBlockCard(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("How to do it") }, onClick = { menu = false; howTo = true })
                     DropdownMenuItem(
-                        text = { Text("Swap for similar") },
-                        onClick = { menu = false; vm.swapSimilar(block) { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } },
+                        text = { Text("Swap") },
+                        onClick = { menu = false; swapping = true },
                     )
                     DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onHistory() })
                     DropdownMenuItem(
@@ -838,5 +847,37 @@ private fun RestBar(timer: RestTimer, onAdjust: (Int) -> Unit, onSkip: () -> Uni
         }
         val total = timer.totalMillis.coerceAtLeast(1)
         MeterBar(left.toFloat() / total, color = Bbh.Primary, height = 6.dp)
+    }
+}
+
+/**
+ * Swap a lift in a workout: the suggestion list, and "Pick any exercise" from the whole
+ * library. Only before any of its sets is ticked.
+ */
+@Composable
+fun SwapFlow(block: ExerciseBlock, vm: ActiveWorkoutViewModel, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var searching by remember { mutableStateOf(false) }
+    val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    if (!vm.canSwap(block)) {
+        LaunchedEffect(Unit) { say("Untick its sets to swap it"); onDone() }
+        return
+    }
+    if (searching) {
+        ExercisePickerDialog(
+            exercises = ui.exercises,
+            onPick = { vm.swapTo(block, it.id, it.name, say); onDone() },
+            onCreate = { _, _, _ -> onDone() },
+            onDismiss = onDone,
+        )
+    } else {
+        SwapSheet(
+            name = block.exercise?.name ?: "exercise",
+            choices = remember(block.exerciseId) { vm.swapChoices(block) },
+            onPick = { vm.swapTo(block, it.id, it.name, say); onDone() },
+            onDismiss = onDone,
+            onSearch = { searching = true },
+        )
     }
 }

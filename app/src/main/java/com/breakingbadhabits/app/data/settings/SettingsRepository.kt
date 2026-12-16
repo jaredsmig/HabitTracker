@@ -113,6 +113,7 @@ class SettingsRepository @Inject constructor(
         val coachSetup = stringPreferencesKey("coach_setup")
         /** A look choice: the workout one set at a time (true, the default) or as a table. */
         val liftFocus = booleanPreferencesKey("lift_focus")
+        val liftPlayful = booleanPreferencesKey("lift_playful")
         val lateTapsMoved = booleanPreferencesKey("late_taps_moved")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -305,6 +306,13 @@ class SettingsRepository @Inject constructor(
     }
 
     /** Look only: the workout one set at a time, like Liftoff (default), or the set table. */
+    /** Look only: the Lift tab's playful look (default) or the plain one. */
+    val liftPlayful: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftPlayful] ?: true }
+
+    suspend fun setLiftPlayful(on: Boolean) {
+        context.dataStore.edit { it[Keys.liftPlayful] = on }
+    }
+
     val liftFocus: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftFocus] ?: true }
 
     suspend fun setLiftFocus(focus: Boolean) {

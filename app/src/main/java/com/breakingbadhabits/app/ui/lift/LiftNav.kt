@@ -5,6 +5,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.breakingbadhabits.core.Focus
 
 /**
  * The Lift tab's pages. "lift" is the tab itself; everything under "lift/" is a page opened from
@@ -17,7 +18,8 @@ object LiftRoutes {
     const val EXERCISES = "lift/exercises"
     const val COACH = "lift/coach"
     const val COACH_SETUP = "lift/coach/setup"
-    const val GENERATE = "lift/generate"
+    const val GENERATE = "lift/generate?focus={focus}"
+    fun generate(focus: Focus? = null) = if (focus == null) "lift/generate" else "lift/generate?focus=${focus.name}"
     fun routine(id: Long) = "lift/routine/$id"
     fun session(id: Long) = "lift/session/$id"
     fun finished(id: Long) = "lift/finished/$id"
@@ -39,10 +41,13 @@ fun NavGraphBuilder.liftGraph(nav: NavHostController) {
             onExercises = { nav.navigate(LiftRoutes.EXERCISES) },
             onCoachPlan = { nav.navigate(LiftRoutes.COACH) },
             onCoachSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },
-            onGenerate = { nav.navigate(LiftRoutes.GENERATE) },
+            onGenerate = { nav.navigate(LiftRoutes.generate(it)) },
         )
     }
-    composable(LiftRoutes.GENERATE) {
+    composable(
+        LiftRoutes.GENERATE,
+        arguments = listOf(navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null }),
+    ) {
         GenerateWorkoutScreen(
             onBack = { nav.popBackStack() },
             onSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },

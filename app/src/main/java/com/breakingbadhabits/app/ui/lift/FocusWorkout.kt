@@ -105,6 +105,12 @@ fun FocusWorkout(
     LaunchedEffect(timer) { if (timer == null) resting = null }
 
     Column(modifier.fillMaxSize()) {
+        if (playful) {
+            WorkoutProgress(
+                pages.count { it.second.set.done }, pages.size,
+                Modifier.padding(horizontal = Space.screen, vertical = Space.xs),
+            )
+        }
         Box(Modifier.weight(1f)) {
             HorizontalPager(
                 state = pager,
@@ -170,20 +176,34 @@ private fun SetPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
+        var howTo by remember { mutableStateOf(false) }
+        if (playful) {
+            DemoPair(
+                block.exerciseId, block.exercise?.equipment, height = 128.dp,
+                modifier = Modifier.clip(RoundedCornerShape(Radius.lg)).clickable(onClickLabel = "How to do it") { howTo = true },
+            )
+        }
         Text(
             block.exercise?.name ?: "Exercise",
             Modifier.clickable { onExercise(block.exerciseId) },
-            style = BbhType.ScreenTitle, color = Bbh.Primary, textAlign = TextAlign.Center,
+            style = if (playful) BbhType.ScreenTitle.copy(fontWeight = FontWeight.ExtraBold) else BbhType.ScreenTitle,
+            color = if (playful) Bbh.Text else Bbh.Primary, textAlign = TextAlign.Center,
         )
         Text(
             if (row.kind == SetKind.NORMAL) "Set ${row.label} of $working" else row.kind.label,
             style = BbhType.Label, color = Bbh.Muted,
         )
-        var howTo by remember { mutableStateOf(false) }
-        DemoPair(
-            block.exerciseId, block.exercise?.equipment, height = 96.dp,
-            modifier = Modifier.clip(RoundedCornerShape(Radius.md)).clickable(onClickLabel = "How to do it") { howTo = true },
-        )
+        var swapping by remember { mutableStateOf(false) }
+        if (vm.canSwap(block)) {
+            TextButton(onClick = { swapping = true }) { Text("⇄  Swap this exercise") }
+        }
+        if (swapping) SwapFlow(block, vm) { swapping = false }
+        if (!playful) {
+            DemoPair(
+                block.exerciseId, block.exercise?.equipment, height = 96.dp,
+                modifier = Modifier.clip(RoundedCornerShape(Radius.md)).clickable(onClickLabel = "How to do it") { howTo = true },
+            )
+        }
         if (howTo) {
             HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
         }
@@ -214,7 +234,20 @@ private fun SetPage(
             decimal = false,
         )
 
-        if (!s.done) {
+        if (!s.done && playful) {
+            ChunkyButton(
+                onClick = { if (!vm.toggleDone(row, block)) onNoReps() },
+                modifier = Modifier.fillMaxWidth(), height = 64.dp,
+            ) { ChunkyLabel("✓  Done", size = 22.sp) }
+        } else if (s.done && playful) {
+            SetCheer(s.id)
+            Text("How was that?", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+            EffortTiles(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() })
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                TextButton(onClick = onRated) { Text("Skip") }
+                TextButton(onClick = { vm.toggleDone(row, block) }) { Text("Untick", color = Bbh.Muted) }
+            }
+        } else if (!s.done) {
             Box(
                 Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(Radius.lg)).background(Bbh.Success)
                     .clickable(onClickLabel = "Tick set done") { if (!vm.toggleDone(row, block)) onNoReps() },
@@ -241,16 +274,16 @@ private fun BigNumber(
 ) {
     var typing by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-        RoundStep("−", enabled, onMinus)
+        if (playful) ChunkyStep("−", enabled, onMinus) else RoundStep("−", enabled, onMinus)
         Column(
             Modifier.widthIn(min = 120.dp).clip(RoundedCornerShape(Radius.md))
                 .clickable(enabled = enabled, onClickLabel = "Type $unit") { typing = true },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(value, fontSize = 48.sp, fontWeight = FontWeight.Bold, color = if (faint) Bbh.Muted else Bbh.Text)
+            Text(value, fontSize = if (playful) 56.sp else 48.sp, fontWeight = if (playful) FontWeight.Black else FontWeight.Bold, color = if (faint) Bbh.Muted else Bbh.Text)
             Text(unit, style = BbhType.Caption, color = Bbh.Muted)
         }
-        RoundStep("+", enabled, onPlus)
+        if (playful) ChunkyStep("+", enabled, onPlus) else RoundStep("+", enabled, onPlus)
     }
     if (typing) {
         var text by remember { mutableStateOf(if (faint) "" else value) }
@@ -285,6 +318,10 @@ private fun RoundStep(label: String, enabled: Boolean, onClick: () -> Unit) {
 /** Between sets: a big countdown, ±15 s, Skip, and what's next. Ends by itself. */
 @Composable
 private fun RestScreen(timer: RestTimer, upNext: Pair<ExerciseBlock, SetRow>?, vm: ActiveWorkoutViewModel, modifier: Modifier) {
+    if (playful) {
+        PlayfulRest(timer, upNext, vm, modifier)
+        return
+    }
     val now = rememberNow(200)
     val left = timer.remainingMillis(now)
     Column(
@@ -310,6 +347,56 @@ private fun RestScreen(timer: RestTimer, upNext: Pair<ExerciseBlock, SetRow>?, v
                 listOfNotNull(w?.let { "${Lifting.formatWeight(it)} lb$each" }, reps?.let { "$it reps" }).joinToString(" × "),
                 style = BbhType.Body, color = Bbh.Muted,
             )
+        }
+    }
+}
+
+/** The playful rest: a ring that empties, chunky ±15 and Skip, and the next set with its picture. */
+@Composable
+private fun PlayfulRest(timer: RestTimer, upNext: Pair<ExerciseBlock, SetRow>?, vm: ActiveWorkoutViewModel, modifier: Modifier) {
+    val now = rememberNow(200)
+    val left = timer.remainingMillis(now)
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = Space.screen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.lg, Alignment.CenterVertically),
+    ) {
+        RestRing(left.toFloat() / timer.totalMillis.coerceAtLeast(1), Modifier.size(220.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Rest", style = BbhType.Label, color = Bbh.Muted)
+                Text(Lifting.formatDuration(left + 999), fontSize = 56.sp, fontWeight = FontWeight.Black, color = Bbh.Text)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            ChunkyButton({ vm.adjustRest(-15) }, Modifier.width(76.dp), color = Bbh.Surface3, height = 48.dp, depth = 4.dp) {
+                ChunkyLabel("−15", color = Bbh.Text, size = 16.sp)
+            }
+            ChunkyButton({ vm.adjustRest(15) }, Modifier.width(76.dp), color = Bbh.Surface3, height = 48.dp, depth = 4.dp) {
+                ChunkyLabel("+15", color = Bbh.Text, size = 16.sp)
+            }
+            ChunkyButton(vm::skipRest, Modifier.width(140.dp), color = LiftColors.Easy, height = 48.dp, depth = 4.dp) {
+                ChunkyLabel("Skip rest", size = 16.sp)
+            }
+        }
+        upNext?.let { (block, row) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(Bbh.Surface2).padding(Space.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.md),
+            ) {
+                DemoThumb(block.exerciseId, block.exercise?.equipment, size = 56.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("Up next", style = BbhType.Caption, color = Bbh.Muted)
+                    Text(block.exercise?.name ?: "Exercise", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+                    val w = row.set.weight.takeIf { it > 0 } ?: row.weightHint
+                    val reps = row.set.reps.takeIf { it > 0 } ?: row.repsHint
+                    val each = if (block.perDumbbell) " each" else ""
+                    Text(
+                        listOfNotNull(w?.let { "${Lifting.formatWeight(it)} lb$each" }, reps?.let { "$it reps" }).joinToString(" × "),
+                        style = BbhType.Body, color = Bbh.Muted,
+                    )
+                }
+            }
         }
     }
 }

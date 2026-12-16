@@ -116,6 +116,8 @@ object QuickWorkout {
     fun build(
         setup: CoachSetup, focus: Focus, minutes: Int, workouts: List<CoachWorkout>,
         seed: Int = 0, swaps: Map<Int, Int> = emptyMap(),
+        /** Lifts picked from the swap list, by slot: these win over the slot's own list. */
+        picked: Map<Int, Long> = emptyMap(),
     ): PlanDay {
         val newestFirst = workouts.sortedByDescending { it.startedAt }
         val sets = Coach.setsFor(minutes)
@@ -124,7 +126,8 @@ object QuickWorkout {
             val n = slot.options.size
             if (n == 0) return@mapIndexedNotNull null
             val start = seed + (swaps[i] ?: 0)
-            val pick = (0 until n).map { slot.options[(start + it).mod(n)] }.firstOrNull { it.id !in used }
+            val chosen = picked[i]?.let { Coach.byId[it] }?.takeIf { it.id !in used }
+            val pick = chosen ?: (0 until n).map { slot.options[(start + it).mod(n)] }.firstOrNull { it.id !in used }
                 ?: return@mapIndexedNotNull null
             used += pick.id
             planLift(pick, slot.pattern, if (slot.pattern == Pattern.CORE && focus != Focus.ABS) Coach.CORE_SETS else sets, setup, newestFirst)
@@ -165,20 +168,65 @@ object QuickWorkout {
         else -> Pattern.PUSH_H
     }
 
+    /** How close a swap is to the lift it replaces. */
+    enum class Fit(val label: String) {
+        CLOSE("Closest match"),
+        GOOD("Also good"),
+        LOOSE("Loose fit"),
+    }
+
+    /** One choice in the swap list, with why it is there. */
+    data class SwapOption(val exercise: LibraryExercise, val fit: Fit, val reason: String)
+
+    /** Muscles near enough to stand in for each other when nothing closer fits. */
+    private val related: Map<MuscleGroup, List<MuscleGroup>> = mapOf(
+        MuscleGroup.CHEST to listOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS),
+        MuscleGroup.SHOULDERS to listOf(MuscleGroup.CHEST, MuscleGroup.TRICEPS),
+        MuscleGroup.TRICEPS to listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS),
+        MuscleGroup.BACK to listOf(MuscleGroup.BICEPS, MuscleGroup.SHOULDERS),
+        MuscleGroup.BICEPS to listOf(MuscleGroup.BACK, MuscleGroup.FOREARMS),
+        MuscleGroup.FOREARMS to listOf(MuscleGroup.BICEPS, MuscleGroup.BACK),
+        MuscleGroup.QUADS to listOf(MuscleGroup.GLUTES, MuscleGroup.HAMSTRINGS),
+        MuscleGroup.HAMSTRINGS to listOf(MuscleGroup.GLUTES, MuscleGroup.QUADS),
+        MuscleGroup.GLUTES to listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.QUADS),
+        MuscleGroup.CALVES to listOf(MuscleGroup.QUADS),
+        MuscleGroup.CORE to listOf(MuscleGroup.FULL_BODY),
+        MuscleGroup.FULL_BODY to listOf(MuscleGroup.QUADS, MuscleGroup.CORE),
+    )
+
     /**
-     * Lifts like [exerciseId] that fit the gear, best first: the same movement, then its
-     * sibling, then anything in the library for the same muscle that the gear allows. Never
-     * the lift itself or anything in [exclude].
+     * Everything that could stand in for [exerciseId] with this gear, closest first (asked for
+     * by the owner: suggestions, and loose ones rather than none):
+     * - Closest: the same movement in the coach's lists, bodyweight ones included.
+     * - Also good: the other angle of that movement (overhead for flat, row for pull-down), then
+     *   any library lift for the same muscle.
+     * - Loose fit: lifts for the muscles that work alongside it (triceps and shoulders for a press).
+     * Never the lift itself or anything in [exclude].
      */
-    fun similar(exerciseId: Long, setup: CoachSetup, exclude: Set<Long> = emptySet()): List<LibraryExercise> {
+    fun swapOptions(exerciseId: Long, setup: CoachSetup, exclude: Set<Long> = emptySet()): List<SwapOption> {
         val self = Coach.byId[exerciseId]
         val pattern = patternOf(exerciseId)
-        val byMovement = listOfNotNull(pattern, pattern?.sibling).flatMap { Coach.candidates(it, setup) }
-        val byMuscle = if (self == null) emptyList() else ExerciseLibrary.all.filter { e ->
-            e.muscle == self.muscle && fits(e, setup)
+        val out = LinkedHashMap<Long, SwapOption>()
+        fun add(list: List<LibraryExercise>, fit: Fit, reason: (LibraryExercise) -> String) {
+            list.filter { it.id != exerciseId && it.id !in exclude && it.id !in out && fits(it, setup) }
+                .forEach { out[it.id] = SwapOption(it, fit, reason(it)) }
         }
-        return (byMovement + byMuscle).distinctBy { it.id }.filter { it.id != exerciseId && it.id !in exclude }
+        fun movement(p: Pattern) = Coach.catalog.getValue(p).filter { it.id !in setup.avoid }.mapNotNull { Coach.byId[it.id] }
+        if (pattern != null) add(movement(pattern), Fit.CLOSE) { "Same movement" }
+        if (self != null) add(ExerciseLibrary.all.filter { it.muscle == self.muscle && patternOf(it.id) == pattern && pattern != null }, Fit.CLOSE) { "Same movement" }
+        pattern?.sibling?.let { sib -> add(movement(sib), Fit.GOOD) { "${sib.label}: same muscles, other angle" } }
+        if (self != null) {
+            add(ExerciseLibrary.all.filter { it.muscle == self.muscle }, Fit.GOOD) { "Works your ${it.muscle.label.lowercase()} too" }
+            related[self.muscle].orEmpty().forEach { m ->
+                add(ExerciseLibrary.all.filter { it.muscle == m }, Fit.LOOSE) { "Works ${m.label.lowercase()}, which helps here" }
+            }
+        }
+        return out.values.toList()
     }
+
+    /** Swap options, just the lifts, closest first (Swap for similar in a workout cycles these). */
+    fun similar(exerciseId: Long, setup: CoachSetup, exclude: Set<Long> = emptySet()): List<LibraryExercise> =
+        swapOptions(exerciseId, setup, exclude).map { it.exercise }
 
     /** Whether the gear allows a library lift, going by its equipment. */
     fun fits(e: LibraryExercise, setup: CoachSetup): Boolean {

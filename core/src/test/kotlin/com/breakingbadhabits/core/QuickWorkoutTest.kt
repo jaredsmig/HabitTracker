@@ -103,7 +103,36 @@ class QuickWorkoutTest {
     @Test fun similarForAnExtraUsesItsMuscle() {
         val like = QuickWorkout.similar(40, home, exclude = setOf(41)) // dumbbell curl
         assertTrue(like.isNotEmpty())
-        like.forEach { assertEquals(MuscleGroup.BICEPS, it.muscle) }
+        // Biceps lifts first; back lifts only after them, as loose fits.
+        assertEquals(MuscleGroup.BICEPS, like.first().muscle)
+        val firstOther = like.indexOfFirst { it.muscle != MuscleGroup.BICEPS }
+        if (firstOther >= 0) assertTrue(like.drop(firstOther).none { it.muscle == MuscleGroup.BICEPS })
         assertFalse(like.any { it.id == 41L })
+    }
+}
+
+class SwapOptionsTest {
+    private val dumbbellsOnly = CoachSetup(
+        dumbbells = listOf(5.0, 10.0, 15.0, 20.0, 25.0), gear = emptySet(),
+        start = LocalDate.of(2026, 1, 5),
+    )
+
+    @Test fun floorPressWithOnlyDumbbellsStillHasChoicesAtEveryLevel() {
+        val opts = QuickWorkout.swapOptions(96, dumbbellsOnly)
+        val fits = opts.map { it.fit }.toSet()
+        assertTrue(QuickWorkout.Fit.CLOSE in fits)
+        assertTrue(QuickWorkout.Fit.GOOD in fits)
+        assertTrue(QuickWorkout.Fit.LOOSE in fits)
+        assertTrue(opts.size >= 6)
+        assertTrue(opts.any { it.exercise.id == 10L }) // push-up
+        assertTrue(opts.any { it.exercise.id == 29L }) // dumbbell shoulder press
+        opts.forEach { assertTrue(it.exercise.name, QuickWorkout.fits(it.exercise, dumbbellsOnly)) }
+        // Closest first.
+        assertEquals(opts.sortedBy { it.fit.ordinal }, opts)
+    }
+
+    @Test fun pickedLiftWinsInTheBuild() {
+        val day = QuickWorkout.build(dumbbellsOnly, Focus.PUSH, 30, emptyList(), picked = mapOf(0 to 10L))
+        assertEquals(10L, day.lifts[0].exercise.id)
     }
 }
