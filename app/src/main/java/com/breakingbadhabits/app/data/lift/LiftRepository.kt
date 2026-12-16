@@ -202,6 +202,8 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
 
     suspend fun set(id: Long): WorkoutSetEntity? = dao.set(id)
 
+    suspend fun setsFor(workoutId: Long): List<WorkoutSetEntity> = dao.setsFor(workoutId)
+
     suspend fun setNote(workoutId: Long, note: String) = dao.setNote(workoutId, note)
 
     suspend fun setWeight(setId: Long, weight: Double) = dao.setWeight(setId, weight.coerceIn(0.0, 9999.0))

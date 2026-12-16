@@ -111,6 +111,8 @@ class SettingsRepository @Inject constructor(
         val dayEndHour = intPreferencesKey("day_end_hour")
         /** The Lift coach's setup (core CoachSetup.encode): gear, days, length. No personal data. */
         val coachSetup = stringPreferencesKey("coach_setup")
+        /** A look choice: the workout one set at a time (true, the default) or as a table. */
+        val liftFocus = booleanPreferencesKey("lift_focus")
         val lateTapsMoved = booleanPreferencesKey("late_taps_moved")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -300,6 +302,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setCoachSetup(setup: CoachSetup) {
         context.dataStore.edit { it[Keys.coachSetup] = setup.encode() }
+    }
+
+    /** Look only: the workout one set at a time, like Liftoff (default), or the set table. */
+    val liftFocus: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftFocus] ?: true }
+
+    suspend fun setLiftFocus(focus: Boolean) {
+        context.dataStore.edit { it[Keys.liftFocus] = focus }
     }
 
     /** True once the older app's after-midnight check-ins were moved to the night before (core DayEnd.carryBack). */

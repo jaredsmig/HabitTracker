@@ -93,3 +93,11 @@ from 4 a week (2 or 4 days → 4 sets, 3 or 5 days → 6 sets).
 ## Left to the builder
 
 Exact copy, chip layout, stretch and cardio wording, which candidate lifts each pattern lists.
+
+## Update (owner, Dec 2026): Liftoff-style logging
+
+After each ticked set: "How was that?" Easy / Right / Hard, stored as RIR 3 / 2 / 0. In a coach
+workout Easy moves the rest of that lift's sets up to the next owned weight at once, at any
+reps, and 3+ reps short moves them down, both with Undo (no Apply tap). The workout shows one
+set at a time (swipe between sets, big ✓, a rest screen that moves on by itself); "List"
+switches to the table, remembered in settings.

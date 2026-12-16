@@ -8,6 +8,27 @@ data class RepRange(val lo: Int, val hi: Int) {
     val label: String get() = "$lo–$hi"
 }
 
+/**
+ * How a set felt, asked right after it's ticked (like Liftoff). Stored as reps in reserve, so
+ * the progression rules read it as RIR: Easy = 3 or more left, Right = 1–2, Hard = 0.
+ */
+enum class Effort(val label: String, val rir: Int) {
+    EASY("Easy", 3),
+    RIGHT("Right", 2),
+    HARD("Hard", 0),
+    ;
+
+    companion object {
+        /** Older sets logged 0 to 4 reps left; they read the same way. */
+        fun of(rir: Int?): Effort? = when {
+            rir == null -> null
+            rir >= 3 -> EASY
+            rir >= 1 -> RIGHT
+            else -> HARD
+        }
+    }
+}
+
 /** How the last session of a lift went, as the coach read it. */
 enum class Verdict(val label: String) {
     NEW("New lift"),
@@ -117,9 +138,10 @@ object Progression {
     }
 
     /**
-     * During a workout, right after a set is ticked: the weight to switch to for the rest of
-     * this lift's sets, or null to stay. Way short → the drop [next] would make; top of the
-     * range with RIR 3+ → the next owned weight up.
+     * During a workout, right after a set is ticked and rated: the weight for the rest of this
+     * lift's sets, or null to stay. Way short (3+ under the bottom) → the drop [next] would make;
+     * Easy (RIR 3+), at any reps → the next owned weight up, like Liftoff (asked for by the
+     * owner, Dec 2026).
      */
     fun afterSet(set: LiftSet, range: RepRange, setup: CoachSetup, equipment: Equipment): Double? {
         if (set.weight <= 0 || setup.weightsFor(equipment).isEmpty() || set.reps <= 0) return null
@@ -128,7 +150,7 @@ object Progression {
                 val fits = Lifting.e1rm(set) / (1 + range.lo / 30.0)
                 setup.atOrBelow(equipment, fits)?.takeIf { key(it) < key(set.weight) }
             }
-            set.reps >= range.hi && (set.rir ?: -1) >= 3 -> setup.nextUp(equipment, set.weight)
+            (set.rir ?: -1) >= 3 -> setup.nextUp(equipment, set.weight)
             else -> null
         }
     }

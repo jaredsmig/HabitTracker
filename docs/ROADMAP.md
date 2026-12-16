@@ -85,13 +85,16 @@ at a time.
   text.
 - Lift coach (approved, Dec 2026): nothing about the plan is stored but the setup (gear, days,
   length, lifts swapped out; DataStore and snapshots); the weeks are worked out again
-  from it and the logged workouts (core `Coach`). Each set can log reps left in the tank (RIR,
-  0 to 4+), and a coach workout keeps its plan day letter (database v16). Progression (core
+  from it and the logged workouts (core `Coach`). After each ticked set the app asks "How was
+  that?": Easy, Right or Hard (core `Effort`), stored as reps left (RIR 3+, 1–2, 0), and a coach
+  workout keeps its plan day letter (database v16). The workout shows one set at a time with a
+  rest screen between (like Liftoff; "List" switches to the set table, a look choice). Progression (core
   `Progression`): way too hard (3+ reps under the range) drops to the owned weight the e1RM
-  allows for the bottom of the range, even more than one step, and the logger offers it for the
-  rest of that lift's sets right away; a bit too hard (1–2 under, or 0 left below the top) holds
-  the weight, twice drops one step, on the lightest cuts a set; every set at the top with 3+ left
-  jumps to the next owned weight (also offered mid-workout); at the top with 1–2 left holds, twice
+  allows for the bottom of the range, even more than one step, and the rest of that lift's sets
+  move there at once (with Undo); a bit too hard (1–2 under, or 0 left below the top) holds
+  the weight, twice drops one step, on the lightest cuts a set; Easy on a set moves the rest of that
+  lift's sets up to the next owned weight at once (with Undo), at any reps; next time, every
+  set at the top with 3+ left jumps to the next owned weight; at the top with 1–2 left holds, twice
   moves up; in range adds 2, 1 or 0 reps per set by what was left (blank counts as 1–2). Any
   lift can be swapped (always for pain, never progressed through). No-gear lifts (bodyweight
   squats, push-ups) are only picked when nothing with gear fits. A week with missed days is repeated. Deload every

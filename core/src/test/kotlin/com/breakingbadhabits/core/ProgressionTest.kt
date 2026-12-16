@@ -126,6 +126,23 @@ class ProgressionTest {
         assertEquals(25.0, next(sets).weight!!, 1e-9)
     }
 
+    @Test fun `effort reads back from stored reps left`() {
+        assertEquals(Effort.EASY, Effort.of(4))
+        assertEquals(Effort.EASY, Effort.of(3))
+        assertEquals(Effort.RIGHT, Effort.of(1))
+        assertEquals(Effort.HARD, Effort.of(0))
+        assertNull(Effort.of(null))
+    }
+
+    @Test fun `Easy, Right and Hard feed next time like reps left`() {
+        val easy = session(25.0, 9, 9, 9, rir = Effort.EASY.rir)
+        assertEquals(listOf(11, 11, 11), next(easy).reps)
+        assertEquals(listOf(10, 10, 10), next(session(25.0, 9, 9, 9, rir = Effort.RIGHT.rir)).reps)
+        val hard = next(session(25.0, 9, 9, 9, rir = Effort.HARD.rir))
+        assertEquals(Verdict.TOO_HARD, hard.verdict)
+        assertEquals(listOf(8, 8, 8), hard.reps)
+    }
+
     @Test fun `deload keeps the weight, halves the sets, bottom of the range`() {
         val t = next(session(30.0, 10, 10, 10, rir = 2), sets = 3, deload = true)
         assertEquals(30.0, t.weight!!, 1e-9)
@@ -137,15 +154,20 @@ class ProgressionTest {
         assertEquals(25.0, Progression.afterSet(s(30.0, 3), main, setup, db)!!, 1e-9)
     }
 
-    @Test fun `in the workout too easy offers the next weight up`() {
+    @Test fun `in the workout Easy goes up to the next owned weight at any reps`() {
         assertEquals(35.0, Progression.afterSet(s(30.0, 12, 4), main, setup, db)!!, 1e-9)
+        assertEquals(35.0, Progression.afterSet(s(30.0, 8, Effort.EASY.rir), main, setup, db)!!, 1e-9)
+        assertNull(Progression.afterSet(s(35.0, 9, Effort.EASY.rir), main, setup, db)) // the heaviest owned
         assertNull(Progression.afterSet(s(30.0, 12, 2), main, setup, db))
         assertNull(Progression.afterSet(s(30.0, 12), main, setup, db))
     }
 
     @Test fun `in the workout a little short or in range offers nothing`() {
         assertNull(Progression.afterSet(s(30.0, 7, 0), main, setup, db))
-        assertNull(Progression.afterSet(s(30.0, 10, 3), main, setup, db))
+        assertNull(Progression.afterSet(s(30.0, 10, Effort.RIGHT.rir), main, setup, db))
+        assertNull(Progression.afterSet(s(30.0, 9, Effort.HARD.rir), main, setup, db))
+        // Way short wins over a mistaken Easy.
+        assertEquals(25.0, Progression.afterSet(s(30.0, 3, Effort.EASY.rir), main, setup, db)!!, 1e-9)
         assertNull(Progression.afterSet(s(0.0, 3), main, setup, Equipment.BODYWEIGHT))
     }
 }

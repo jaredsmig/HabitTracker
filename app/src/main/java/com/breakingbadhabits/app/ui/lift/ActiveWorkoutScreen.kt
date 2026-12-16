@@ -72,6 +72,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.data.settings.SettingsRepository
 import com.breakingbadhabits.core.Coach
 import com.breakingbadhabits.core.CoachSetup
+import com.breakingbadhabits.core.Effort
 import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.LibraryExercise
 import com.breakingbadhabits.core.Progression
@@ -82,7 +83,10 @@ import com.breakingbadhabits.core.RestTimer
 import com.breakingbadhabits.core.SetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -112,9 +116,10 @@ data class ExerciseBlock(
     val restSeconds: Int,
     /** Dumbbell lifts are logged per dumbbell, like Liftoff, not as a total. */
     val perDumbbell: Boolean = false,
-    /** In a coach workout: the weight the coach says to switch to for the sets not ticked yet. */
-    val suggestion: Double? = null,
 )
+
+/** A weight the coach just changed for the rest of a lift's sets, and how to undo it. */
+data class WeightChange(val text: String, val previous: List<Pair<Long, Double>>)
 
 data class WorkoutUi(
     val loaded: Boolean = false,
@@ -129,7 +134,7 @@ data class WorkoutUi(
 class ActiveWorkoutViewModel @Inject constructor(
     private val repo: LiftRepository,
     private val rest: RestClock,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     init {
         viewModelScope.launch { repo.ensureLibrary() }
@@ -167,7 +172,6 @@ class ActiveWorkoutViewModel @Inject constructor(
             ExerciseBlock(
                 position, exerciseId, exercise, out, restSeconds,
                 perDumbbell = exercise?.equipment == Equipment.DUMBBELL,
-                suggestion = if (active.coachDay != null && coach != null && exercise != null) suggestionFor(ordered, exercise, coach) else null,
             )
         }
         val core = sets.map { it.toCore() }
@@ -177,19 +181,70 @@ class ActiveWorkoutViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUi())
 
+    /** Look only: one set at a time (default) or the set table. Remembered in settings. */
+    val focus: StateFlow<Boolean> = settings.liftFocus.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun setFocus(on: Boolean) {
+        viewModelScope.launch { settings.setLiftFocus(on) }
+    }
+
+    private val _change = MutableStateFlow<WeightChange?>(null)
+    /** The last weight the coach changed mid-workout, shown with Undo until dismissed. */
+    val change: StateFlow<WeightChange?> = _change.asStateFlow()
+
     /**
-     * The coach's in-workout call (core Progression.afterSet) from the last working set ticked:
-     * way short → a lighter dumbbell, top of the range with 3+ left → the next one up. Only
-     * while sets are left to change, and only if they aren't at that weight already.
+     * How a ticked set felt. Stored as reps left (core Effort). In a coach workout the coach then
+     * acts at once (core Progression.afterSet): Easy moves the rest of this lift's sets up to the
+     * next weight you own; 3+ reps short moves them down. Undo puts the old weights back. The
+     * same answer again clears it.
      */
-    private fun suggestionFor(sets: List<WorkoutSetEntity>, exercise: LiftExercise, setup: CoachSetup): Double? {
-        val working = sets.filter { SetKind.of(it.kind).working }
-        val last = working.lastOrNull { it.done } ?: return null
-        val open = working.filter { !it.done }
-        if (open.isEmpty()) return null
-        val lib = LibraryExercise(exercise.id, exercise.name, exercise.muscle, exercise.equipment)
-        val w = Progression.afterSet(last.toCore(), Coach.rangeFor(lib), setup, exercise.equipment) ?: return null
-        return w.takeIf { open.any { s -> s.weight != w } }
+    fun rate(row: SetRow, block: ExerciseBlock, effort: Effort) {
+        val workout = ui.value.workout ?: return
+        write {
+            val cur = repo.set(row.set.id) ?: return@write
+            val again = Effort.of(cur.rir) == effort
+            repo.setRir(cur.id, if (again) null else effort.rir)
+            if (again || !cur.done || workout.coachDay == null) return@write
+            val setup = settings.coachSetup.first() ?: return@write
+            val exercise = block.exercise ?: return@write
+            val lib = LibraryExercise(exercise.id, exercise.name, exercise.muscle, exercise.equipment)
+            val rated = cur.toCore().copy(rir = effort.rir)
+            val w = Progression.afterSet(rated, Coach.rangeFor(lib), setup, exercise.equipment) ?: return@write
+            val open = repo.setsFor(workout.id)
+                .filter { it.position == block.position && !it.done && SetKind.of(it.kind).working && it.weight != w }
+            if (open.isEmpty()) return@write
+            repo.setOpenWeights(workout.id, block.position, w)
+            val each = if (exercise.equipment == Equipment.DUMBBELL) " each" else ""
+            val way = if (w > cur.weight) "Up" else "Down"
+            _change.value = WeightChange("$way to ${Lifting.formatWeight(w)} lb$each for the next sets", open.map { it.id to it.weight })
+        }
+    }
+
+    fun undoChange() {
+        val c = _change.value ?: return
+        _change.value = null
+        write { c.previous.forEach { (id, w) -> repo.setWeight(id, w) } }
+    }
+
+    fun dismissChange() {
+        _change.value = null
+    }
+
+    /**
+     * − / + on the weight: through the weights you own for this kind of lift (coach setup),
+     * else 2.5 lb.
+     */
+    fun stepOwned(row: SetRow, block: ExerciseBlock, up: Boolean) = write {
+        val now = repo.set(row.set.id)?.weight ?: return@write
+        val from = now.takeIf { it > 0 } ?: row.weightHint ?: 0.0
+        val eq = block.exercise?.equipment
+        val owned = settings.coachSetup.first()?.let { s -> eq?.let { s.weightsFor(it) } }.orEmpty()
+        val next = if (owned.isNotEmpty()) {
+            (if (up) owned.firstOrNull { it > from + 1e-9 } else owned.lastOrNull { it < from - 1e-9 }) ?: from
+        } else {
+            (from + if (up) 2.5 else -2.5).coerceAtLeast(0.0)
+        }
+        repo.setWeight(row.set.id, next)
     }
 
     /** Writes happen one at a time, in the order they were made. */
@@ -251,15 +306,7 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     fun setKind(row: SetRow, kind: SetKind) = write { repo.setKind(row.set.id, kind) }
 
-    /** Reps left in the tank for a ticked set: 0 to 4 (4 = 4 or more); the same again clears it. */
-    fun setRir(row: SetRow, rir: Int) = write { repo.setRir(row.set.id, if (row.set.rir == rir) null else rir) }
 
-    /** Take the coach's weight for the sets of this lift not ticked yet. */
-    fun applySuggestion(block: ExerciseBlock) {
-        val id = ui.value.workout?.id ?: return
-        val w = block.suggestion ?: return
-        write { repo.setOpenWeights(id, block.position, w) }
-    }
 
     fun removeSet(row: SetRow) = write { repo.removeSet(row.set.id) }
 
@@ -320,6 +367,8 @@ fun ActiveWorkoutScreen(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val timer by vm.restTimer.collectAsStateWithLifecycle()
+    val focus by vm.focus.collectAsStateWithLifecycle()
+    val change by vm.change.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -337,6 +386,7 @@ fun ActiveWorkoutScreen(
 
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenHeader(workout.name, onBack = onBack) {
+            TextButton(onClick = { vm.setFocus(!focus) }) { Text(if (focus) "List" else "One set") }
             Button(onClick = { confirmFinish = true }, modifier = Modifier.height(40.dp)) {
                 Text("Finish", fontWeight = FontWeight.Bold)
             }
@@ -358,7 +408,16 @@ fun ActiveWorkoutScreen(
             StatTile(volumeText(ui.volume), "Volume", Modifier.weight(1f))
             StatTile("${ui.doneSets}", "Sets done", Modifier.weight(1f))
         }
-        LazyColumn(
+        val useFocus = focus && ui.blocks.isNotEmpty()
+        if (useFocus) {
+            FocusWorkout(
+                ui = ui, timer = timer, vm = vm,
+                onExercise = onExercise,
+                onAddExercise = { picking = true },
+                onNoReps = { Toast.makeText(context, "Enter the reps first", Toast.LENGTH_SHORT).show() },
+                modifier = Modifier.weight(1f),
+            )
+        } else LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, top = Space.md, bottom = Space.xxl),
             verticalArrangement = Arrangement.spacedBy(Space.stack),
@@ -396,8 +455,22 @@ fun ActiveWorkoutScreen(
                 )
             }
         }
+        change?.let { c ->
+            LaunchedEffect(c) {
+                kotlinx.coroutines.delay(6_000)
+                vm.dismissChange()
+            }
+            Row(
+                Modifier.fillMaxWidth().background(Bbh.Surface3).padding(horizontal = Space.screen, vertical = Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Coach: ${c.text}", Modifier.weight(1f), style = BbhType.BodySmall, color = Bbh.Text)
+                TextButton(onClick = vm::undoChange) { Text("Undo", fontWeight = FontWeight.Bold) }
+            }
+        }
         val t = timer
-        if (t != null) RestBar(t, onAdjust = vm::adjustRest, onSkip = vm::skipRest)
+        // The one-set view shows rest as its own screen.
+        if (t != null && !useFocus) RestBar(t, onAdjust = vm::adjustRest, onSkip = vm::skipRest)
     }
 
     if (picking) {
@@ -496,7 +569,7 @@ private fun ExerciseBlockCard(
                 onPrevious = { vm.usePrevious(row); onSelect(row.set.id) },
             )
             if (row.set.done && row.kind.working && (row.set.rir == null || selected == row.set.id)) {
-                RirRow(row.set.rir, onPick = { vm.setRir(row, it) })
+                EffortRow(Effort.of(row.set.rir), onPick = { vm.rate(row, block, it) }, modifier = Modifier.padding(start = 46.dp))
             }
             if (selected == row.set.id) {
                 // Quick one-handed entry for the row being worked on.
@@ -512,43 +585,31 @@ private fun ExerciseBlockCard(
                 }
             }
         } }
-        block.suggestion?.let { w ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).background(Bbh.Primary.copy(alpha = .12f))
-                    .padding(horizontal = Space.sm, vertical = Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val each = if (block.perDumbbell) " each" else ""
-                Text("Coach: ${Lifting.formatWeight(w)} lb$each for the rest", Modifier.weight(1f),
-                    style = BbhType.BodySmall, color = Bbh.Text)
-                TextButton(onClick = { vm.applySuggestion(block) }) { Text("Apply", fontWeight = FontWeight.Bold) }
-            }
-        }
         TextButton(onClick = { vm.addSet(block) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
             Text("+ Add set")
         }
     }
 }
 
-/** "Left in the tank" after a ticked set: 0, 1, 2, 3, 4+. The coach reads it (RIR). */
+/** "How was that?" after a ticked set: Easy, Right or Hard (core Effort). */
 @Composable
-private fun RirRow(current: Int?, onPick: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 46.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        Text("Left in tank", style = BbhType.Caption, color = Bbh.Muted)
-        (0..4).forEach { n ->
-            val on = current == n
+fun EffortRow(current: Effort?, onPick: (Effort) -> Unit, modifier: Modifier = Modifier, big: Boolean = false) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Effort.entries.forEach { e ->
+            val on = current == e
+            val tint = when (e) {
+                Effort.EASY -> Bbh.Success
+                Effort.RIGHT -> Bbh.Primary
+                Effort.HARD -> Bbh.Danger
+            }
             Box(
-                Modifier.size(width = 40.dp, height = 36.dp).clip(RoundedCornerShape(Radius.sm))
-                    .background(if (on) Bbh.Primary else Bbh.Surface3)
-                    .clickable(onClickLabel = "$n reps left") { onPick(n) },
+                Modifier.weight(1f).height(if (big) 56.dp else 36.dp).clip(RoundedCornerShape(Radius.sm))
+                    .background(if (on) tint else Bbh.Surface3)
+                    .clickable(onClickLabel = e.label) { onPick(e) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (n == 4) "4+" else "$n", fontWeight = FontWeight.Bold,
-                    color = if (on) Color.Black else Bbh.Text, fontSize = 14.sp)
+                Text(e.label, fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 14.sp,
+                    color = if (on) Color.Black else tint)
             }
         }
     }
