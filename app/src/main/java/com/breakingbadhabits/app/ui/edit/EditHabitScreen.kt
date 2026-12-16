@@ -149,7 +149,8 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                         onPlus = { vm.edit { it.copy(timesPerWeek = (it.timesPerWeek + 1).coerceAtMost(7)) } },
                     )
                     HintLine("Shows daily until done", "Shows up every day until the week's quota is done. " +
-                        "Only a week that ends short counts as missed.")
+                        "Each session counts on the day you do it. Once the days left can't fit what's still " +
+                        "owed, a session is lost that night and counts as a miss, like any other quest.")
                 }
                 if (f.scheduleKind == ScheduleKind.PER_MONTH) {
                     Stepper(

@@ -258,9 +258,19 @@ fun QuestDetailSheet(
             if (row.weekTarget != null) {
                 val done = row.weekDone ?: 0
                 Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Text("This ${row.period}: $done of ${row.weekTarget}", style = BbhType.BodySmall,
+                    Text("This ${row.period}: $done of ${row.weekTarget}" +
+                        (if (row.weekLost > 0) " · ${row.weekLost} lost" else ""), style = BbhType.BodySmall,
                         fontWeight = FontWeight.SemiBold)
                     MeterBar(done.toFloat() / row.weekTarget!!, color = Bbh.Success)
+                    if (row.habit.schedule is Schedule.TimesPerWeek) {
+                        Text(
+                            if (row.mustToday) "Last chance today: leave it undone and one session is lost tonight. " +
+                                "A lost session is a miss on that day, like any other quest."
+                            else "Judged on pace: once the days left can't fit what's still owed, a session " +
+                                "is lost that night and counts as a miss that day.",
+                            style = BbhType.Caption, color = Bbh.Muted,
+                        )
+                    }
                 }
             }
 
@@ -313,7 +323,7 @@ fun QuestDetailSheet(
             val worth by produceState<SwipePreview?>(null, row, canCheck, canSkip, canSnooze) {
                 value = preview?.invoke(canCheck, canSkip, canSnooze)
             }
-            worth?.let { ActionWorth(it, period = row.period.takeIf { row.periodQuest }) }
+            worth?.let { ActionWorth(it, period = row.period.takeIf { row.paysAtPeriodEnd }) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 if (canSkip) {
                     OutlinedButton(onClick = { close { onMark(MarkKind.SKIP) } }) { Text("⏭  Skip today") }
@@ -358,7 +368,11 @@ fun QuestDetailSheet(
                     else -> Unit
                 }
             } else {
-                if (row.periodQuest) {
+                if (row.habit.schedule is Schedule.TimesPerWeek) {
+                    HintLine("Snooze only", "This one counts sessions over the week: a day without it costs " +
+                        "nothing while the week still has room for it, and Snooze hides it till tomorrow. " +
+                        "On its last-chance day there's no snooze: undone, a session is lost tonight.")
+                } else if (row.periodQuest) {
                     HintLine("Snooze only", "This one counts sessions over the ${row.period}: a day without it costs " +
                         "nothing. Snooze hides it till tomorrow while the ${row.period} has room for it.")
                 } else {
@@ -506,6 +520,7 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
     row.skipped && row.skipBrokeStreak -> "Skipped · +$skipHeat heat. Second skip this week or two in a row: streak reset."
     row.skipped -> "Skipped · +$skipHeat heat. This week's free skip: streak held."
     row.snoozed && (row.flexible || row.periodQuest) -> "Snoozed: hidden till tomorrow, no cost."
+    row.mustToday -> "Last chance today: undone, one session is lost tonight."
     row.moved -> "Moved to tomorrow. Due then."
     row.snoozed -> "Snoozed to tomorrow. You'll owe it twice."
     row.complete && row.autoCompleted -> "Done, by its data."

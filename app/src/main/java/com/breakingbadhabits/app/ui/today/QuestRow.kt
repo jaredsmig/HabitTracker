@@ -334,7 +334,10 @@ fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = GameClock.today()):
     row.carried -> "➡ moved from yesterday · due today"
     row.lateFor != null -> "⏰ sliding since " +
         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-    row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}"
+    row.mustToday -> "⚠ ${row.weekDone ?: 0} / ${row.weekTarget} this week · do today or lose one" +
+        (if (row.weekLost > 0) " · ${row.weekLost} lost" else "")
+    row.weekTarget != null -> "↻ ${row.weekDone ?: 0} / ${row.weekTarget} this ${row.period}" +
+        (if (row.weekLost > 0) " · ${row.weekLost} lost" else "")
     row.habit.dueOn != null && row.habit.schedule is Schedule.UntilDone && !row.complete ->
         "📅 " + QuickTask.dueLabel(row.habit.dueOn!!, today)
     row.target > 1 -> "${row.progress} / ${row.target} · " + HabitCodec.describe(row.habit.schedule)
@@ -418,7 +421,7 @@ fun SwipeRow(
     onSkip: () -> Unit,
     onSnooze: () -> Unit,
     modifier: Modifier = Modifier,
-    /** "week" or "month" for a quest counted over a period (it pays when the period is judged). */
+    /** "month" for a quest that pays when its month is judged; null otherwise (N a week pays on the day). */
     period: String? = null,
     preview: (suspend () -> SwipePreview?)? = null,
     undo: SwipeUndo? = null,

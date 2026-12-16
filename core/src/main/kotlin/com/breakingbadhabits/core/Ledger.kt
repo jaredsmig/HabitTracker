@@ -39,7 +39,8 @@ data class HabitDay(
     val xp: Long,
     /**
      * Whether leaving it undone today spoils a perfect day. False for flexible quests (N a
-     * week), one-offs, and make-ups of a missed day.
+     * week, unless today is its last chance before a session is lost: see [mustToday]),
+     * one-offs, and make-ups of a missed day.
      */
     val strict: Boolean = true,
     /** Set when this row is a sliding quest still open from an earlier due day: which day. */
@@ -69,8 +70,16 @@ data class HabitDay(
     val honestMiss: Boolean = false,
     /** With [honestMiss]: how many kcal over the limit the day went. */
     val overByKcal: Int? = null,
-    /** N a week / N a month: more days left in the period than sessions still needed. */
+    /**
+     * N a week / N a month: more days left in the period than sessions still needed, so today
+     * can be let go at no cost.
+     */
     val periodSlack: Boolean = false,
+    /**
+     * N a week: sessions lost so far this week, including any tonight would lose if the day ended
+     * now. A session is lost the night the days left in the week can't fit what is still owed.
+     */
+    val weekLost: Int = 0,
     /** A one-off with a due date still ahead of this day (or none at all): it may be snoozed. */
     val dueAhead: Boolean = false,
     /**
@@ -102,7 +111,10 @@ data class HabitDay(
     /** A set-day quest that can slide until its next day ([Schedule.Weekly.slides]). */
     val flexible: Boolean get() = setDays?.slides == true
 
-    /** N a week or N a month: counted over the period, judged on its last night. */
+    /**
+     * N a week or N a month: counted over the period. N a month is judged on its last night; N a
+     * week on pace, each session on the day it is done or the night it can no longer be made up.
+     */
     val periodQuest: Boolean get() = habit.schedule is Schedule.TimesPerWeek || habit.schedule is Schedule.TimesPerMonth
 
     /**
@@ -111,6 +123,18 @@ data class HabitDay(
      * has room for it (more days left than sessions needed), and for a one-off before its due
      * date (or with none).
      */
+    /**
+     * N a month: a session done pays when the month is judged, on its last night. (N a week pays
+     * on the day it's done.)
+     */
+    val paysAtPeriodEnd: Boolean get() = habit.schedule is Schedule.TimesPerMonth
+
+    /**
+     * N a week, still owed, and today is the last chance: left undone, a session is lost tonight.
+     * Such a row is [strict], so leaving it undone also spoils a perfect day.
+     */
+    val mustToday: Boolean get() = habit.schedule is Schedule.TimesPerWeek && due && !complete && !periodSlack
+
     val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete) ||
         (habit.schedule is Schedule.UntilDone && dueAhead && !complete))
 
@@ -512,7 +536,10 @@ class Ledger private constructor(
          *  - quests that slide: on the day if done then; otherwise on the day it is done or
          *    skipped, or when its next due day comes round, so it is never judged twice.
          *  - a snoozed quest: not today. It is owed, and judged, tomorrow.
-         *  - N-a-week and N-a-month quests: every session of the period's quota, on its last night.
+         *  - N-a-week quests, on pace: a session done is judged that day, up to the week's quota.
+         *    A session that can no longer be made up (more still owed than days left after this
+         *    one) is judged, and missed, that night. Sunday night settles the rest ([paceLost]).
+         *  - N-a-month quests: every session of the period's quota, on its last night.
          *  - one-offs: never.
          * Never judged: an excused quest (its source sent nothing that day, Forgiving only), a
          * week or month its source was silent all through, and anything on a pause day.
@@ -539,6 +566,14 @@ class Ledger private constructor(
 
         /** What [skips] weigh in misses: a third each for the first [CHEAP_SKIPS_PER_DAY], one each after. */
         fun skipWeight(skips: Int): Double = missThirds(0, skips).toDouble() / SKIPS_PER_MISS
+
+        /**
+         * N-a-week sessions lost by the end of a day: those still owed that the open days left in
+         * the week after it ([daysAfter], pause days not counted) can no longer fit, at one a day.
+         * A week with none done loses one each on Friday, Saturday and Sunday at three a week.
+         * Sunday ([daysAfter] 0) loses whatever is still short.
+         */
+        fun paceLost(quota: Int, done: Int, daysAfter: Int): Int = (quota - done - daysAfter).coerceAtLeast(0)
 
         /**
          * Sessions an N-a-week quest needs in the week containing [date], prorated when it only
@@ -625,6 +660,10 @@ class Ledger private constructor(
             val lastWasSkip = HashSet<Long>()
             val finishedOnce = HashSet<Long>()
             val weekCount = HashMap<Long, Int>()
+            /** N-a-week quests: sessions judged so far this week, done or lost (never past the quota). */
+            val weekSettled = HashMap<Long, Int>()
+            /** N-a-week quests: sessions lost so far this week ([paceLost]). */
+            val weekLost = HashMap<Long, Int>()
             /** N-a-week quests whose data source reported on at least one day this week. */
             val weekReported = HashSet<Long>()
             val monthCount = HashMap<Long, Int>()
@@ -710,8 +749,12 @@ class Ledger private constructor(
                 /** Quests skipped today: counted toward the week once the day isn't forgiven. */
                 val skippedToday = ArrayList<Long>()
 
+                /** N-a-week sessions lost tonight: such a day can't be perfect. */
+                var paceLosses = 0
                 if (date.dayOfWeek == DayOfWeek.MONDAY) {
                     weekCount.clear()
+                    weekSettled.clear()
+                    weekLost.clear()
                     weekReported.clear()
                     weekSkips.clear()
                 }
@@ -817,33 +860,56 @@ class Ledger private constructor(
                             val after = if (complete) before + 1 else before
                             weekCount[habit.id] = after
                             if (complete) streaks[habit.id] = streakBefore + 1
-                            if (open || progress > 0) {
-                                val daysLeft = DayOfWeek.SUNDAY.value - date.dayOfWeek.value + 1
-                                // A snooze only hides it for today: the week is judged on Sunday as always.
-                                val hidden = open && !complete && progress == 0 &&
-                                    markOf[habit.id to date]?.kind == MarkKind.SNOOZE
-                                record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
-                                    strict = false, weekDone = after, weekTarget = schedule.times,
-                                    snoozed = hidden, periodSlack = daysLeft > schedule.times - before))
-                            }
-                            // Sunday night: judge the week. (Counted today too, for tonight's projection.)
-                            if (date.dayOfWeek == DayOfWeek.SUNDAY && !habit.archived) {
-                                val activeFrom = maxOf(habit.createdOn, start)
-                                val pausedInWeek = (0L..6L).map { date.minusDays(it) }
-                                    .count { it in paused && !it.isBefore(activeFrom) }
-                                val quota = weeklyQuota(schedule.times, date, activeFrom, pausedInWeek)
-                                val short = (quota - after).coerceAtLeast(0)
-                                // The source was silent all week: the shortfall can't be judged.
-                                val silentWeek = rules.excuseMissingData && source != AutoSource.NONE &&
-                                    habit.id !in weekReported
-                                if (!silentWeek) judge(habit.id, quota)
-                                if (short > 0 && !silentWeek) {
-                                    miss(habit.id, short)
+                            // Judged on pace (see heatFor): the week's quota, prorated for a quest
+                            // that started mid-week and for pause days, against the open days left.
+                            val activeFrom = maxOf(habit.createdOn, start)
+                            val monday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                            val pausedInWeek = (0L..6L).map { monday.plusDays(it) }
+                                .count { it in paused && !it.isBefore(activeFrom) }
+                            val quota = weeklyQuota(schedule.times, date, activeFrom, pausedInWeek)
+                            val daysAfter = (1L..DayOfWeek.SUNDAY.value - date.dayOfWeek.value.toLong())
+                                .count { date.plusDays(it) !in paused }
+                            val lostBefore = weekLost[habit.id] ?: 0
+                            // What today asks: sessions still owed, not done and not already lost.
+                            val needed = (quota - before - lostBefore).coerceAtLeast(0)
+                            val lostNow = if (habit.archived || pausedDay) lostBefore
+                                else paceLost(quota, after, daysAfter).coerceAtLeast(lostBefore)
+                            // The source has said nothing yet this week: a loss waits for it (it
+                            // catches up the first day it speaks), and a week silent all through is
+                            // never judged short.
+                            val silent = rules.excuseMissingData && source != AutoSource.NONE &&
+                                habit.id !in weekReported
+                            if (!habit.archived) {
+                                var settled = weekSettled[habit.id] ?: 0
+                                // A session done is judged the day it's done, up to the week's quota.
+                                if (complete && settled < quota) {
+                                    judge(habit.id, 1)
+                                    settled++
+                                }
+                                val newlyLost = if (silent) 0
+                                    else (lostNow - lostBefore).coerceAtMost(quota - settled).coerceAtLeast(0)
+                                if (newlyLost > 0) {
+                                    judge(habit.id, newlyLost)
+                                    miss(habit.id, newlyLost)
+                                    settled += newlyLost
+                                    weekLost[habit.id] = lostBefore + newlyLost
+                                    paceLosses += newlyLost
+                                    // The week can't be met any more: the streak breaks tonight.
                                     if (dayOver) {
                                         breaks += habit.id to (streaks[habit.id] ?: 0)
                                         streaks[habit.id] = 0
                                     }
                                 }
+                                weekSettled[habit.id] = settled
+                            }
+                            if (open || progress > 0) {
+                                // A snooze only hides it for today: tonight's loss, if any, still lands.
+                                val hidden = open && !complete && progress == 0 &&
+                                    markOf[habit.id to date]?.kind == MarkKind.SNOOZE
+                                val slack = needed <= daysAfter
+                                record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
+                                    strict = open && !slack && !silent, weekDone = after, weekTarget = schedule.times,
+                                    snoozed = hidden, periodSlack = slack, weekLost = weekLost[habit.id] ?: 0))
                             }
                         }
 
@@ -1064,7 +1130,9 @@ class Ledger private constructor(
                 }
 
                 val judged = rows.filter { it.due && it.strict }
-                val perfect = !pausedDay && judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped } && daySnoozes == 0
+                // A day that loses an N-a-week session isn't perfect, even with every row done.
+                val perfect = !pausedDay && judged.isNotEmpty() && judged.all { it.complete } && rows.none { it.skipped } &&
+                    daySnoozes == 0 && paceLosses == 0
                 // Targets are measures: judged hit or missed for the record, never paid. Days before
                 // tracking started don't count. A smart target's goal for the day comes from its
                 // settings and the health history, so a replay gives each day the goal it had.

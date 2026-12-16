@@ -80,9 +80,10 @@ class DecayTest {
 
     @Test fun `a day with nothing judged earns and loses nothing`() {
         val weekly = Habit(1, "w", "•", Schedule.TimesPerWeek(3), createdOn = mon)
+        // A session done Tuesday counts Tuesday; Wednesday, with the week still on pace, has nothing judged.
         val l = ledger(listOf(weekly), done(1L..1L, tue), today = thu)
-        assertNull(l.day(tue)!!.doneShare)
-        assertEquals(0L, l.day(tue)!!.xp)
+        assertNull(l.day(wed)!!.doneShare)
+        assertEquals(0L, l.day(wed)!!.xp)
         assertEquals(0L, l.day(wed)!!.xpLost)
     }
 
