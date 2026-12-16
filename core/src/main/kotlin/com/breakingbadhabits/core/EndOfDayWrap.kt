@@ -56,13 +56,10 @@ object EndOfDayWrap {
 
     /**
      * The deck: open quests in Today's order, each with the swipes it allows. Quests with none are
-     * left out. A quest that covers another ([Habit.coveredBy]) is dealt first, so swiping it done
+     * left out. A quest that covers another ([Habit.coveredBy]) is dealt before it ([CoverOrder]), so swiping it done
      * can take the covered one (push-ups after a workout) off the deck before it comes up.
      */
-    fun deck(rows: List<HabitDay>): List<WrapCard> = rows.filter(::isOpen).let { open ->
-        val coverers = open.flatMap { it.habit.coveredBy }.toSet()
-        open.sortedBy { if (it.habit.id in coverers) 0 else 1 }
-    }.map { row ->
+    fun deck(rows: List<HabitDay>): List<WrapCard> = CoverOrder.parentsFirst(rows.filter(::isOpen)) { it.habit }.map { row ->
         val untouched = row.progress == 0
         WrapCard(
             row = row,

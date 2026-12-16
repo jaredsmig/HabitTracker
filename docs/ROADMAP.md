@@ -220,8 +220,8 @@ at a time.
   or shown with them); shown greyed at the bottom with "○ not needed · Workout done" and an ⓘ. Being covered doesn't cover
   anything else. A skip or snooze set that day is ignored; a snooze carried in from yesterday, or
   a set-day quest's open make-up day, is still owed. Two quests that cover each other and are
-  both done both count as done. Archiving the covering quest keeps its past covered days. The wrap deals covering quests first and passes over covered ones once they're
-  done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core
+  both done both count as done. Archiving the covering quest keeps its past covered days. A covering quest sits just above the first quest it covers, on Today and in
+  the wrap (core `CoverOrder`), and the wrap passes over covered ones once they're done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core
   `Habit.coveredBy`, `HabitDay.coveredBy`).
 
 ## How features arrive from here
