@@ -96,6 +96,10 @@ data class EditForm(
     val suppName: String = "",
     /** Lift quests only: the routine a workout must come from; null means any workout. */
     val liftRoutine: Long? = null,
+    /** Daily and set-day quests: not needed on a workout day (core Habit.offWorkout). */
+    val offWorkout: Boolean = false,
+    /** With [offWorkout]: the quest whose check-off also counts as a workout. */
+    val workoutQuestId: Long? = null,
     val createdOn: LocalDate = GameClock.today(),
     val sortOrder: Int = 0,
     /** Until done only: the day it must be done by; null for none. */
@@ -148,6 +152,11 @@ class EditHabitViewModel @Inject constructor(
     /** Lift routines to pick from for a "Workout logged" quest, as (id, name). */
     val liftRoutines: StateFlow<List<Pair<Long, String>>> =
         lift.routines.map { rs -> rs.map { it.id to it.name } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Other quests, as (id, label), to pick the workout quest from. */
+    val otherQuests: StateFlow<List<Pair<Long, String>>> =
+        repo.state.map { s -> s.habits.filter { !it.archived && it.id != id }.map { it.id to "${it.emoji} ${it.name}" } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** YNAB budget accounts to pick from for a reconcile quest (names stay on the phone). */
     val ynabAccounts: StateFlow<List<YnabAccount>> =
@@ -220,6 +229,8 @@ class EditHabitViewModel @Inject constructor(
                 reconAccounts = (h.autoRule as? AutoRule.BudgetReconciled)?.accounts.orEmpty(),
                 ynabHandFrom = (h.autoRule as? AutoRule.BudgetClean)?.handFrom,
                 liftRoutine = (h.autoRule as? AutoRule.WorkoutLogged)?.routineId,
+                offWorkout = h.offWorkout,
+                workoutQuestId = h.workoutQuestId,
                 suppName = (h.autoRule as? AutoRule.SupplementLogged)?.nameContains.orEmpty(),
                 createdOn = h.createdOn,
                 sortOrder = h.sortOrder,
@@ -240,6 +251,7 @@ class EditHabitViewModel @Inject constructor(
             ScheduleKind.PER_WEEK -> Schedule.TimesPerWeek(f.timesPerWeek.coerceIn(1, 7))
             ScheduleKind.PER_MONTH -> Schedule.TimesPerMonth(f.timesPerMonth.coerceIn(1, 31))
         }
+        val coverable = f.scheduleKind == ScheduleKind.DAILY || f.scheduleKind == ScheduleKind.WEEKLY
         val auto = when (f.autoKind) {
             AutoKind.NONE -> AutoRule.None
             AutoKind.WEIGHT -> AutoRule.WeightLogged
@@ -270,6 +282,9 @@ class EditHabitViewModel @Inject constructor(
             handToo = f.handToo && auto != AutoRule.None && !auto.manual,
             // The gate needs an app to wait for.
             appGate = f.appGate && LinkSpec.decode(f.link) is LinkSpec.App,
+            // Only a daily or set-day quest can be covered by a workout.
+            offWorkout = f.offWorkout && coverable,
+            workoutQuestId = f.workoutQuestId?.takeIf { f.offWorkout && coverable && it != f.id },
         )
         viewModelScope.launch {
             repo.save(habit)

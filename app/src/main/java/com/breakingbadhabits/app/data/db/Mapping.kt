@@ -37,6 +37,8 @@ private fun HabitEntity.toHabit(rule: AutoRule) = Habit(
     link = link,
     handToo = HabitCodec.decodeHandToo(autoRule),
     appGate = HabitCodec.decodeAppGate(autoRule),
+    offWorkout = HabitCodec.decodeOffWorkout(autoRule),
+    workoutQuestId = HabitCodec.decodeWorkoutQuestId(autoRule),
     dueOn = dueOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
 )
 
@@ -47,7 +49,7 @@ fun Habit.toEntity() = HabitEntity(
     schedule = HabitCodec.encode(schedule),
     target = target,
     stat = stat.name,
-    autoRule = HabitCodec.encodeAuto(autoRule, handToo, appGate),
+    autoRule = HabitCodec.encodeAuto(autoRule, handToo, appGate, offWorkout, workoutQuestId),
     createdOn = createdOn.toString(),
     archived = archived,
     sortOrder = sortOrder,

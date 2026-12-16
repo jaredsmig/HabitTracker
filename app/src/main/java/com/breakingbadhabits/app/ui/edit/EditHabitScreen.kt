@@ -163,6 +163,37 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     onMinus = { vm.edit { it.copy(target = (it.target - 1).coerceAtLeast(1)) } },
                     onPlus = { vm.edit { it.copy(target = (it.target + 1).coerceAtMost(20)) } },
                 )
+                if (f.scheduleKind == ScheduleKind.DAILY || f.scheduleKind == ScheduleKind.WEEKLY) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LabelWithInfo(
+                            "Not needed on workout days",
+                            "On a day you work out, this one isn't needed: no XP, no heat, and the streak " +
+                                "keeps going. On other days it's due as usual.\n\n" +
+                                "A workout is a strength or calisthenics workout in Health Connect, a workout " +
+                                "finished in the Lift tab, or the workout quest you pick below checked off.",
+                            Modifier.weight(1f),
+                        )
+                        Switch(checked = f.offWorkout, onCheckedChange = { on -> vm.edit { it.copy(offWorkout = on) } })
+                    }
+                    if (f.offWorkout) {
+                        val quests by vm.otherQuests.collectAsStateWithLifecycle()
+                        HintLine("Workout quest (optional)", "Checking this quest off also counts as a workout.")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = f.workoutQuestId == null,
+                                onClick = { vm.edit { it.copy(workoutQuestId = null) } },
+                                label = { Text("None") },
+                            )
+                            quests.forEach { (qid, label) ->
+                                FilterChip(
+                                    selected = f.workoutQuestId == qid,
+                                    onClick = { vm.edit { it.copy(workoutQuestId = qid) } },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             SystemPanel(title = "AUTO-COMPLETE") {

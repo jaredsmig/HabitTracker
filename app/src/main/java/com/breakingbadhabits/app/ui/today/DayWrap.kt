@@ -136,6 +136,8 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val s = session ?: return
     var index by remember(s) { mutableStateOf(0) }
+    // The card on show: the first from [index] still open (a workout done can take push-ups off).
+    val shown = EndOfDayWrap.nextOpen(s.deck, index, ui.allRows)
     /** The card before the last one handled, and whether that one was an action (vs. Not now). */
     var undoTo by remember(s) { mutableStateOf<Int?>(null) }
     var undoAction by remember(s) { mutableStateOf(false) }
@@ -171,8 +173,8 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close", tint = Bbh.Muted) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Wrap up the day", style = BbhType.Title, color = Bbh.Text)
-                    if (index < s.deck.size) {
-                        Text("${index + 1} of ${s.deck.size}", style = BbhType.Caption, color = Bbh.Muted)
+                    if (shown < s.deck.size) {
+                        Text("${shown + 1} of ${s.deck.size}", style = BbhType.Caption, color = Bbh.Muted)
                     }
                 }
                 val back = undoTo
@@ -190,22 +192,22 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                         tint = if (back != null) Bbh.Text else Bbh.Muted.copy(alpha = .3f))
                 }
             }
-            if (index < s.deck.size) {
+            if (shown < s.deck.size) {
                 // Progress dots as a thin bar.
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Bbh.Surface2)) {
                     Box(
-                        Modifier.fillMaxWidth(index.toFloat() / s.deck.size).height(3.dp).clip(CircleShape)
+                        Modifier.fillMaxWidth(shown.toFloat() / s.deck.size).height(3.dp).clip(CircleShape)
                             .background(Bbh.Primary),
                     )
                 }
                 Spacer(Modifier.height(Space.lg))
-                val card = s.deck[index]
+                val card = s.deck[shown]
                 val row = ui.allRows.firstOrNull { it.habit.id == card.id } ?: card.row
-                val next = s.deck.getOrNull(index + 1)
+                val next = s.deck.getOrNull(EndOfDayWrap.nextOpen(s.deck, shown + 1, ui.allRows))
                 fun advance(acted: Boolean) {
-                    undoTo = index
+                    undoTo = shown
                     undoAction = acted
-                    index += 1
+                    index = shown + 1
                 }
                 fun act(t: Throw): Boolean = when (t) {
                     Throw.DONE -> vm.finish(row)
