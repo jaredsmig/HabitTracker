@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import com.breakingbadhabits.core.Habit
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -166,43 +168,27 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                 val others by vm.otherQuests.collectAsStateWithLifecycle()
                 val coverable = f.scheduleKind == ScheduleKind.DAILY || f.scheduleKind == ScheduleKind.WEEKLY
                 if (coverable && others.isNotEmpty()) {
-                    LabelWithInfo(
-                        "Not needed on days you finish",
-                        "Pick a quest (or a few). On a day any of them is done, this one isn't needed: " +
+                    QuestLinkRow(
+                        label = "Not needed on days you finish",
+                        info = "Pick a quest (or a few). On a day any of them is done, this one isn't needed: " +
                             "no XP, no heat, and the streak keeps going. Other days it's due as usual.\n\n" +
                             "Example: push-ups not needed on days you finish Workout. For a Health Connect " +
                             "workout to count, give that quest its auto-complete (and Also check off by hand).",
-                        Modifier.fillMaxWidth(),
+                        choices = others,
+                        selected = f.coveredBy,
+                        onChange = { ids -> vm.edit { it.copy(coveredBy = ids) } },
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        others.forEach { q ->
-                            val on = q.id in f.coveredBy
-                            FilterChip(
-                                selected = on,
-                                onClick = { vm.edit { it.copy(coveredBy = if (on) it.coveredBy - q.id else it.coveredBy + q.id) } },
-                                label = { Text("${q.emoji} ${q.name}") },
-                            )
-                        }
-                    }
                 }
                 val coverTargets = others.filter { it.schedule is Schedule.Daily || it.schedule is Schedule.Weekly }
                 if (coverTargets.isNotEmpty()) {
-                    LabelWithInfo(
-                        "Also covers",
-                        "The other way round: on a day this quest is done, the quests you pick here aren't " +
+                    QuestLinkRow(
+                        label = "Also covers",
+                        info = "The other way round: on a day this quest is done, the quests you pick here aren't " +
                             "needed. Same as setting \"Not needed on days you finish\" on each of them.",
-                        Modifier.fillMaxWidth(),
+                        choices = coverTargets,
+                        selected = f.covers,
+                        onChange = { ids -> vm.edit { it.copy(covers = ids) } },
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        coverTargets.forEach { q ->
-                            val on = q.id in f.covers
-                            FilterChip(
-                                selected = on,
-                                onClick = { vm.edit { it.copy(covers = if (on) it.covers - q.id else it.covers + q.id) } },
-                                label = { Text("${q.emoji} ${q.name}") },
-                            )
-                        }
-                    }
                 }
             }
 
@@ -445,5 +431,54 @@ private fun AppGateSwitch(f: EditForm, vm: EditHabitViewModel) {
     if (f.appGate && !access) {
         HintLine("Needs Usage access", "Turn on Usage access for Breaking Bad Habits in Android settings, " +
             "then come back. Until then this quest checks off as usual.")
+    }
+}
+
+/**
+ * One quiet line for linking quests ("Not needed on days you finish", "Also covers"): the label
+ * and what's picked. Tapping opens a checklist, so the edit page doesn't list every quest.
+ */
+@Composable
+private fun QuestLinkRow(
+    label: String,
+    info: String,
+    choices: List<Habit>,
+    selected: Set<Long>,
+    onChange: (Set<Long>) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val picked = choices.filter { it.id in selected }
+    val summary = when (picked.size) {
+        0 -> "None"
+        1, 2 -> picked.joinToString(", ") { it.name }
+        else -> "${picked.size} quests"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LabelWithInfo(label, info, Modifier.weight(1f))
+        TextButton(onClick = { open = true }) { Text("$summary ›", maxLines = 1) }
+    }
+    if (open) {
+        var draft by remember { mutableStateOf(selected) }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(label) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(choices, key = { it.id }) { q ->
+                        val on = q.id in draft
+                        Row(
+                            Modifier.fillMaxWidth().clickable { draft = if (on) draft - q.id else draft + q.id },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = on, onCheckedChange = { draft = if (on) draft - q.id else draft + q.id })
+                            Text("${q.emoji} ${q.name}", maxLines = 1)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { onChange(draft); open = false }) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            containerColor = Bbh.Surface1,
+        )
     }
 }
