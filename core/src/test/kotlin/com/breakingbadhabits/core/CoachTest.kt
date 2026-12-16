@@ -70,6 +70,20 @@ class CoachTest {
         assertTrue(96L in ids) // floor press instead
     }
 
+    @Test fun `owning dumbbells never rotates onto bodyweight lifts`() {
+        val noBench = home.copy(gear = emptySet())
+        for (block in 0..5) {
+            val lifts = Coach.liftsFor(noBench, block).flatten().map { it.first }
+            assertTrue("block $block: ${lifts.map { it.name }}", lifts.none { it.equipment == Equipment.BODYWEIGHT })
+        }
+        assertFalse(Coach.weeks(home, emptyList(), monday)[0].days[0].warmUp.contains("bodyweight squat", ignoreCase = true))
+    }
+
+    @Test fun `bodyweight lifts come back when every gear lift is swapped out`() {
+        val noBench = home.copy(gear = emptySet(), avoid = setOf(57L, 62L))
+        assertEquals(Equipment.BODYWEIGHT, Coach.liftsFor(noBench, 0)[0][0].first.equipment)
+    }
+
     @Test fun `a lift that hurts is swapped for another of the same movement`() {
         val first = Coach.liftsFor(home, 0)[0][0]
         val swapped = Coach.liftsFor(home.copy(avoid = setOf(first.first.id)), 0)[0][0]

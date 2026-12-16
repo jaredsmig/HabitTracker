@@ -131,11 +131,17 @@ object Coach {
         Need.CABLES -> Gear.CABLES in setup.gear
     }
 
-    /** The lifts the coach may pick for [pattern] with this gear, best first, minus swapped-out ones. */
-    fun candidates(pattern: Pattern, setup: CoachSetup): List<LibraryExercise> =
-        catalog.getValue(pattern)
-            .filter { opt -> opt.id !in setup.avoid && opt.needs.all { has(setup, it) } }
-            .mapNotNull { byId[it.id] }
+    /**
+     * The lifts the coach may pick for [pattern] with this gear, best first, minus swapped-out
+     * ones. Lifts that need no gear at all (bodyweight squats, push-ups) are only a fallback for
+     * when nothing with gear fits, so owning dumbbells never rotates you onto them. Core is the
+     * exception: most ab exercises need no gear.
+     */
+    fun candidates(pattern: Pattern, setup: CoachSetup): List<LibraryExercise> {
+        val fits = catalog.getValue(pattern).filter { opt -> opt.id !in setup.avoid && opt.needs.all { has(setup, it) } }
+        val chosen = if (pattern == Pattern.CORE) fits else fits.filter { it.needs.isNotEmpty() }.ifEmpty { fits }
+        return chosen.mapNotNull { byId[it.id] }
+    }
 
     /** The rep range the coach uses for an exercise: core 12–20, everything else 8–12. */
     fun rangeFor(exercise: LibraryExercise): RepRange = if (exercise.muscle == MuscleGroup.CORE) CORE else MAIN
@@ -270,7 +276,7 @@ object Coach {
     }
 
     private fun warmUp(first: PlanLift?): String =
-        "5 min: march or jog in place, arm circles, hip hinges, bodyweight squats." +
+        "5 min easy: march or jog in place, arm circles, hip circles." +
             (first?.let { " Then 1 light set of ${it.exercise.name}." } ?: "")
 
     private val finishers = listOf("burpees", "jumping jacks", "mountain climbers", "high knees")

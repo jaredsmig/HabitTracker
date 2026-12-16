@@ -84,7 +84,7 @@ at a time.
   "how" sit behind a small ⓘ that opens on tap. Errors stay visible. The Game guide keeps its full
   text.
 - Lift coach (approved, Dec 2026): nothing about the plan is stored but the setup (gear, days,
-  length, lifts swapped out for pain; DataStore and snapshots); the weeks are worked out again
+  length, lifts swapped out; DataStore and snapshots); the weeks are worked out again
   from it and the logged workouts (core `Coach`). Each set can log reps left in the tank (RIR,
   0 to 4+), and a coach workout keeps its plan day letter (database v16). Progression (core
   `Progression`): way too hard (3+ reps under the range) drops to the owned weight the e1RM
@@ -92,8 +92,9 @@ at a time.
   rest of that lift's sets right away; a bit too hard (1–2 under, or 0 left below the top) holds
   the weight, twice drops one step, on the lightest cuts a set; every set at the top with 3+ left
   jumps to the next owned weight (also offered mid-workout); at the top with 1–2 left holds, twice
-  moves up; in range adds 2, 1 or 0 reps per set by what was left (blank counts as 1–2). Pain
-  swaps the lift, never progressed through. A week with missed days is repeated. Deload every
+  moves up; in range adds 2, 1 or 0 reps per set by what was left (blank counts as 1–2). Any
+  lift can be swapped (always for pain, never progressed through). No-gear lifts (bodyweight
+  squats, push-ups) are only picked when nothing with gear fits. A week with missed days is repeated. Deload every
   5th week (same weight, half the sets), or early when 2+ lifts stall. Dumbbells are per
   dumbbell. No XP, heat or quest rules change.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs

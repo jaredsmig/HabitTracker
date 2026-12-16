@@ -177,6 +177,7 @@ fun CoachCard(onPlan: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Unit, vm
             }
             OutlinedButton(onClick = onPlan, modifier = Modifier.weight(1f).height(Space.touch)) { Text("See plan") }
         }
+        TextButton(onClick = onSetup, modifier = Modifier.fillMaxWidth()) { Text("Edit equipment, days or length") }
     }
 }
 
@@ -198,6 +199,14 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
             verticalArrangement = Arrangement.spacedBy(Space.stack),
         ) {
+            item(key = "setup") {
+                OutlinedButton(onClick = onSetup, modifier = Modifier.fillMaxWidth().height(Space.touch)) {
+                    Icon(Icons.Filled.Settings, null)
+                    Text("  Edit equipment, days or length")
+                }
+                Text("The plan is rebuilt from your setup and what you log, so a change shows here right away. Tap ⋮ on a lift to swap it.",
+                    style = BbhType.Caption, color = Bbh.Muted)
+            }
             ui.weeks.forEachIndexed { i, week ->
                 item(key = "week-$i") {
                     SectionLabel(
@@ -227,7 +236,7 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
         AlertDialog(
             onDismissRequest = { swapping = null },
             title = { Text("Swap ${lift.exercise.name}?") },
-            text = { Text("For pain, not boredom: the coach won't plan it again and picks another ${lift.pattern.label.lowercase()} lift for your gear. You can bring it back in setup.") },
+            text = { Text("The coach won't plan it again and picks another ${lift.pattern.label.lowercase()} lift for your gear. If it hurts, this is also the way out: never push through pain. You can bring it back in setup.") },
             confirmButton = { TextButton(onClick = { vm.swap(lift.exercise.id); swapping = null }) { Text("Swap it") } },
             dismissButton = { TextButton(onClick = { swapping = null }) { Text("Cancel") } },
             containerColor = Bbh.Surface1,
@@ -279,7 +288,7 @@ private fun LiftLine(lift: PlanLift, showTarget: Boolean, onSwap: (PlanLift) -> 
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Lift options", tint = Bbh.Muted) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("It hurts: swap it") }, onClick = { menu = false; onSwap(lift) })
+                DropdownMenuItem(text = { Text("Swap for another lift") }, onClick = { menu = false; onSwap(lift) })
             }
         }
     }
@@ -304,7 +313,7 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
     var other by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Coach setup", onBack = onDone)
+        ScreenHeader("Coach setup", subtitle = "Saving rebuilds the plan. Your logged workouts stay.", onBack = onDone)
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
@@ -373,7 +382,7 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
             }
             if (avoid.isNotEmpty()) {
                 item {
-                    SectionLabel("Swapped out for pain")
+                    SectionLabel("Lifts you swapped out")
                     val names = com.breakingbadhabits.core.ExerciseLibrary.all.associateBy { it.id }
                     avoid.sorted().forEach { id ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
