@@ -74,7 +74,7 @@ fun DemoFigure(demo: Demo, pose: Pose, equipment: Equipment?, modifier: Modifier
             drawLine(color, at(a), at(b), strokeWidth = w * s, cap = StrokeCap.Round)
 
         // Floor and furniture.
-        cap(Pt(0f, ExerciseDemos.FLOOR + 1f), Pt(100f, ExerciseDemos.FLOOR + 1f), Furniture, 1.2f)
+        cap(Pt(0f, ExerciseDemos.FLOOR + 1f), Pt(100f, ExerciseDemos.FLOOR + 1f), 1.2f, Furniture)
         demo.props.forEach { p -> p.parts.forEach { b -> cap(Pt(b.x0, b.y0), Pt(b.x1, b.y1), b.width, Furniture) } }
 
         val j = ExerciseDemos.joints(pose)
