@@ -51,8 +51,15 @@ object EndOfDayWrap {
     fun isOpen(row: HabitDay): Boolean =
         row.due && !(row.complete || row.notOwed || row.putAway || row.skipped || row.snoozed || row.excused)
 
-    /** The deck: open quests in Today's order, each with the swipes it allows. Quests with none are left out. */
-    fun deck(rows: List<HabitDay>): List<WrapCard> = rows.filter(::isOpen).map { row ->
+    /**
+     * The deck: open quests in Today's order, each with the swipes it allows. Quests with none are
+     * left out. A workout quest another quest counts on ([Habit.workoutQuestId]) is dealt first, so
+     * swiping it done can take push-ups off the deck before they come up.
+     */
+    fun deck(rows: List<HabitDay>): List<WrapCard> = rows.filter(::isOpen).let { open ->
+        val workouts = open.filter { it.habit.offWorkout }.mapNotNull { it.habit.workoutQuestId }.toSet()
+        open.sortedBy { if (it.habit.id in workouts) 0 else 1 }
+    }.map { row ->
         val untouched = row.progress == 0
         WrapCard(
             row = row,
@@ -61,6 +68,22 @@ object EndOfDayWrap {
             canSnooze = untouched && row.canSnooze,
         )
     }.filter { it.canDone || it.canSkip || it.canSnooze }
+
+    /**
+     * The first card from [from] on that still needs a decision, read from the [live] rows (a
+     * card whose quest isn't open any more, like push-ups after a workout, is passed over).
+     * [deck]'s size when none is left.
+     */
+    fun nextOpen(deck: List<WrapCard>, from: Int, live: List<HabitDay>): Int {
+        val byId = live.associateBy { it.habit.id }
+        var i = from.coerceAtLeast(0)
+        while (i < deck.size) {
+            val row = byId[deck[i].id]
+            if (row == null || isOpen(row)) return i
+            i++
+        }
+        return deck.size
+    }
 
     private fun rowOn(l: Ledger, date: LocalDate, id: Long): HabitDay? =
         l.day(date)?.habits?.firstOrNull { it.habit.id == id }

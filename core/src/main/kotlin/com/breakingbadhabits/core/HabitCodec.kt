@@ -64,15 +64,36 @@ object HabitCodec {
      * The auto rule as stored, with the by-hand switch and the app gate ([Habit.appGate]) riding
      * along (no schema change needed): `steps:8000+hand+app`.
      */
-    fun encodeAuto(rule: AutoRule, handToo: Boolean, appGate: Boolean = false): String =
-        encode(rule) + (if (handToo && rule != AutoRule.None) HAND_TOO else "") + (if (appGate) APP_GATE else "")
+    fun encodeAuto(
+        rule: AutoRule,
+        handToo: Boolean,
+        appGate: Boolean = false,
+        offWorkout: Boolean = false,
+        workoutQuestId: Long? = null,
+    ): String =
+        encode(rule) + (if (handToo && rule != AutoRule.None) HAND_TOO else "") + (if (appGate) APP_GATE else "") +
+            (if (offWorkout) OFF_WORK + (workoutQuestId?.let { ":$it" } ?: "") else "")
 
-    fun decodeHandToo(code: String): Boolean = code.trim().removeSuffix(APP_GATE).endsWith(HAND_TOO)
+    /**
+     * Suffix meaning "not needed on workout days" ([Habit.offWorkout]), always last:
+     * `+offwork` or `+offwork:12` (12 being the workout quest, [Habit.workoutQuestId]).
+     */
+    private const val OFF_WORK = "+offwork"
+    private val OFF_WORK_TAIL = Regex("""\+offwork(:[^+]*)?$""")
 
-    fun decodeAppGate(code: String): Boolean = code.trim().endsWith(APP_GATE)
+    private fun stripOffWork(code: String): String = code.trim().replace(OFF_WORK_TAIL, "")
+
+    fun decodeHandToo(code: String): Boolean = stripOffWork(code).removeSuffix(APP_GATE).endsWith(HAND_TOO)
+
+    fun decodeAppGate(code: String): Boolean = stripOffWork(code).endsWith(APP_GATE)
+
+    fun decodeOffWorkout(code: String): Boolean = OFF_WORK_TAIL.containsMatchIn(code.trim())
+
+    fun decodeWorkoutQuestId(code: String): Long? =
+        OFF_WORK_TAIL.find(code.trim())?.groupValues?.get(1)?.removePrefix(":")?.toLongOrNull()?.takeIf { it > 0 }
 
     fun decodeAutoRule(code: String): AutoRule {
-        val c = code.trim().removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
+        val c = stripOffWork(code).removeSuffix(APP_GATE).removeSuffix(HAND_TOO)
         val arg = c.substringAfter(':', "")
         return when (c.substringBefore(':')) {
             "weight" -> AutoRule.WeightLogged
