@@ -378,7 +378,7 @@ fun TodayScreen(
                             canSkip = canSkip,
                             canSnooze = canSnooze,
                             skipHeat = skipHeat,
-                            period = row.period.takeIf { row.periodQuest },
+                            period = row.period.takeIf { row.paysAtPeriodEnd },
                             preview = { vm.preview(row, canCheck, canSkip, canSnooze) },
                             onCheck = { vm.tap(row) },
                             onSkip = { vm.mark(row, MarkKind.SKIP) },

@@ -23,9 +23,9 @@ data class QuestLine(
     val heat: Double,
     /** Its misses were taken by a shield: no heat for them. */
     val shielded: Boolean = false,
-    /** Done on a day that doesn't pay it: an N-a-week or N-a-month quest pays when its period is judged. */
+    /** Done on a day that doesn't pay it: an N-a-month quest pays when its month is judged. */
     val paysLater: Boolean = false,
-    /** An N-a-week or N-a-month quest paid tonight for its whole week or month. */
+    /** An N-a-month quest paid tonight for its whole month. */
     val forPeriod: Boolean = false,
 )
 
@@ -108,8 +108,8 @@ data class DayBreakdown(
                     xpMissed = unpaid * xpEach,
                     heat = (missThirds + skipThirds) * heatPerThird,
                     shielded = shielded,
-                    paysLater = state == QuestDayState.DONE && row.xp == 0L && row.weekTarget != null,
-                    forPeriod = row.weekTarget != null && row.xp > 0L,
+                    paysLater = state == QuestDayState.DONE && row.xp == 0L && row.paysAtPeriodEnd,
+                    forPeriod = row.paysAtPeriodEnd && row.xp > 0L,
                 )
             }.toMutableList()
             // An N-a-week (or month) quest whose sessions were all done earlier is judged and paid

@@ -223,6 +223,18 @@ at a time.
   both done both count as done. Archiving the covering quest keeps its past covered days. A covering quest sits just above the first quest it covers, on Today and in
   the wrap (core `CoverOrder`), and the wrap passes over covered ones once they're done. Stored on the covered quest's rule string (`+coveredby:2,5`), no database change (core
   `Habit.coveredBy`, `HabitDay.coveredBy`).
+- N-a-week quests judged on pace (approved, Dec 2026): every quest is worth the same in a day's
+  count. A session done counts (and pays) on the day it's done, up to the week's quota. At the
+  end of each day, sessions still owed that the open days left in the week (pause days not
+  counted, one session a day) can no longer fit are lost: each is one judged quest and one miss
+  that night. Three a week with none done misses one each on Friday, Saturday and Sunday; once a
+  week can only be lost on Sunday. A week's totals are the same as judging it all on Sunday. The
+  streak resets the night the first session is lost; sessions after that start the new streak.
+  A day that loses a session isn't perfect. On Today, the last-chance day reads "do today or lose
+  one", counts toward a perfect day, and can't be snoozed. Health Connect silence: a loss waits
+  until the source has sent something that week, and a week silent all through is never judged
+  short. N-a-month quests are unchanged (judged on the month's last night). Nothing new stored
+  (core `Ledger.paceLost`, `HabitDay.mustToday`, `HabitDay.weekLost`).
 
 ## How features arrive from here
 

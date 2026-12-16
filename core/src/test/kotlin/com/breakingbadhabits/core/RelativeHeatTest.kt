@@ -163,15 +163,17 @@ class RelativeHeatTest {
         assertEquals(40, ledger(listOf(h), today = tue.plusDays(7)).pendingHeat)
     }
 
-    @Test fun `pending heat counts a week judged tonight`() {
+    @Test fun `pending heat counts a session lost tonight`() {
         val sundayOnly = habit(1, Schedule.Weekly(setOf(DayOfWeek.SUNDAY)))
         val flex = habit(2, Schedule.TimesPerWeek(3))
         val habits = listOf(sundayOnly, flex)
         val checkins = listOf(Checkin(2, mon, 1))
-        // Sunday: one Sunday quest plus three sessions of the week judged; one session done.
+        // One session done Monday; the second was lost Saturday night (+40, the only quest judged).
+        // Sunday: the Sunday quest and the third session, both undone: 40 more tonight.
         val l = ledger(habits, checkins, today = sun)
-        assertEquals(30, l.pendingHeat)
-        assertEquals(30, ledger(habits, checkins, today = sun.plusDays(1)).heat)
+        assertEquals(40, l.heat)
+        assertEquals(40, l.pendingHeat)
+        assertEquals(80, ledger(habits, checkins, today = sun.plusDays(1)).heat)
     }
 
     @Test fun `a banked shield shows nothing pending, and takes it at midnight`() {

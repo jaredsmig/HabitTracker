@@ -40,12 +40,14 @@ class ScheduleKindsTest {
         assertTrue(l.day(mon)!!.perfect)
     }
 
-    @Test fun `a week that ends short is judged on sunday night`() {
+    @Test fun `a week that ends short loses its sessions on pace`() {
         val flex = habit(1, Schedule.TimesPerWeek(3))
         val l = ledger(listOf(flex), listOf(Checkin(1, mon, 1)), today = sun.plusDays(1))
-        // One session of three: two of the three judged on Sunday night are misses, 40 × 2/3.
-        // (The active Monday cooled 5 off nothing.)
-        assertEquals(27, l.heat)
+        // One session of three: Monday's counts that day. The second is lost Saturday night and
+        // the third Sunday night, each the only quest judged that day: 40 each.
+        assertEquals(1, l.day(sun.minusDays(1))!!.heatMisses)
+        assertEquals(1, l.day(sun)!!.heatMisses)
+        assertEquals(80, l.heat)
         assertEquals(0, l.streaks[1L])
     }
 

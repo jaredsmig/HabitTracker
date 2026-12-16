@@ -130,11 +130,13 @@ class ForgivingHeatTest {
         val h = habit(1, Schedule.TimesPerWeek(3), AutoRule.Exercise(setOf(ExerciseKind.YOGA)))
         val nextMon = mon.plusDays(7)
         assertEquals(0, ledger(listOf(h), today = nextMon).heat)
-        // One day of data, no yoga: the week is judged, three sessions short of three.
+        // One day of data, no yoga: the week is judged, three sessions short of three, lost on
+        // pace Friday, Saturday and Sunday nights: three blank days, each less a day's fade.
         val health = mapOf(wed to HealthDay(wed, steps = 5_000))
         val judged = ledger(listOf(h), health = health, today = nextMon)
-        // A blank Sunday night (3 of 3 missed), less one day's fade (heat was zero until then).
-        assertEquals(blankDay, judged.heat)
+        assertEquals(1, judged.day(mon.plusDays(4))!!.heatMisses)
+        assertEquals(blankDay, ledger(listOf(h), health = health, today = mon.plusDays(5)).heat)
+        assertEquals(Ledger.HEAT_MAX, judged.heat)
     }
 
     // ------------------------------------------------------------------ pause
