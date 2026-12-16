@@ -8,6 +8,8 @@ import com.breakingbadhabits.app.data.db.RoutineEntity
 import com.breakingbadhabits.app.data.db.RoutineExerciseEntity
 import com.breakingbadhabits.app.data.db.WorkoutEntity
 import com.breakingbadhabits.app.data.db.WorkoutSetEntity
+import com.breakingbadhabits.core.CoachWorkout
+import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.ExerciseLibrary
 import com.breakingbadhabits.core.LiftDay
@@ -15,11 +17,13 @@ import com.breakingbadhabits.core.LiftSet
 import com.breakingbadhabits.core.LiftWorkout
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.MuscleGroup
+import com.breakingbadhabits.core.PlanDay
 import com.breakingbadhabits.core.SetKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -46,9 +50,17 @@ data class Routine(val entity: RoutineEntity, val items: List<RoutineExerciseEnt
 data class WorkoutRecord(val entity: WorkoutEntity, val sets: List<WorkoutSetEntity>) {
     val id: Long get() = entity.id
     fun toCore(): LiftWorkout = LiftWorkout(entity.id, entity.startedAt, entity.endedAt, entity.routineId, sets.map { it.toCore() })
+
+    /** As the coach reads it: the day it counts for (the day ends at [dayEndHour]) and its plan day. */
+    fun toCoach(dayEndHour: Int, zone: ZoneId = ZoneId.systemDefault()): CoachWorkout = CoachWorkout(
+        entity.startedAt,
+        DayEnd.dateOf(Instant.ofEpochMilli(entity.startedAt), zone, dayEndHour),
+        entity.coachDay,
+        sets.map { it.toCore() },
+    )
 }
 
-fun WorkoutSetEntity.toCore() = LiftSet(exerciseId, weight, reps, SetKind.of(kind), done, setIndex, position)
+fun WorkoutSetEntity.toCore() = LiftSet(exerciseId, weight, reps, SetKind.of(kind), done, setIndex, position, rir)
 
 fun ExerciseEntity.toExercise() =
     LiftExercise(id, name, MuscleGroup.of(muscleGroup), Equipment.of(equipment), isCustom)
@@ -127,6 +139,11 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
 
     val active: Flow<WorkoutEntity?> = dao.observeActive()
 
+    /** Finished workouts as the coach reads them (core Coach.weeks). */
+    val coachWorkouts: Flow<List<CoachWorkout>> = combine(workouts, GameClock.hour) { all, hour ->
+        all.filter { it.entity.endedAt != null && it.sets.any { s -> s.done } }.map { it.toCoach(hour) }
+    }
+
     /**
      * The per-day facts a "Workout logged" quest reads: finished workouts with a checked set, by
      * the day they started. Only changes when those do, so typing a weight doesn't replay the game.
@@ -154,6 +171,34 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
         if (sets.isNotEmpty()) dao.insertSets(sets)
         id
     }
+
+    /**
+     * Start a coach plan day: its lifts in order, each set filled in with the coach's weight and
+     * reps (change them to what you actually did before ticking). Like [startWorkout], an
+     * active workout wins.
+     */
+    suspend fun startCoachWorkout(day: PlanDay, weekNumber: Int, now: Long = System.currentTimeMillis()): Long = db.withTransaction {
+        dao.active()?.let { return@withTransaction it.id }
+        val id = dao.insertWorkout(
+            WorkoutEntity(name = "Coach · Week $weekNumber · Day ${day.letter}", startedAt = now, coachDay = day.letter)
+        )
+        val sets = day.all.flatMapIndexed { position, lift ->
+            lift.target.reps.mapIndexed { i, reps ->
+                WorkoutSetEntity(
+                    workoutId = id, exerciseId = lift.exercise.id, position = position, setIndex = i,
+                    weight = lift.target.weight ?: 0.0, reps = reps,
+                )
+            }
+        }
+        if (sets.isNotEmpty()) dao.insertSets(sets)
+        id
+    }
+
+    suspend fun setRir(setId: Long, rir: Int?) = dao.setRir(setId, rir?.coerceIn(0, 4))
+
+    /** The coach's in-workout change: [weight] for the sets of the lift at [position] not ticked yet. */
+    suspend fun setOpenWeights(workoutId: Long, position: Int, weight: Double) =
+        dao.setOpenWeights(workoutId, position, weight.coerceIn(0.0, 9999.0))
 
     suspend fun set(id: Long): WorkoutSetEntity? = dao.set(id)
 

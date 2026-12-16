@@ -1,0 +1,392 @@
+package com.breakingbadhabits.app.ui.lift
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.breakingbadhabits.app.data.lift.LiftRepository
+import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.app.ui.components.BbhCard
+import com.breakingbadhabits.app.ui.components.ScreenHeader
+import com.breakingbadhabits.app.ui.components.SectionLabel
+import com.breakingbadhabits.app.ui.components.SystemPanel
+import com.breakingbadhabits.app.ui.theme.Bbh
+import com.breakingbadhabits.app.ui.theme.BbhType
+import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.app.util.GameClock
+import com.breakingbadhabits.core.Coach
+import com.breakingbadhabits.core.CoachSetup
+import com.breakingbadhabits.core.Equipment
+import com.breakingbadhabits.core.Gear
+import com.breakingbadhabits.core.Lifting
+import com.breakingbadhabits.core.PlanDay
+import com.breakingbadhabits.core.PlanLift
+import com.breakingbadhabits.core.PlanWeek
+import com.breakingbadhabits.core.Verdict
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class CoachUi(
+    val loaded: Boolean = false,
+    val setup: CoachSetup? = null,
+    /** This week, then next. Empty before setup. */
+    val weeks: List<PlanWeek> = emptyList(),
+    val workoutGoing: Boolean = false,
+)
+
+/** The coach's plan, worked out from the setup and the logged workouts (core Coach). */
+@HiltViewModel
+class CoachViewModel @Inject constructor(
+    private val repo: LiftRepository,
+    private val settings: SettingsRepository,
+) : ViewModel() {
+    init {
+        viewModelScope.launch { repo.ensureLibrary() }
+    }
+
+    val ui: StateFlow<CoachUi> = combine(settings.coachSetup, repo.coachWorkouts, repo.active, GameClock.hour) { setup, workouts, active, _ ->
+        CoachUi(
+            loaded = true,
+            setup = setup,
+            weeks = setup?.let { Coach.weeks(it, workouts, GameClock.today()) }.orEmpty(),
+            workoutGoing = active != null,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoachUi())
+
+    fun start(day: PlanDay, week: PlanWeek, then: () -> Unit) {
+        viewModelScope.launch {
+            repo.startCoachWorkout(day, week.number)
+            then()
+        }
+    }
+
+    /** The lift hurts: never plan it again; the next lift of the same movement takes its place. */
+    fun swap(exerciseId: Long) {
+        viewModelScope.launch {
+            val setup = settings.coachSetup.first() ?: return@launch
+            settings.setCoachSetup(setup.copy(avoid = setup.avoid + exerciseId))
+        }
+    }
+
+    fun save(setup: CoachSetup, then: () -> Unit) {
+        viewModelScope.launch {
+            settings.setCoachSetup(setup)
+            then()
+        }
+    }
+}
+
+/** "35 lb each × 10, 10, 9" or "3 × 10" for the plan. */
+fun targetText(lift: PlanLift): String {
+    val t = lift.target
+    val reps = if (t.reps.distinct().size == 1) "${t.sets} × ${t.reps.first()}" else t.reps.joinToString(", ")
+    val w = t.weight
+    return when {
+        w == null && t.verdict == Verdict.NEW && lift.exercise.equipment != Equipment.BODYWEIGHT ->
+            "$reps · pick a weight"
+        w == null || w <= 0 -> "$reps reps"
+        else -> "${Lifting.formatWeight(w)} lb${if (lift.exercise.equipment == Equipment.DUMBBELL) " each" else ""} · $reps"
+    }
+}
+
+/** The Coach card at the top of the Lift tab: the next day to do, or the way to set it up. */
+@Composable
+fun CoachCard(onPlan: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    if (!ui.loaded) return
+    val week = ui.weeks.firstOrNull()
+    if (ui.setup == null || week == null) {
+        SystemPanel(Modifier.fillMaxWidth(), title = "COACH", accent = Bbh.Primary) {
+            Text("Plans your week from what you log, and tells you the weight and reps for next time.",
+                style = BbhType.BodySmall, color = Bbh.Muted)
+            Button(onClick = onSetup, modifier = Modifier.fillMaxWidth().height(Space.touch)) {
+                Text("Set up your coach", fontWeight = FontWeight.Bold)
+            }
+        }
+        return
+    }
+    val next = week.nextDay
+    SystemPanel(Modifier.fillMaxWidth(), title = "COACH · ${weekTitle(week)}", accent = Bbh.Primary) {
+        Text(
+            week.days.joinToString("   ") { (if (it.done) "✓ " else "") + "Day ${it.letter}" },
+            style = BbhType.BodySmall, color = Bbh.Muted,
+        )
+        if (next == null) {
+            Text("Week done. Next week's plan is ready on Monday.", style = BbhType.Body, color = Bbh.Text)
+        } else {
+            Text("Next: Day ${next.letter}", style = BbhType.Title, color = Bbh.Text)
+            next.lifts.forEach { lift ->
+                Text("${lift.exercise.name}: ${targetText(lift)}", style = BbhType.BodySmall, color = Bbh.Text)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            if (next != null) {
+                Button(
+                    onClick = { vm.start(next, week, onWorkout) },
+                    enabled = !ui.workoutGoing,
+                    modifier = Modifier.weight(1f).height(Space.touch),
+                ) { Text("Start Day ${next.letter}") }
+            }
+            OutlinedButton(onClick = onPlan, modifier = Modifier.weight(1f).height(Space.touch)) { Text("See plan") }
+        }
+    }
+}
+
+private fun weekTitle(week: PlanWeek): String =
+    if (week.deload) "WEEK ${week.number} · DELOAD" else "WEEK ${week.number} · ${week.weekInBlock} OF ${Coach.WORK_WEEKS}"
+
+/** This week and next, day by day. */
+@Composable
+fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    var swapping by remember { mutableStateOf<PlanLift?>(null) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Coach", onBack = onBack) {
+            IconButton(onClick = onSetup) { Icon(Icons.Filled.Settings, "Coach setup", tint = Bbh.Muted) }
+        }
+        if (!ui.loaded) return@Column
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.stack),
+        ) {
+            ui.weeks.forEachIndexed { i, week ->
+                item(key = "week-$i") {
+                    SectionLabel(
+                        (if (i == 0) "This week · " else "Next week · ") + weekTitle(week).lowercase()
+                            .replaceFirstChar { it.uppercase() },
+                    )
+                }
+                if (i == 0 && week.deload) {
+                    item(key = "deload") {
+                        Text("Deload: same weights, half the sets, easy reps. Lets you recover so the next block moves.",
+                            style = BbhType.BodySmall, color = Bbh.Muted)
+                    }
+                }
+                items(week.days, key = { "day-$i-${it.letter}" }) { day ->
+                    DayCard(
+                        day = day,
+                        current = i == 0,
+                        canStart = i == 0 && !day.done && !ui.workoutGoing,
+                        onStart = { vm.start(day, week, onWorkout) },
+                        onSwap = { swapping = it },
+                    )
+                }
+            }
+        }
+    }
+    swapping?.let { lift ->
+        AlertDialog(
+            onDismissRequest = { swapping = null },
+            title = { Text("Swap ${lift.exercise.name}?") },
+            text = { Text("For pain, not boredom: the coach won't plan it again and picks another ${lift.pattern.label.lowercase()} lift for your gear. You can bring it back in setup.") },
+            confirmButton = { TextButton(onClick = { vm.swap(lift.exercise.id); swapping = null }) { Text("Swap it") } },
+            dismissButton = { TextButton(onClick = { swapping = null }) { Text("Cancel") } },
+            containerColor = Bbh.Surface1,
+        )
+    }
+}
+
+@Composable
+private fun DayCard(day: PlanDay, current: Boolean, canStart: Boolean, onStart: () -> Unit, onSwap: (PlanLift) -> Unit) {
+    BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Day ${day.letter}", Modifier.weight(1f), style = BbhType.Title,
+                color = if (day.done) Bbh.Success else Bbh.Text)
+            if (day.done) Text("✓ Done", style = BbhType.Caption, color = Bbh.Success)
+        }
+        Block("Warm-up", day.warmUp)
+        day.lifts.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
+        Text("Rest ${day.restSeconds} s between sets.", style = BbhType.Caption, color = Bbh.Muted)
+        Block("Cardio finisher", day.cardio)
+        day.core.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
+        Block("Cool-down", day.stretch)
+        if (canStart) {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(Space.touch)) { Text("Start Day ${day.letter}") }
+        }
+    }
+}
+
+@Composable
+private fun Block(title: String, text: String) {
+    Column {
+        Text(title, style = BbhType.Caption, color = Bbh.Primary)
+        Text(text, style = BbhType.BodySmall, color = Bbh.Muted)
+    }
+}
+
+@Composable
+private fun LiftLine(lift: PlanLift, showTarget: Boolean, onSwap: (PlanLift) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(lift.exercise.name, style = BbhType.Body, color = Bbh.Text)
+            Text(
+                if (showTarget) targetText(lift) + " · " + lift.target.why
+                else "${lift.target.sets} sets of ${lift.range.label}",
+                style = BbhType.Caption, color = Bbh.Muted,
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Lift options", tint = Bbh.Muted) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("It hurts: swap it") }, onClick = { menu = false; onSwap(lift) })
+            }
+        }
+    }
+}
+
+/** Gear, days a week, session length. Saving keeps the start date and swapped-out lifts. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    if (!ui.loaded) return
+    val start = ui.setup ?: CoachSetup(start = CoachSetup.mondayOf(GameClock.today()))
+    var dumbbells by remember(ui.setup) { mutableStateOf(start.dumbbells.toSet()) }
+    var gear by remember(ui.setup) { mutableStateOf(start.gear) }
+    var days by remember(ui.setup) { mutableStateOf(start.daysPerWeek) }
+    var minutes by remember(ui.setup) { mutableStateOf(start.minutes) }
+    var core by remember(ui.setup) { mutableStateOf(start.core) }
+    var avoid by remember(ui.setup) { mutableStateOf(start.avoid) }
+    var other by remember { mutableStateOf("") }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Coach setup", onBack = onDone)
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
+            verticalArrangement = Arrangement.spacedBy(Space.stack),
+        ) {
+            item {
+                SectionLabel("Dumbbells you own (lb each)")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (CoachSetup.COMMON_DUMBBELLS + dumbbells).distinct().sorted().forEach { w ->
+                        FilterChip(
+                            selected = w in dumbbells,
+                            onClick = { dumbbells = if (w in dumbbells) dumbbells - w else dumbbells + w },
+                            label = { Text(Lifting.formatWeight(w)) },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    OutlinedTextField(
+                        other, { other = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
+                        label = { Text("Another weight") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.width(160.dp), singleLine = true,
+                    )
+                    TextButton(onClick = {
+                        other.toDoubleOrNull()?.takeIf { it > 0 && it < 500 }?.let { dumbbells = dumbbells + it }
+                        other = ""
+                    }) { Text("Add") }
+                }
+            }
+            item {
+                SectionLabel("Other gear")
+                Gear.entries.forEach { g ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(g.label, Modifier.weight(1f), style = BbhType.Body, color = Bbh.Text)
+                        Switch(checked = g in gear, onCheckedChange = { on -> gear = if (on) gear + g else gear - g })
+                    }
+                }
+            }
+            item {
+                SectionLabel("Days a week")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CoachSetup.DAYS.forEach { n ->
+                        FilterChip(selected = days == n, onClick = { days = n }, label = { Text("$n") })
+                    }
+                }
+            }
+            item {
+                SectionLabel("Session length")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CoachSetup.LENGTHS.forEach { m ->
+                        FilterChip(selected = minutes == m, onClick = { minutes = m }, label = { Text("$m min") })
+                    }
+                }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Core block", style = BbhType.Body, color = Bbh.Text)
+                        Text("2 sets on some days, 4 to 6 a week.", style = BbhType.Caption, color = Bbh.Muted)
+                    }
+                    Switch(checked = core, onCheckedChange = { core = it })
+                }
+            }
+            if (avoid.isNotEmpty()) {
+                item {
+                    SectionLabel("Swapped out for pain")
+                    val names = com.breakingbadhabits.core.ExerciseLibrary.all.associateBy { it.id }
+                    avoid.sorted().forEach { id ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(names[id]?.name ?: "Lift", Modifier.weight(1f), style = BbhType.Body, color = Bbh.Text)
+                            TextButton(onClick = { avoid = avoid - id }) { Text("Bring back") }
+                        }
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = {
+                        vm.save(
+                            start.copy(
+                                dumbbells = dumbbells.sorted(), gear = gear, daysPerWeek = days,
+                                minutes = minutes, core = core, avoid = avoid,
+                            ),
+                            onDone,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
+                ) { Text("Save", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}

@@ -98,6 +98,8 @@ fun LiftHomeScreen(
     onSession: (Long) -> Unit,
     onHistory: () -> Unit,
     onExercises: () -> Unit,
+    onCoachPlan: () -> Unit,
+    onCoachSetup: () -> Unit,
     vm: LiftHomeViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -112,6 +114,8 @@ fun LiftHomeScreen(
             }
         }
         if (!ui.loaded) return@LazyColumn
+
+        item { CoachCard(onPlan = onCoachPlan, onSetup = onCoachSetup, onWorkout = onWorkout) }
 
         item {
             val active = ui.active

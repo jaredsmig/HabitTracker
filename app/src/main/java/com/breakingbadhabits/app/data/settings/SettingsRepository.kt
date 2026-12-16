@@ -14,6 +14,7 @@ import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
+import com.breakingbadhabits.core.CoachSetup
 import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Difficulty
@@ -108,6 +109,8 @@ class SettingsRepository @Inject constructor(
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         val ynabHandDone = booleanPreferencesKey("ynab_hand_done")
         val dayEndHour = intPreferencesKey("day_end_hour")
+        /** The Lift coach's setup (core CoachSetup.encode): gear, days, length. No personal data. */
+        val coachSetup = stringPreferencesKey("coach_setup")
         val lateTapsMoved = booleanPreferencesKey("late_taps_moved")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -290,6 +293,13 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setDayEndHour(hour: Int) {
         context.dataStore.edit { it[Keys.dayEndHour] = DayEnd.clamp(hour) }
+    }
+
+    /** The Lift coach's setup, or null before it was set up (core CoachSetup). */
+    val coachSetup: Flow<CoachSetup?> = context.dataStore.data.map { CoachSetup.decode(it[Keys.coachSetup]) }
+
+    suspend fun setCoachSetup(setup: CoachSetup) {
+        context.dataStore.edit { it[Keys.coachSetup] = setup.encode() }
     }
 
     /** True once the older app's after-midnight check-ins were moved to the night before (core DayEnd.carryBack). */

@@ -71,7 +71,8 @@ at a time.
   only when its name looks like the old one. Nothing else about it changes.
 - Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
   sentence of each "What changed" bullet), with the full notes behind a toggle.
-- Lift is built but hidden behind a flag until the owner wants it (`Features.LIFT_ENABLED`). The
+- Lift is built but hidden in the real app behind a flag until the owner wants it
+  (`Features.LIFT_ENABLED`); BBH Lab shows it so it can be tried. The
   tables, the migration and the backup fields stay; a quest already using "Workout logged in Lift"
   still loads and completes.
 - Numbers over paragraphs: swiping a quest shows what letting go is worth (+13 XP, +3 heat,
@@ -82,6 +83,19 @@ at a time.
 - Less text: screens show a short label and at most one short helper line; the longer "why" and
   "how" sit behind a small ⓘ that opens on tap. Errors stay visible. The Game guide keeps its full
   text.
+- Lift coach (approved, Dec 2026): nothing about the plan is stored but the setup (gear, days,
+  length, lifts swapped out for pain; DataStore and snapshots); the weeks are worked out again
+  from it and the logged workouts (core `Coach`). Each set can log reps left in the tank (RIR,
+  0 to 4+), and a coach workout keeps its plan day letter (database v16). Progression (core
+  `Progression`): way too hard (3+ reps under the range) drops to the owned weight the e1RM
+  allows for the bottom of the range, even more than one step, and the logger offers it for the
+  rest of that lift's sets right away; a bit too hard (1–2 under, or 0 left below the top) holds
+  the weight, twice drops one step, on the lightest cuts a set; every set at the top with 3+ left
+  jumps to the next owned weight (also offered mid-workout); at the top with 1–2 left holds, twice
+  moves up; in range adds 2, 1 or 0 reps per set by what was left (blank counts as 1–2). Pain
+  swaps the lift, never progressed through. A week with missed days is repeated. Deload every
+  5th week (same weight, half the sets), or early when 2+ lifts stall. Dumbbells are per
+  dumbbell. No XP, heat or quest rules change.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only
@@ -233,13 +247,14 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
 3. **Background Health Connect sync** so auto-quests complete without opening the app.
 4. **YouTube suggestion engine**: suggest videos tied to quests (a Darebee workout, a piano
    lesson, an ASL lesson) and learn from what you watch.
-5. **Weightlifting (a Hevy replacement)**: log workouts (exercises, sets, reps, weight, rest
-   timer) with routines and history, plus **progression suggestions**: what weight and reps to do
-   next based on what you did last time (e.g. double progression, RPE-based bumps, deloads after
-   stalls). Finished workouts complete strength quests on their own, write a workout to Health
-   Connect. Questions to settle before building it: import history from Hevy
-   (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
-   notifications?
+5. **Weightlifting (a Hevy replacement)**: the logger, routines, rest timer, history and PRs are
+   built (Lift tab, hidden in the real app, shown in BBH Lab). The **Lift coach** (Liftoff-style,
+   in the "Lift coach" PR) adds the coaching: setup (dumbbells owned per dumbbell, other gear,
+   2–5 days a week, 30/45/60 min, core on or off), a plan for this week and next worked out from
+   what you logged (warm-up, 3 main lifts, cardio finisher, core some days, cool-down stretch;
+   push/pull and squat/hinge balanced; same lifts for a 4-week block, then a deload week) and
+   progression from reps and "left in tank" (RIR), below. Still open: write workouts to Health
+   Connect, import history from Hevy (CSV), barbell plate math, rest-timer notifications.
 6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).
 7. **History & charts** (in the "History & charts" PR): the Vitals tab becomes **Stats**, with a
    Week / Month / 3 months switch and hand-drawn charts (weight trend with a 7-day average, steps

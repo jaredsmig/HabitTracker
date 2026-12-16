@@ -69,7 +69,12 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Radius
 import com.breakingbadhabits.app.ui.theme.Space
+import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.core.Coach
+import com.breakingbadhabits.core.CoachSetup
 import com.breakingbadhabits.core.Equipment
+import com.breakingbadhabits.core.LibraryExercise
+import com.breakingbadhabits.core.Progression
 import com.breakingbadhabits.core.LiftSet
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.MuscleGroup
@@ -105,6 +110,10 @@ data class ExerciseBlock(
     val exercise: LiftExercise?,
     val rows: List<SetRow>,
     val restSeconds: Int,
+    /** Dumbbell lifts are logged per dumbbell, like Liftoff, not as a total. */
+    val perDumbbell: Boolean = false,
+    /** In a coach workout: the weight the coach says to switch to for the sets not ticked yet. */
+    val suggestion: Double? = null,
 )
 
 data class WorkoutUi(
@@ -120,6 +129,7 @@ data class WorkoutUi(
 class ActiveWorkoutViewModel @Inject constructor(
     private val repo: LiftRepository,
     private val rest: RestClock,
+    settings: SettingsRepository,
 ) : ViewModel() {
     init {
         viewModelScope.launch { repo.ensureLibrary() }
@@ -127,7 +137,7 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     val restTimer: StateFlow<RestTimer?> = rest.timer
 
-    val ui: StateFlow<WorkoutUi> = combine(repo.active, repo.workouts, repo.exercises, repo.routines) { active, all, exercises, routines ->
+    val ui: StateFlow<WorkoutUi> = combine(repo.active, repo.workouts, repo.exercises, repo.routines, settings.coachSetup) { active, all, exercises, routines, coach ->
         if (active == null) return@combine WorkoutUi(loaded = true, exercises = exercises)
         val byId = exercises.associateBy { it.id }
         val history = all.filter { it.entity.endedAt != null }.map { it.toCore() }
@@ -151,7 +161,14 @@ class ActiveWorkoutViewModel @Inject constructor(
                     repsHint = previous[i]?.reps ?: above?.reps?.takeIf { it > 0 } ?: plan?.targetReps,
                 )
             }
-            ExerciseBlock(position, exerciseId, byId[exerciseId], out, plan?.restSeconds ?: DEFAULT_REST_SECONDS)
+            val exercise = byId[exerciseId]
+            val restSeconds = plan?.restSeconds ?: coach?.takeIf { active.coachDay != null }?.let { Coach.restFor(it.minutes) }
+                ?: DEFAULT_REST_SECONDS
+            ExerciseBlock(
+                position, exerciseId, exercise, out, restSeconds,
+                perDumbbell = exercise?.equipment == Equipment.DUMBBELL,
+                suggestion = if (active.coachDay != null && coach != null && exercise != null) suggestionFor(ordered, exercise, coach) else null,
+            )
         }
         val core = sets.map { it.toCore() }
         WorkoutUi(
@@ -159,6 +176,21 @@ class ActiveWorkoutViewModel @Inject constructor(
             volume = Lifting.volume(core), doneSets = core.count { it.counts }, exercises = exercises,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkoutUi())
+
+    /**
+     * The coach's in-workout call (core Progression.afterSet) from the last working set ticked:
+     * way short → a lighter dumbbell, top of the range with 3+ left → the next one up. Only
+     * while sets are left to change, and only if they aren't at that weight already.
+     */
+    private fun suggestionFor(sets: List<WorkoutSetEntity>, exercise: LiftExercise, setup: CoachSetup): Double? {
+        val working = sets.filter { SetKind.of(it.kind).working }
+        val last = working.lastOrNull { it.done } ?: return null
+        val open = working.filter { !it.done }
+        if (open.isEmpty()) return null
+        val lib = LibraryExercise(exercise.id, exercise.name, exercise.muscle, exercise.equipment)
+        val w = Progression.afterSet(last.toCore(), Coach.rangeFor(lib), setup, exercise.equipment) ?: return null
+        return w.takeIf { open.any { s -> s.weight != w } }
+    }
 
     /** Writes happen one at a time, in the order they were made. */
     private val writes = Mutex()
@@ -218,6 +250,16 @@ class ActiveWorkoutViewModel @Inject constructor(
     }
 
     fun setKind(row: SetRow, kind: SetKind) = write { repo.setKind(row.set.id, kind) }
+
+    /** Reps left in the tank for a ticked set: 0 to 4 (4 = 4 or more); the same again clears it. */
+    fun setRir(row: SetRow, rir: Int) = write { repo.setRir(row.set.id, if (row.set.rir == rir) null else rir) }
+
+    /** Take the coach's weight for the sets of this lift not ticked yet. */
+    fun applySuggestion(block: ExerciseBlock) {
+        val id = ui.value.workout?.id ?: return
+        val w = block.suggestion ?: return
+        write { repo.setOpenWeights(id, block.position, w) }
+    }
 
     fun removeSet(row: SetRow) = write { repo.removeSet(row.set.id) }
 
@@ -438,7 +480,7 @@ private fun ExerciseBlockCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs)) {
             Head("SET", Modifier.width(40.dp))
             Head("PREVIOUS", Modifier.weight(1f))
-            Head("LB", Modifier.width(76.dp))
+            Head(if (block.perDumbbell) "LB EACH" else "LB", Modifier.width(76.dp))
             Head("REPS", Modifier.width(60.dp))
             Head("✓", Modifier.width(48.dp))
         }
@@ -453,6 +495,9 @@ private fun ExerciseBlockCard(
                 onRemove = { vm.removeSet(row) },
                 onPrevious = { vm.usePrevious(row); onSelect(row.set.id) },
             )
+            if (row.set.done && row.kind.working && (row.set.rir == null || selected == row.set.id)) {
+                RirRow(row.set.rir, onPick = { vm.setRir(row, it) })
+            }
             if (selected == row.set.id) {
                 // Quick one-handed entry for the row being worked on.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -467,8 +512,44 @@ private fun ExerciseBlockCard(
                 }
             }
         } }
+        block.suggestion?.let { w ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).background(Bbh.Primary.copy(alpha = .12f))
+                    .padding(horizontal = Space.sm, vertical = Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val each = if (block.perDumbbell) " each" else ""
+                Text("Coach: ${Lifting.formatWeight(w)} lb$each for the rest", Modifier.weight(1f),
+                    style = BbhType.BodySmall, color = Bbh.Text)
+                TextButton(onClick = { vm.applySuggestion(block) }) { Text("Apply", fontWeight = FontWeight.Bold) }
+            }
+        }
         TextButton(onClick = { vm.addSet(block) }, modifier = Modifier.fillMaxWidth().heightIn(min = Space.touch)) {
             Text("+ Add set")
+        }
+    }
+}
+
+/** "Left in the tank" after a ticked set: 0, 1, 2, 3, 4+. The coach reads it (RIR). */
+@Composable
+private fun RirRow(current: Int?, onPick: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 46.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Text("Left in tank", style = BbhType.Caption, color = Bbh.Muted)
+        (0..4).forEach { n ->
+            val on = current == n
+            Box(
+                Modifier.size(width = 40.dp, height = 36.dp).clip(RoundedCornerShape(Radius.sm))
+                    .background(if (on) Bbh.Primary else Bbh.Surface3)
+                    .clickable(onClickLabel = "$n reps left") { onPick(n) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (n == 4) "4+" else "$n", fontWeight = FontWeight.Bold,
+                    color = if (on) Color.Black else Bbh.Text, fontSize = 14.sp)
+            }
         }
     }
 }
