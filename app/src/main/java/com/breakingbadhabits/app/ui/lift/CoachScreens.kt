@@ -77,6 +77,8 @@ data class CoachUi(
     /** This week, then next. Empty before setup. */
     val weeks: List<PlanWeek> = emptyList(),
     val workoutGoing: Boolean = false,
+    /** Weights already logged on dumbbell lifts: offered (and ticked the first time) in setup. */
+    val loggedDumbbells: List<Double> = emptyList(),
 )
 
 /** The coach's plan, worked out from the setup and the logged workouts (core Coach). */
@@ -95,6 +97,7 @@ class CoachViewModel @Inject constructor(
             setup = setup,
             weeks = setup?.let { Coach.weeks(it, workouts, GameClock.today()) }.orEmpty(),
             workoutGoing = active != null,
+            loggedDumbbells = CoachSetup.loggedDumbbells(workouts),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CoachUi())
 
@@ -244,6 +247,7 @@ private fun DayCard(day: PlanDay, current: Boolean, canStart: Boolean, onStart: 
         day.lifts.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
         Text("Rest ${day.restSeconds} s between sets.", style = BbhType.Caption, color = Bbh.Muted)
         Block("Cardio finisher", day.cardio)
+        if (day.core.isNotEmpty()) Text("Abs", style = BbhType.Caption, color = Bbh.Primary)
         day.core.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
         Block("Cool-down", day.stretch)
         if (canStart) {
@@ -288,7 +292,10 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     if (!ui.loaded) return
     val start = ui.setup ?: CoachSetup(start = CoachSetup.mondayOf(GameClock.today()))
-    var dumbbells by remember(ui.setup) { mutableStateOf(start.dumbbells.toSet()) }
+    // The first time, the dumbbells you've already logged are ticked for you.
+    var dumbbells by remember(ui.setup) {
+        mutableStateOf(if (ui.setup == null) ui.loggedDumbbells.toSet() else start.dumbbells.toSet())
+    }
     var gear by remember(ui.setup) { mutableStateOf(start.gear) }
     var days by remember(ui.setup) { mutableStateOf(start.daysPerWeek) }
     var minutes by remember(ui.setup) { mutableStateOf(start.minutes) }
@@ -305,8 +312,10 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
         ) {
             item {
                 SectionLabel("Dumbbells you own (lb each)")
+                Text("Tap each weight you have. Ones you've logged before are listed too.",
+                    style = BbhType.Caption, color = Bbh.Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (CoachSetup.COMMON_DUMBBELLS + dumbbells).distinct().sorted().forEach { w ->
+                    (CoachSetup.COMMON_DUMBBELLS + ui.loggedDumbbells + dumbbells).distinct().sorted().forEach { w ->
                         FilterChip(
                             selected = w in dumbbells,
                             onClick = { dumbbells = if (w in dumbbells) dumbbells - w else dumbbells + w },
@@ -316,13 +325,13 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     OutlinedTextField(
-                        other, { other = it.filter { c -> c.isDigit() || c == '.' }.take(5) },
-                        label = { Text("Another weight") },
+                        other, { other = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6) },
+                        label = { Text("Another, like 17.5") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.width(160.dp), singleLine = true,
                     )
                     TextButton(onClick = {
-                        other.toDoubleOrNull()?.takeIf { it > 0 && it < 500 }?.let { dumbbells = dumbbells + it }
+                        CoachSetup.parseWeight(other)?.let { dumbbells = dumbbells + it }
                         other = ""
                     }) { Text("Add") }
                 }
@@ -355,8 +364,9 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Core block", style = BbhType.Body, color = Bbh.Text)
-                        Text("2 sets on some days, 4 to 6 a week.", style = BbhType.Caption, color = Bbh.Muted)
+                        Text("Abs", style = BbhType.Body, color = Bbh.Text)
+                        Text("Adds one ab exercise (like dead bugs or crunches), 2 sets, after the cardio on some days. 4 to 6 sets a week.",
+                            style = BbhType.Caption, color = Bbh.Muted)
                     }
                     Switch(checked = core, onCheckedChange = { core = it })
                 }

@@ -250,8 +250,8 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
 5. **Weightlifting (a Hevy replacement)**: the logger, routines, rest timer, history and PRs are
    built (Lift tab, hidden in the real app, shown in BBH Lab). The **Lift coach** (Liftoff-style,
    in the "Lift coach" PR) adds the coaching: setup (dumbbells owned per dumbbell, other gear,
-   2–5 days a week, 30/45/60 min, core on or off), a plan for this week and next worked out from
-   what you logged (warm-up, 3 main lifts, cardio finisher, core some days, cool-down stretch;
+   2–5 days a week, 30/45/60 min, abs on or off), a plan for this week and next worked out from
+   what you logged (warm-up, 3 main lifts, cardio finisher, abs some days, cool-down stretch;
    push/pull and squat/hinge balanced; same lifts for a 4-week block, then a deload week) and
    progression from reps and "left in tank" (RIR), below. Still open: write workouts to Health
    Connect, import history from Hevy (CSV), barbell plate math, rest-timer notifications.

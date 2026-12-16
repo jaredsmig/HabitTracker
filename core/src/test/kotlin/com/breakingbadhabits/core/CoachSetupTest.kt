@@ -43,6 +43,29 @@ class CoachSetupTest {
         assertEquals(50.0, setup.copy(gear = setOf(Gear.BARBELL)).nextUp(Equipment.BARBELL, 45.0)!!, 1e-9)
     }
 
+    @Test fun `setup offers half steps like 7 and a half`() {
+        assertEquals(listOf(5.0, 7.5, 10.0, 12.5), CoachSetup.COMMON_DUMBBELLS.take(4))
+        assertEquals(50.0, CoachSetup.COMMON_DUMBBELLS.last(), 1e-9)
+    }
+
+    @Test fun `weights you logged on dumbbell lifts are found`() {
+        val day = LocalDate.of(2026, 1, 5)
+        val sets = listOf(
+            LiftSet(4, 22.5, 10), LiftSet(4, 7.5, 12), LiftSet(4, 22.5, 9), // dumbbell bench
+            LiftSet(1, 135.0, 5), // barbell bench: not a dumbbell
+            LiftSet(4, 60.0, 0), LiftSet(4, 55.0, 8, done = false), // no reps, not ticked
+            LiftSet(4, 2.5, 15, SetKind.WARMUP), // warm-up
+        )
+        assertEquals(listOf(7.5, 22.5), CoachSetup.loggedDumbbells(listOf(CoachWorkout(1, day, null, sets))))
+    }
+
+    @Test fun `typed weights take a dot or a comma`() {
+        assertEquals(7.5, CoachSetup.parseWeight("7.5")!!, 1e-9)
+        assertEquals(7.5, CoachSetup.parseWeight(" 7,5 ")!!, 1e-9)
+        assertNull(CoachSetup.parseWeight("0"))
+        assertNull(CoachSetup.parseWeight("abc"))
+    }
+
     @Test fun `plan weeks start on Monday`() {
         assertEquals(LocalDate.of(2026, 1, 5), CoachSetup.mondayOf(LocalDate.of(2026, 1, 11)))
     }

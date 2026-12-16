@@ -78,8 +78,23 @@ data class CoachSetup(
     companion object {
         val DAYS = 2..5
         val LENGTHS = listOf(30, 45, 60)
-        /** Dumbbell weights offered as chips in setup, per dumbbell. */
-        val COMMON_DUMBBELLS = listOf(5.0, 8.0, 10.0, 12.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0)
+        /** Dumbbell weights offered as chips in setup, per dumbbell: 5 to 50 in 2.5 lb steps. */
+        val COMMON_DUMBBELLS: List<Double> = (0..18).map { 5.0 + it * 2.5 }
+
+        /**
+         * Every weight logged on a built-in dumbbell lift (checked working sets), lightest first:
+         * what setup ticks for you the first time, since you must own them.
+         */
+        fun loggedDumbbells(workouts: List<CoachWorkout>): List<Double> {
+            val dumbbell = ExerciseLibrary.all.filter { it.equipment == Equipment.DUMBBELL }.map { it.id }.toSet()
+            return workouts.flatMap { it.sets }
+                .filter { it.counts && it.weight > 0 && it.exerciseId in dumbbell }
+                .map { tidy(it.weight) }.distinct().sorted()
+        }
+
+        /** A typed weight: "7.5" or "7,5". Null unless it's above 0 and under 500. */
+        fun parseWeight(text: String): Double? =
+            text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 500 }?.let { tidy(it) }
         private const val BAR = 45
 
         private fun key(w: Double): Long = (w * 100).roundToLong()
