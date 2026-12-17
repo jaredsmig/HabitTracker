@@ -179,7 +179,7 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
      */
     suspend fun startCoachWorkout(
         day: PlanDay, weekNumber: Int, now: Long = System.currentTimeMillis(),
-        name: String = "Coach · Week $weekNumber · Day ${day.letter}",
+        name: String = "Day ${day.letter} · Week $weekNumber",
     ): Long = db.withTransaction {
         dao.active()?.let { return@withTransaction it.id }
         val id = dao.insertWorkout(WorkoutEntity(name = name, startedAt = now, coachDay = day.letter))

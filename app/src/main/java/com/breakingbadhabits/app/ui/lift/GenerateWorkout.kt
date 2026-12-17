@@ -307,6 +307,7 @@ fun GenerateWorkoutScreen(
             exercises = ui.exercises.filter { ExerciseLibrary.isBuiltIn(it.id) },
             onPick = { vm.pick(i, it.id); searching = null },
             onCreate = null,
+            title = "Swap ${ui.day?.all?.getOrNull(i)?.exercise?.name ?: "lift"} for…",
             fits = { e -> ui.setup?.let { st -> ExerciseLibrary.all.firstOrNull { it.id == e.id }?.let { QuickWorkout.fits(it, st) } } ?: true },
             onDismiss = { searching = null },
         )

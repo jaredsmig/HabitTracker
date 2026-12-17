@@ -306,6 +306,7 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
                         canStart = i == 0 && !day.done && !ui.workoutGoing,
                         onStart = { vm.start(day, week, onWorkout) },
                         onSwap = { swapping = it },
+                        blocked = i == 0 && !day.done && ui.workoutGoing,
                     )
                 }
             }
@@ -327,7 +328,7 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
 }
 
 @Composable
-private fun DayCard(day: PlanDay, current: Boolean, canStart: Boolean, onStart: () -> Unit, onSwap: (PlanLift) -> Unit) {
+private fun DayCard(day: PlanDay, current: Boolean, canStart: Boolean, onStart: () -> Unit, onSwap: (PlanLift) -> Unit, blocked: Boolean = false) {
     BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Day ${day.letter}", Modifier.weight(1f), style = BbhType.Title,
@@ -336,13 +337,15 @@ private fun DayCard(day: PlanDay, current: Boolean, canStart: Boolean, onStart: 
         }
         Block("Warm-up", day.warmUp.joinToString("\n") { "• $it" })
         day.lifts.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
-        Text("Rest ${day.restSeconds} s between sets.", style = BbhType.Caption, color = Bbh.Muted)
+        Text("Rest ${Lifting.formatDuration(day.restSeconds * 1000L)} between sets.", style = BbhType.Caption, color = Bbh.Muted)
         Block("Cardio finisher", day.cardio)
         if (day.core.isNotEmpty()) Text("Abs", style = BbhType.Caption, color = Bbh.Primary)
         day.core.forEach { LiftLine(it, showTarget = current, onSwap = onSwap) }
         Block("Cool-down", day.stretch)
         if (canStart) {
             Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(Space.touch)) { Text("Start Day ${day.letter}") }
+        } else if (blocked) {
+            Text("Finish the workout in progress to start this.", style = BbhType.Caption, color = Bbh.Muted)
         }
     }
 }

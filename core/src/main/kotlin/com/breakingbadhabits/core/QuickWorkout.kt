@@ -31,7 +31,7 @@ enum class Focus(val label: String) {
  */
 object QuickWorkout {
     const val LETTER = "Q"
-    private const val NAME_HINT = "today"
+    private const val NAME_HINT = "quick"
 
     fun liftCount(minutes: Int): Int = when {
         minutes <= 30 -> 3
@@ -264,5 +264,5 @@ object QuickWorkout {
     }
 
     /** The name a one-off workout is logged under. */
-    fun name(focus: Focus): String = "${focus.label} · $NAME_HINT"
+    fun name(focus: Focus): String = "${focus.label} ($NAME_HINT)"
 }

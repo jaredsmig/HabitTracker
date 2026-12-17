@@ -153,11 +153,12 @@ fun ExercisePickerDialog(
     onCreate: ((name: String, muscle: MuscleGroup, equipment: Equipment) -> Unit)?,
     onDismiss: () -> Unit,
     fits: ((LiftExercise) -> Boolean)? = null,
+    title: String = "Add exercise",
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Bbh.Background) {
             Column(Modifier.fillMaxSize()) {
-                ScreenHeader("Add exercise", onBack = onDismiss)
+                ScreenHeader(title, onBack = onDismiss)
                 ExerciseList(exercises, onPick, onCreate, Modifier.weight(1f), fits = fits)
             }
         }

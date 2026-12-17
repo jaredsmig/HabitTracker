@@ -387,7 +387,10 @@ class ActiveWorkoutViewModel @Inject constructor(
             val reps = cur.reps.takeIf { it > 0 } ?: row.repsHint ?: 0
             if (reps > 0) repo.setDone(s.id, true, weight, reps)
         }
-        rest.start(block.restSeconds, block.exerciseId)
+        // No rest after the last set: nothing is left to rest for.
+        if (ui.value.blocks.any { b -> b.rows.any { !it.set.done && it.set.id != s.id } }) {
+            rest.start(block.restSeconds, block.exerciseId)
+        }
         return true
     }
 
@@ -943,6 +946,7 @@ fun SwapFlow(block: ExerciseBlock, vm: ActiveWorkoutViewModel, onDone: () -> Uni
             onCreate = null,
             onDismiss = onDone,
             fits = vm::fitsGear,
+            title = "Swap ${block.exercise?.name ?: "exercise"} for…",
         )
     } else {
         SwapSheet(

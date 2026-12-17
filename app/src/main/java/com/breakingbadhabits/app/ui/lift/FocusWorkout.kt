@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import androidx.compose.ui.unit.dp
@@ -83,7 +84,8 @@ fun FocusWorkout(
     if (pages.isEmpty()) return
     val firstOpen = pages.indexOfFirst { !it.second.set.done }.let { if (it < 0) pages.lastIndex else it }
     // Back from a break with the last ticked set not yet rated: open there, so the rating isn't skipped.
-    val unrated = (firstOpen - 1).takeIf { i ->
+    val allTicked = pages.all { it.second.set.done }
+    val unrated = (if (allTicked) pages.indexOfLast { it.second.kind.working } else firstOpen - 1).takeIf { i ->
         i >= 0 && pages[i].second.let { it.set.done && it.set.rir == null && it.kind.working }
     }
     val pager = rememberPagerState(initialPage = unrated ?: firstOpen) { pages.size }
@@ -91,11 +93,23 @@ fun FocusWorkout(
     // The set to go to after a rating (or Skip). The pager moves there at once, under the rest
     // screen, so when the rest ends or is skipped the next set is already showing.
     // Back mid-rest (or a set ticked in the drawer): the rest screen shows again.
-    var resting by remember { mutableStateOf(if (timer != null && unrated == null) firstOpen.takeIf { !pages[it].second.set.done } else null) }
+    // Held as the set's id, so removing or adding sets meanwhile can't point it at another set.
+    var restingId by remember {
+        mutableStateOf(if (timer != null && unrated == null) pages[firstOpen].second.set.takeIf { !it.done }?.id else null)
+    }
+    val resting: Int? = restingId?.let { id -> pages.indexOfFirst { it.second.set.id == id }.takeIf { it >= 0 } }
     var drawer by remember { mutableStateOf(false) }
     val allDone = pages.all { it.second.set.done }
     // Shown once the last set is rated (or when coming back to a workout with every set ticked).
-    var wrapUp by remember { mutableStateOf(allDone) }
+    var wrapUp by remember { mutableStateOf(allDone && unrated == null) }
+    // A set added after All done (or an unticked one) reopens the workout.
+    LaunchedEffect(allDone) {
+        if (!allDone && wrapUp) {
+            wrapUp = false
+            // Straight to the new exercise's first set.
+            pages.indexOfFirst { !it.second.set.done }.takeIf { it >= 0 }?.let { pager.animateScrollToPage(it) }
+        }
+    }
 
     fun nextOpen(from: Int): Int? =
         pages.indices.firstOrNull { it > from && !pages[it].second.set.done }
@@ -108,19 +122,19 @@ fun FocusWorkout(
             return
         }
         // No rest running (it already ran out): just move on.
-        resting = if (timer != null) target else null
+        restingId = if (timer != null) pages[target].second.set.id else null
         scope.launch { pager.animateScrollToPage(target) }
     }
 
     fun jumpTo(index: Int) {
-        resting = null
+        restingId = null
         drawer = false
         wrapUp = false
         scope.launch { pager.animateScrollToPage(index) }
     }
 
     // The rest is over (it ran out, or Skip rest): drop the rest screen.
-    LaunchedEffect(timer) { if (timer == null) resting = null }
+    LaunchedEffect(timer) { if (timer == null) restingId = null }
 
     val done = pages.count { it.second.set.done }
     Column(modifier.fillMaxSize()) {
@@ -128,9 +142,11 @@ fun FocusWorkout(
             WorkoutProgress(done, pages.size, Modifier.padding(horizontal = Space.screen, vertical = Space.xs))
         }
         Box(Modifier.weight(1f)) {
+            // Under a cover, the set is hidden from TalkBack and Switch Access too.
+            val covered = (timer != null && resting != null) || (wrapUp && allDone)
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
                 contentPadding = PaddingValues(horizontal = Space.screen),
                 pageSpacing = Space.md,
                 key = { pages[it].second.set.id },
@@ -283,7 +299,7 @@ private fun SetPage(
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Pill("How to") { howTo = true }
                 Pill("History") { onExercise(block.exerciseId) }
-                if (vm.canSwap(block)) Pill("⇄ Swap for today") { swapping = true }
+                if (vm.canSwap(block)) Pill("⇄ Swap") { swapping = true }
             }
             row.previous?.let { Text("Last time: ${Lifting.describe(it)}", style = BbhType.Body, color = Bbh.Muted) }
 
@@ -350,7 +366,7 @@ private fun SetPage(
                     TextButton(onClick = { vm.toggleDone(row, block) }, modifier = Modifier.height(48.dp)) {
                         Text("Undo tick", color = Bbh.Muted)
                     }
-                    TextButton(onClick = onRated, modifier = Modifier.height(48.dp)) { Text("Skip rating") }
+                    TextButton(onClick = onRated, modifier = Modifier.height(48.dp)) { Text(if (s.rir != null) "Next set" else "Skip rating") }
                 }
             }
         }
