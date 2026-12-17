@@ -88,7 +88,9 @@ import com.breakingbadhabits.core.HabitCodec
 import com.breakingbadhabits.core.HabitDay
 import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.LinkSpec
+import com.breakingbadhabits.core.SwipeLanes
 import com.breakingbadhabits.core.SwipePreview
+import com.breakingbadhabits.core.SwipeStage
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import com.breakingbadhabits.core.QuickTask
@@ -358,7 +360,7 @@ fun notOwedWhy(row: HabitDay): String? = when {
     else -> "This isn't due today, so it isn't in today's count or %. Doing it anyway is fine."
 }
 
-/** How far a quest row has to travel for each swipe stage. */
+/** How far a quest row has to travel for each swipe stage (the rules are core [SwipeLanes]). */
 object SwipeStages {
     /** Left: past this, letting go skips. */
     val skip = 96.dp
@@ -372,7 +374,7 @@ object SwipeStages {
     val maxRight = 160.dp
 }
 
-private enum class Stage { NONE, DONE, SKIP, SNOOZE, UNDO }
+private typealias Stage = SwipeStage
 
 /**
  * Taking an action back by swiping the way it was made: right on a quest checked off by hand
@@ -434,35 +436,26 @@ fun SwipeRow(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    val skipAt = with(density) { SwipeStages.skip.toPx() }
-    val snoozeAt = with(density) { SwipeStages.snooze.toPx() }
-    val doneAt = with(density) { SwipeStages.done.toPx() }
-    val maxLeftSnooze = with(density) { SwipeStages.maxLeftSnooze.toPx() }
-    val maxLeftSkip = with(density) { SwipeStages.maxLeftSkip.toPx() }
-    val maxRight = with(density) { SwipeStages.maxRight.toPx() }
+    val lanes = with(density) {
+        SwipeLanes(
+            skipAt = SwipeStages.skip.toPx(), snoozeAt = SwipeStages.snooze.toPx(), doneAt = SwipeStages.done.toPx(),
+            maxLeftSnooze = SwipeStages.maxLeftSnooze.toPx(), maxLeftSkip = SwipeStages.maxLeftSkip.toPx(),
+            maxRight = SwipeStages.maxRight.toPx(),
+        )
+    }
 
-    // The gesture outlives recompositions; always act on the latest row and callbacks.
-    val check by rememberUpdatedState(canCheck)
-    val skip by rememberUpdatedState(canSkip)
-    val snooze by rememberUpdatedState(canSnooze)
-    // With no skip (N a week), snooze is the first and only left stage.
-    val snoozeFrom = if (canSkip) snoozeAt else skipAt
+    // The gesture outlives recompositions; always act on the latest row and callbacks. Nothing it
+    // reads may be a plain value from the first composition: a row first shown without Skip kept
+    // Snooze's start at Skip's, so the next day the drag went heavy at Skip and never got to Snooze.
+    val allowed = SwipeLanes.Allowed(canCheck, canSkip, canSnooze, undo?.right)
+    val now by rememberUpdatedState(allowed)
+    val lane by rememberUpdatedState(lanes)
     val doCheck by rememberUpdatedState(onCheck)
     val doSkip by rememberUpdatedState(onSkip)
     val doSnooze by rememberUpdatedState(onSnooze)
-    val back by rememberUpdatedState(undo)
     val doUndo by rememberUpdatedState(onUndo)
     val undoRight = undo?.right == true
     val undoLeft = undo?.right == false
-
-    fun stageAt(x: Float): Stage = when {
-        back?.right == true && x >= doneAt -> Stage.UNDO
-        back?.right == false && x <= -skipAt -> Stage.UNDO
-        x >= doneAt && check -> Stage.DONE
-        x <= -snoozeFrom && snooze -> Stage.SNOOZE
-        x <= -skipAt && skip -> Stage.SKIP
-        else -> Stage.NONE
-    }
 
     var stage by remember { mutableStateOf(Stage.NONE) }
 
@@ -475,7 +468,7 @@ fun SwipeRow(
                     askPreview?.let { ask -> scope.launch { worth = ask() } }
                 },
                 onDragEnd = {
-                    when (stageAt(offset.value)) {
+                    when (lane.stageAt(offset.value, now)) {
                         Stage.DONE -> doCheck()
                         Stage.SKIP -> doSkip()
                         Stage.SNOOZE -> doSnooze()
@@ -490,21 +483,9 @@ fun SwipeRow(
                     scope.launch { offset.animateTo(0f) }
                 },
                 onHorizontalDrag = { change, dx ->
-                    val x = offset.value
-                    val undoing = back
-                    val lastAt = if (snooze && undoing == null) snoozeFrom else skipAt
                     // Past the last stage the row drags heavy, so it's clear there's nothing further.
-                    val resist = if ((x <= -lastAt && dx < 0) || (x >= doneAt && dx > 0)) 0.35f else 1f
-                    val minX = when {
-                        undoing?.right == false -> -maxLeftSkip
-                        !skip && !snooze -> 0f
-                        // Snooze needs the wider strip for its label, even when it's the only stage.
-                        snooze -> -maxLeftSnooze
-                        else -> -maxLeftSkip
-                    }
-                    val maxX = if (check || undoing?.right == true) maxRight else 0f
-                    val next = (x + dx * resist).coerceIn(minX, maxX)
-                    val s = stageAt(next)
+                    val next = lane.drag(offset.value, dx, now)
+                    val s = lane.stageAt(next, now)
                     if (s != stage) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         stage = s
@@ -516,13 +497,13 @@ fun SwipeRow(
         },
     ) {
         val x = offset.value
-        val current = stageAt(x)
+        val current = lanes.stageAt(x, allowed)
         // Short of the first stage, the strip previews it in muted colours.
         val shown = when {
             current != Stage.NONE -> current
             x > 0f -> if (undoRight) Stage.UNDO else Stage.DONE
             undoLeft -> Stage.UNDO
-            skip -> Stage.SKIP
+            canSkip -> Stage.SKIP
             else -> Stage.SNOOZE
         }
         val bg by animateColorAsState(
