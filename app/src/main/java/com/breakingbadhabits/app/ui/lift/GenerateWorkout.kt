@@ -55,6 +55,8 @@ import com.breakingbadhabits.core.PlanDay
 import com.breakingbadhabits.core.QuickWorkout
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -113,7 +115,21 @@ class GenerateWorkoutViewModel @Inject constructor(
 
     fun setFocus(f: Focus) = choice.update { GenerateChoice(focus = f, minutes = it.minutes) }
     fun setMinutes(m: Int) = choice.update { GenerateChoice(focus = it.focus, minutes = m) }
-    fun shuffle() = choice.update { it.copy(seed = it.seed + 1, swaps = emptyMap(), picked = emptyMap()) }
+    private val _undo = MutableStateFlow<GenerateChoice?>(null)
+    /** The list before the last Shuffle, kept a few seconds so Undo can bring it back. */
+    val undo: StateFlow<GenerateChoice?> = _undo.asStateFlow()
+
+    fun shuffle() {
+        _undo.value = choice.value
+        choice.update { it.copy(seed = it.seed + 1, swaps = emptyMap(), picked = emptyMap()) }
+    }
+
+    fun undoShuffle() {
+        _undo.value?.let { choice.value = it }
+        _undo.value = null
+    }
+
+    fun dismissUndo() { _undo.value = null }
     fun pick(index: Int, exerciseId: Long) = choice.update { it.copy(picked = it.picked + (index to exerciseId)) }
 
     /** The swap list for the lift at [index]: suggestions with the coach's weight for each. */
@@ -148,11 +164,13 @@ fun GenerateWorkoutScreen(
     vm: GenerateWorkoutViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val undo by vm.undo.collectAsStateWithLifecycle()
     var howTo by remember { mutableStateOf<com.breakingbadhabits.core.LibraryExercise?>(null) }
     var swapping by remember { mutableStateOf<Int?>(null) }
     var searching by remember { mutableStateOf<Int?>(null) }
+    Column(Modifier.fillMaxSize()) {
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.weight(1f),
         contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
         verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
@@ -219,26 +237,49 @@ fun GenerateWorkoutScreen(
                 Text("Finish with ${day.cardio}", style = BbhType.Caption, color = Bbh.Muted)
             }
         }
-        item {
+    }
+    // Shuffle and Start stay on screen, under the thumb.
+    val day = ui.day
+    if (ui.loaded && ui.setup != null && day != null) {
+        Column(
+            Modifier.fillMaxWidth().background(Bbh.Background).padding(horizontal = Space.screen, vertical = Space.sm),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            undo?.let { u ->
+                LaunchedEffect(u) {
+                    kotlinx.coroutines.delay(6_000)
+                    vm.dismissUndo()
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm)).background(Bbh.Surface3).padding(start = Space.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("New lifts picked", Modifier.weight(1f), style = BbhType.BodySmall, color = Bbh.Text)
+                    TextButton(onClick = vm::undoShuffle) { Text("Undo", fontWeight = FontWeight.Bold) }
+                }
+            }
+            if (ui.workoutGoing) {
+                Text("A workout is already going. Finish it to start this one.", style = BbhType.Caption, color = Bbh.Muted)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.Bottom) {
+                // With a workout going, the main button goes to it rather than starting another.
+                val go = { if (ui.workoutGoing) onWorkout() else vm.start(onWorkout) }
                 if (playful) {
                     ChunkyButton(vm::shuffle, Modifier.weight(1f), color = Bbh.Surface3, height = 56.dp) {
                         ChunkyLabel("Shuffle", color = Bbh.Text)
                     }
-                    ChunkyButton({ vm.start(onWorkout) }, Modifier.weight(2f), height = 56.dp, enabled = day.all.isNotEmpty()) {
+                    ChunkyButton(go, Modifier.weight(2f), height = 56.dp, enabled = day.all.isNotEmpty()) {
                         ChunkyLabel(if (ui.workoutGoing) "Go to workout" else "Start workout")
                     }
                 } else {
                     OutlinedButton(onClick = vm::shuffle, modifier = Modifier.weight(1f).height(52.dp)) { Text("Shuffle") }
-                    Button(onClick = { vm.start(onWorkout) }, modifier = Modifier.weight(2f).height(52.dp), enabled = day.all.isNotEmpty()) {
-                        Text(if (ui.workoutGoing) "Go to workout in progress" else "Start workout", fontWeight = FontWeight.Bold)
+                    Button(onClick = go, modifier = Modifier.weight(2f).height(52.dp), enabled = day.all.isNotEmpty()) {
+                        Text(if (ui.workoutGoing) "Go to workout" else "Start workout", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
-        if (ui.workoutGoing) {
-            item { Text("A workout is already going. Finish it first to start this one.", style = BbhType.Caption, color = Bbh.Muted) }
-        }
+    }
     }
     swapping?.let { i ->
         val lift = ui.day?.all?.getOrNull(i)
@@ -258,7 +299,8 @@ fun GenerateWorkoutScreen(
         ExercisePickerDialog(
             exercises = ui.exercises.filter { ExerciseLibrary.isBuiltIn(it.id) },
             onPick = { vm.pick(i, it.id); searching = null },
-            onCreate = { _, _, _ -> searching = null },
+            onCreate = null,
+            fits = { e -> ui.setup?.let { st -> ExerciseLibrary.all.firstOrNull { it.id == e.id }?.let { QuickWorkout.fits(it, st) } } ?: true },
             onDismiss = { searching = null },
         )
     }

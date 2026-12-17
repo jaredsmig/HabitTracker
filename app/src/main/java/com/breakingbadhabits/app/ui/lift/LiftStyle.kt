@@ -162,7 +162,7 @@ fun WorkoutProgress(done: Int, total: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** "How was that?" as three chunky tiles: Easy, Right, Hard, each with its face. */
+/** "How was that?" as three chunky tiles: Easy, Just right, Hard, each with its face. */
 @Composable
 fun EffortTiles(current: Effort?, onPick: (Effort) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -175,7 +175,7 @@ fun EffortTiles(current: Effort?, onPick: (Effort) -> Unit, modifier: Modifier =
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(LiftColors.effortEmoji(e), fontSize = 28.sp)
-                    ChunkyLabel(e.label, color = if (on || current == null) LiftColors.Ink else Bbh.Muted, size = 16.sp)
+                    ChunkyLabel(effortLabel(e), color = if (on || current == null) LiftColors.Ink else Bbh.Muted, size = 16.sp)
                 }
             }
         }

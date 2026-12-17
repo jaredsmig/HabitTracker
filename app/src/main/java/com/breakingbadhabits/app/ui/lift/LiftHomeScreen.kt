@@ -120,6 +120,40 @@ fun LiftHomeScreen(
         }
         if (!ui.loaded) return@LazyColumn
 
+        // A workout already going comes first: it is what you came back for.
+        ui.active?.let { active ->
+            item(key = "active") {
+                if (playful) {
+                    ChunkyButton(onWorkout, Modifier.fillMaxWidth(), color = LiftColors.Gold, height = 76.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Space.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                ChunkyLabel("Resume workout", size = 19.sp)
+                                Text(active.name, color = LiftColors.Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            ElapsedText(active.startedAt, BbhType.Figure, color = LiftColors.Ink)
+                        }
+                    }
+                } else {
+                    SystemPanel(Modifier.fillMaxWidth(), title = "WORKOUT IN PROGRESS", accent = Bbh.Hazmat) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(active.name, style = BbhType.Title, color = Bbh.Text)
+                                ElapsedText(active.startedAt, BbhType.Figure, color = Bbh.Hazmat)
+                            }
+                            Button(
+                                onClick = onWorkout,
+                                modifier = Modifier.height(Space.touch),
+                                colors = ButtonDefaults.buttonColors(containerColor = Bbh.Hazmat, contentColor = Color.Black),
+                            ) { Text("Resume", fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+            }
+        }
+
         item { CoachCard(onPlan = onCoachPlan, onSetup = onCoachSetup, onWorkout = onWorkout) }
 
         if (playful) {
@@ -142,32 +176,30 @@ fun LiftHomeScreen(
             }
         }
 
-        item {
-            val active = ui.active
-            if (active != null) {
-                SystemPanel(Modifier.fillMaxWidth(), title = "WORKOUT IN PROGRESS", accent = Bbh.Hazmat) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(active.name, style = BbhType.Title, color = Bbh.Text)
-                            ElapsedText(active.startedAt, BbhType.Figure, color = Bbh.Hazmat)
-                        }
-                        Button(
-                            onClick = onWorkout,
-                            modifier = Modifier.height(Space.touch),
-                            colors = ButtonDefaults.buttonColors(containerColor = Bbh.Hazmat, contentColor = Color.Black),
-                        ) { Text("Resume", fontWeight = FontWeight.Bold) }
-                    }
-                }
-            } else {
-                Button(
+        if (ui.active == null) {
+            item {
+                TextButton(
                     onClick = { vm.start(null, onWorkout) },
-                    modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
-                ) {
-                    Icon(Icons.Filled.FitnessCenter, null)
-                    Text("  Start empty workout", fontWeight = FontWeight.Bold)
-                }
+                    modifier = Modifier.fillMaxWidth().height(Space.touch),
+                ) { Text("Or start an empty workout and add lifts as you go", color = Bbh.Muted) }
             }
         }
+
+        item {
+            SectionLabel("Recent workouts") {
+                if (ui.finishedCount > ui.recent.size) TextButton(onClick = onHistory) { Text("See all ${ui.finishedCount}") }
+            }
+        }
+        if (ui.recent.isEmpty()) {
+            item {
+                EmptyState(
+                    emoji = "🏋️",
+                    title = "No workouts yet",
+                    body = "Finished workouts show up here with their time, volume and any PRs.",
+                )
+            }
+        }
+        items(ui.recent, key = { "workout-${it.id}" }) { w -> WorkoutCard(w, onClick = { onSession(w.id) }) }
 
         item {
             SectionLabel("Routines") {
@@ -179,7 +211,7 @@ fun LiftHomeScreen(
                 EmptyState(
                     emoji = "📋",
                     title = "No routines yet",
-                    body = "A routine is a saved list of exercises with your target sets, reps and rest. Start one and the workout is laid out for you.",
+                    body = "Optional. A routine is your own saved list of lifts, for days you want to pick them yourself. The coach plans the rest.",
                     action = { OutlinedButton(onClick = { onRoutine(0) }) { Text("+ New routine") } },
                 )
             }
@@ -202,24 +234,11 @@ fun LiftHomeScreen(
                         Text("Edit")
                     }
                 }
+                if (ui.active != null && r.items.isNotEmpty()) {
+                    Text("Finish the workout in progress to start this.", style = BbhType.Caption, color = Bbh.Muted)
+                }
             }
         }
-
-        item {
-            SectionLabel("Recent workouts") {
-                if (ui.finishedCount > ui.recent.size) TextButton(onClick = onHistory) { Text("See all ${ui.finishedCount}") }
-            }
-        }
-        if (ui.recent.isEmpty()) {
-            item {
-                EmptyState(
-                    emoji = "🏋️",
-                    title = "No workouts yet",
-                    body = "Finished workouts show up here with their time, volume and any PRs.",
-                )
-            }
-        }
-        items(ui.recent, key = { "workout-${it.id}" }) { w -> WorkoutCard(w, onClick = { onSession(w.id) }) }
 
         item {
             NavRow(Icons.Filled.FitnessCenter, "Exercises", "Records and history for each lift", onClick = onExercises)

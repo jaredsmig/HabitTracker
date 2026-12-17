@@ -131,6 +131,9 @@ data class ExerciseBlock(
  */
 data class WeightChange(val fromSet: Long, val weight: Double, val text: String, val previous: List<Pair<Long, Double>>)
 
+/** Something removed from the workout, kept so Undo can put it back. */
+data class Removed(val text: String, val sets: List<WorkoutSetEntity>)
+
 data class WorkoutUi(
     val loaded: Boolean = false,
     val workout: WorkoutEntity? = null,
@@ -252,6 +255,13 @@ class ActiveWorkoutViewModel @Inject constructor(
     }
 
     private val setupNow = settings.coachSetup.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Whether your gear (coach setup) allows a lift. Without a setup, everything does. */
+    fun fitsGear(e: LiftExercise): Boolean {
+        val setup = setupNow.value ?: return true
+        val lib = ExerciseLibrary.all.firstOrNull { it.id == e.id } ?: return true
+        return QuickWorkout.fits(lib, setup)
+    }
     private val historyNow = repo.coachWorkouts.map { all -> all.sortedByDescending { it.startedAt } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -385,7 +395,22 @@ class ActiveWorkoutViewModel @Inject constructor(
 
 
 
-    fun removeSet(row: SetRow) = write { repo.removeSet(row.set.id) }
+    private val _removed = MutableStateFlow<Removed?>(null)
+    /** The last set or exercise removed, shown with Undo for a few seconds. */
+    val removed: StateFlow<Removed?> = _removed.asStateFlow()
+
+    fun removeSet(row: SetRow) {
+        _removed.value = Removed("Set removed", listOf(row.set))
+        write { repo.removeSet(row.set.id) }
+    }
+
+    fun undoRemove() {
+        val r = _removed.value ?: return
+        _removed.value = null
+        write { repo.putBack(r.sets) }
+    }
+
+    fun dismissRemoved() { _removed.value = null }
 
     fun addSet(block: ExerciseBlock) {
         val id = ui.value.workout?.id ?: return
@@ -394,6 +419,7 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     fun removeExercise(block: ExerciseBlock) {
         val id = ui.value.workout?.id ?: return
+        _removed.value = Removed("${block.exercise?.name ?: "Exercise"} removed", block.rows.map { it.set })
         write { repo.removeExercise(id, block.position) }
     }
 
@@ -446,6 +472,7 @@ fun ActiveWorkoutScreen(
     val timer by vm.restTimer.collectAsStateWithLifecycle()
     val focus by vm.focus.collectAsStateWithLifecycle()
     val change by vm.change.collectAsStateWithLifecycle()
+    val removed by vm.removed.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -463,7 +490,6 @@ fun ActiveWorkoutScreen(
 
     Column(Modifier.fillMaxSize().imePadding()) {
         ScreenHeader(workout.name, onBack = onBack) {
-            TextButton(onClick = { vm.setFocus(!focus) }) { Text(if (focus) "List" else "One set") }
             Button(onClick = { confirmFinish = true }, modifier = Modifier.height(40.dp)) {
                 Text("Finish", fontWeight = FontWeight.Bold)
             }
@@ -471,13 +497,19 @@ fun ActiveWorkoutScreen(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Bbh.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
+                        text = { Text(if (focus) "Show as a list" else "Show one set at a time") },
+                        onClick = { menu = false; vm.setFocus(!focus) },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Discard workout", color = Bbh.Danger) },
                         onClick = { menu = false; confirmDiscard = true },
                     )
                 }
             }
         }
-        Row(
+        val useFocus = focus && ui.blocks.isNotEmpty()
+        // The one-set view keeps the time and count in its drawer handle, to leave room for the set.
+        if (!useFocus) Row(
             Modifier.fillMaxWidth().padding(horizontal = Space.screen),
             horizontalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
@@ -485,13 +517,14 @@ fun ActiveWorkoutScreen(
             StatTile(volumeText(ui.volume), "Volume", Modifier.weight(1f))
             StatTile("${ui.doneSets}", "Sets done", Modifier.weight(1f))
         }
-        val useFocus = focus && ui.blocks.isNotEmpty()
         if (useFocus) {
             FocusWorkout(
                 ui = ui, timer = timer, vm = vm,
                 onExercise = onExercise,
                 onAddExercise = { picking = true },
                 onNoReps = { Toast.makeText(context, "Enter the reps first", Toast.LENGTH_SHORT).show() },
+                // Every set is ticked here, so nothing would be left out: no need to ask.
+                onFinish = { vm.finish(onFinished) },
                 modifier = Modifier.weight(1f),
             )
         } else LazyColumn(
@@ -545,6 +578,19 @@ fun ActiveWorkoutScreen(
                 TextButton(onClick = vm::undoChange) { Text("Undo", fontWeight = FontWeight.Bold) }
             }
         }
+        removed?.let { r ->
+            LaunchedEffect(r) {
+                kotlinx.coroutines.delay(8_000)
+                vm.dismissRemoved()
+            }
+            Row(
+                Modifier.fillMaxWidth().background(Bbh.Surface3).padding(horizontal = Space.screen, vertical = Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(r.text, Modifier.weight(1f), style = BbhType.BodySmall, color = Bbh.Text)
+                TextButton(onClick = vm::undoRemove) { Text("Undo", fontWeight = FontWeight.Bold) }
+            }
+        }
         val t = timer
         // The one-set view shows rest as its own screen.
         if (t != null && !useFocus) RestBar(t, onAdjust = vm::adjustRest, onSkip = vm::skipRest)
@@ -556,6 +602,7 @@ fun ActiveWorkoutScreen(
             onPick = { vm.addExercise(it.id); picking = false },
             onCreate = { name, m, eq -> vm.createExercise(name, m, eq); picking = false },
             onDismiss = { picking = false },
+            fits = vm::fitsGear,
         )
     }
     if (confirmFinish) {
@@ -672,8 +719,8 @@ private fun ExerciseBlockCard(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Exercise options", tint = Bbh.Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("How to do it") }, onClick = { menu = false; howTo = true })
-                    DropdownMenuItem(
-                        text = { Text("Swap") },
+                    if (vm.canSwap(block)) DropdownMenuItem(
+                        text = { Text("Swap for today") },
                         onClick = { menu = false; swapping = true },
                     )
                     DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onHistory() })
@@ -712,10 +759,9 @@ private fun ExerciseBlockCard(
             if (selected == row.set.id) {
                 // Quick one-handed entry for the row being worked on.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    StepButton("−5", { vm.stepWeight(row, -5.0) }, Modifier.weight(1f))
-                    StepButton("−2.5", { vm.stepWeight(row, -2.5) }, Modifier.weight(1f))
-                    StepButton("+2.5", { vm.stepWeight(row, 2.5) }, Modifier.weight(1f))
-                    StepButton("+5", { vm.stepWeight(row, 5.0) }, Modifier.weight(1f))
+                    // The same steps as the one-set view: the next weight you own.
+                    StepButton("− lb", { vm.stepOwned(row, block, up = false) }, Modifier.weight(1f))
+                    StepButton("+ lb", { vm.stepOwned(row, block, up = true) }, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                     StepButton("−1 rep", { vm.stepReps(row, -1) }, Modifier.weight(1f))
@@ -729,24 +775,23 @@ private fun ExerciseBlockCard(
     }
 }
 
-/** "How was that?" after a ticked set: Easy, Right or Hard (core Effort). */
+/** How a rating reads on screen: "Just right" rather than "Right", which reads as "correct". */
+fun effortLabel(e: Effort): String = if (e == Effort.RIGHT) "Just right" else e.label
+
+/** "How was that?" after a ticked set: Easy, Just right or Hard (core Effort). */
 @Composable
 fun EffortRow(current: Effort?, onPick: (Effort) -> Unit, modifier: Modifier = Modifier, big: Boolean = false) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         Effort.entries.forEach { e ->
             val on = current == e
-            val tint = when (e) {
-                Effort.EASY -> Bbh.Success
-                Effort.RIGHT -> Bbh.Primary
-                Effort.HARD -> Bbh.Danger
-            }
+            val tint = LiftColors.effort(e)
             Box(
                 Modifier.weight(1f).height(if (big) 56.dp else 36.dp).clip(RoundedCornerShape(Radius.sm))
                     .background(if (on) tint else Bbh.Surface3)
-                    .clickable(onClickLabel = e.label) { onPick(e) },
+                    .clickable(onClickLabel = effortLabel(e)) { onPick(e) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(e.label, fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 14.sp,
+                Text(effortLabel(e), fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 14.sp,
                     color = if (on) Color.Black else tint)
             }
         }
@@ -868,8 +913,9 @@ fun SwapFlow(block: ExerciseBlock, vm: ActiveWorkoutViewModel, onDone: () -> Uni
         ExercisePickerDialog(
             exercises = ui.exercises,
             onPick = { vm.swapTo(block, it.id, it.name, say); onDone() },
-            onCreate = { _, _, _ -> onDone() },
+            onCreate = null,
             onDismiss = onDone,
+            fits = vm::fitsGear,
         )
     } else {
         SwapSheet(

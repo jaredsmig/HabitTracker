@@ -1,5 +1,15 @@
 package com.breakingbadhabits.app.ui.lift
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.app.ui.theme.Radius
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -163,6 +173,10 @@ fun CoachCard(onPlan: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Unit, vm
         return
     }
     val next = week.nextDay
+    if (playful) {
+        PlayfulCoachCard(week, next, ui.workoutGoing, onPlan, onStart = { d -> vm.start(d, week, onWorkout) })
+        return
+    }
     SystemPanel(Modifier.fillMaxWidth(), title = "COACH · ${weekTitle(week)}", accent = Bbh.Primary) {
         Text(
             week.days.joinToString("   ") { (if (it.done) "✓ " else "") + "Day ${it.letter}" },
@@ -186,6 +200,63 @@ fun CoachCard(onPlan: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Unit, vm
             }
             OutlinedButton(onClick = onPlan, modifier = Modifier.weight(1f).height(Space.touch)) { Text("See plan") }
         }
+        if (next != null && ui.workoutGoing) {
+            Text("Finish the workout in progress to start this.", style = BbhType.Caption, color = Bbh.Muted)
+        }
+    }
+}
+
+/** The coach card in the playful look: the week as dots, the next day's lifts, one big Start. */
+@Composable
+private fun PlayfulCoachCard(week: PlanWeek, next: PlanDay?, going: Boolean, onPlan: () -> Unit, onStart: (PlanDay) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(Bbh.Surface1).padding(Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Your plan", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+                Text(
+                    if (week.deload) "Week ${week.number}, an easy week to recover"
+                    else "Week ${week.number}, ${week.weekInBlock} of ${Coach.WORK_WEEKS} in this block",
+                    style = BbhType.Caption, color = Bbh.Muted,
+                )
+            }
+            TextButton(onClick = onPlan) { Text("See plan") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            week.days.forEach { d ->
+                val isNext = d == next
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(
+                        when {
+                            d.done -> LiftColors.Go
+                            isNext -> LiftColors.Gold
+                            else -> Bbh.Surface3
+                        },
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (d.done) "✓" else d.letter.toString(),
+                        color = if (d.done || isNext) LiftColors.Ink else Bbh.Muted,
+                        fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
+                    )
+                }
+            }
+        }
+        if (next == null) {
+            Text("Week done. Next week's plan is ready on Monday.", style = BbhType.Body, color = Bbh.Text)
+        } else {
+            Text(
+                next.lifts.joinToString(", ") { it.exercise.name },
+                style = BbhType.BodySmall, color = Bbh.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            ChunkyButton({ onStart(next) }, Modifier.fillMaxWidth(), enabled = !going, height = 60.dp) {
+                ChunkyLabel("Start Day ${next.letter}", size = 20.sp)
+            }
+            if (going) Text("Finish the workout in progress to start this.", style = BbhType.Caption, color = Bbh.Muted)
+        }
     }
 }
 
@@ -208,7 +279,7 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
             item(key = "setup") {
                 OutlinedButton(onClick = onSetup, modifier = Modifier.fillMaxWidth().height(Space.touch)) {
                     Icon(Icons.Filled.Settings, null)
-                    Text("  Edit equipment, days or length")
+                    Text("  Plan settings: gear, days, length")
                 }
             }
             ui.weeks.forEachIndexed { i, week ->
@@ -234,14 +305,17 @@ fun CoachPlanScreen(onBack: () -> Unit, onSetup: () -> Unit, onWorkout: () -> Un
                     )
                 }
             }
+            if (ui.setup != null) {
+                item(key = "over") { StartOverButton { vm.startOver {} } }
+            }
         }
     }
     swapping?.let { lift ->
         AlertDialog(
             onDismissRequest = { swapping = null },
-            title = { Text("Swap ${lift.exercise.name}?") },
-            text = { Text("The coach won't plan it again and picks another ${lift.pattern.label.lowercase()} lift for your gear. If it hurts, this is also the way out: never push through pain. You can bring it back in setup.") },
-            confirmButton = { TextButton(onClick = { vm.swap(lift.exercise.id); swapping = null }) { Text("Swap it") } },
+            title = { Text("Stop planning ${lift.exercise.name}?") },
+            text = { Text("The coach won't plan it again and picks another ${lift.pattern.label.lowercase()} lift for your gear, from now on. If it hurts, this is the way out: never push through pain. You can bring it back in Plan settings. To change it for one workout only, use Swap for today during the workout.") },
+            confirmButton = { TextButton(onClick = { vm.swap(lift.exercise.id); swapping = null }) { Text("Stop planning it") } },
             dismissButton = { TextButton(onClick = { swapping = null }) { Text("Cancel") } },
             containerColor = Bbh.Surface1,
         )
@@ -292,7 +366,7 @@ private fun LiftLine(lift: PlanLift, showTarget: Boolean, onSwap: (PlanLift) -> 
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Lift options", tint = Bbh.Muted) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Swap for another lift") }, onClick = { menu = false; onSwap(lift) })
+                DropdownMenuItem(text = { Text("Stop planning this lift") }, onClick = { menu = false; onSwap(lift) })
             }
         }
     }
@@ -315,9 +389,27 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
     var core by remember(ui.setup) { mutableStateOf(start.core) }
     var avoid by remember(ui.setup) { mutableStateOf(start.avoid) }
     var other by remember { mutableStateOf("") }
+    var leaving by remember { mutableStateOf(false) }
+
+    fun built(): CoachSetup {
+        // A weight typed but not yet added counts too.
+        val all = dumbbells + listOfNotNull(CoachSetup.parseWeight(other))
+        // A days change is kept with the week it starts, so past weeks keep theirs.
+        return start.withDays(days, GameClock.today()).copy(
+            dumbbells = all.sorted(), gear = gear, minutes = minutes, core = core, avoid = avoid,
+        )
+    }
+    val changed = ui.setup == null || built() != ui.setup
+    val back: () -> Unit = { if (changed && ui.setup != null) { leaving = true } else { onDone() } }
+    BackHandler(enabled = changed && ui.setup != null) { leaving = true }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Coach setup", subtitle = "Saving rebuilds the plan. Your logged workouts stay.", onBack = onDone)
+        ScreenHeader(
+            if (ui.setup == null) "Set up your coach" else "Plan settings",
+            subtitle = if (ui.setup == null) "Tell the coach what you have. It plans the rest."
+            else "${days} days a week, ${minutes} min, ${dumbbells.size} dumbbell pairs. Saving rebuilds the plan; logged workouts stay.",
+            onBack = back,
+        )
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
@@ -396,41 +488,55 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
                     }
                 }
             }
-            item {
-                Button(
-                    onClick = {
-                        vm.save(
-                            // A days change is kept with the week it starts, so past weeks keep theirs.
-                            start.withDays(days, GameClock.today()).copy(
-                                dumbbells = dumbbells.sorted(), gear = gear,
-                                minutes = minutes, core = core, avoid = avoid,
-                            ),
-                            onDone,
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
-                ) { Text("Save", fontWeight = FontWeight.Bold) }
-            }
             if (ui.setup != null) {
-                item {
-                    var confirm by remember { mutableStateOf(false) }
-                    TextButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Start the plan over", color = Bbh.Muted)
-                    }
-                    if (confirm) {
-                        AlertDialog(
-                            onDismissRequest = { confirm = false },
-                            title = { Text("Start the plan over?") },
-                            text = {
-                                Text("Back to week 1 from today, with any lifts you swapped out brought back. " +
-                                    "Your gear and logged workouts stay, so the coach still knows your weights.")
-                            },
-                            confirmButton = { TextButton(onClick = { confirm = false; vm.startOver(onDone) }) { Text("Start over") } },
-                            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
-                        )
-                    }
-                }
+                item { StartOverButton { vm.startOver(onDone) } }
             }
         }
+        // Save stays on screen, so a change is never lost below the fold.
+        Box(Modifier.fillMaxWidth().background(Bbh.Background).padding(horizontal = Space.screen, vertical = Space.sm)) {
+            if (playful) {
+                ChunkyButton({ vm.save(built(), onDone) }, Modifier.fillMaxWidth(), enabled = changed) {
+                    ChunkyLabel(if (ui.setup == null) "Build my plan" else "Save changes")
+                }
+            } else {
+                Button(
+                    onClick = { vm.save(built(), onDone) },
+                    enabled = changed,
+                    modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
+                ) { Text(if (ui.setup == null) "Build my plan" else "Save changes", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("Save your changes?") },
+            text = { Text("Saving rebuilds the plan with them. Your logged workouts stay.") },
+            confirmButton = { TextButton(onClick = { leaving = false; vm.save(built(), onDone) }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { leaving = false; onDone() }) { Text("Don't save") } },
+            containerColor = Bbh.Surface1,
+        )
+    }
+}
+
+/** "Start the plan over", with a check first. On the plan and in Plan settings. */
+@Composable
+private fun StartOverButton(onConfirm: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    TextButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().height(Space.touch)) {
+        Text("Start the plan over", color = Bbh.Muted)
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Start the plan over?") },
+            text = {
+                Text("Back to week 1 from today, with any lifts you swapped out brought back. " +
+                    "Your gear and logged workouts stay, so the coach still knows your weights.")
+            },
+            confirmButton = { TextButton(onClick = { confirm = false; onConfirm() }) { Text("Start over") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+            containerColor = Bbh.Surface1,
+        )
     }
 }

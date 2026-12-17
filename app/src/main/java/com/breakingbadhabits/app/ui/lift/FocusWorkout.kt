@@ -61,8 +61,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The workout one set at a time, like Liftoff: swipe between sets, a big ✓, then "How was
- * that?" (Easy, Right, Hard), then a rest screen that moves on to the next set when it ends.
- * A look choice: "List" in the header switches to the set table.
+ * that?" (Easy, Just right, Hard), then a rest screen that moves on to the next set when it
+ * ends. Done and the effort tiles sit in a bar at the bottom, so they never need a scroll.
+ * After the last set, an "All sets done" screen leads to Finish.
  */
 @Composable
 fun FocusWorkout(
@@ -72,6 +73,7 @@ fun FocusWorkout(
     onExercise: (Long) -> Unit,
     onAddExercise: () -> Unit,
     onNoReps: () -> Unit,
+    onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pages = ui.blocks.flatMap { b -> b.rows.map { b to it } }
@@ -83,13 +85,20 @@ fun FocusWorkout(
     // screen, so when the rest ends or is skipped the next set is already showing.
     var resting by remember { mutableStateOf<Int?>(null) }
     var drawer by remember { mutableStateOf(false) }
+    val allDone = pages.all { it.second.set.done }
+    // Shown once the last set is rated (or when coming back to a workout with every set ticked).
+    var wrapUp by remember { mutableStateOf(allDone) }
 
     fun nextOpen(from: Int): Int? =
         pages.indices.firstOrNull { it > from && !pages[it].second.set.done }
             ?: pages.indices.firstOrNull { !pages[it].second.set.done }
 
     fun onRated() {
-        val target = nextOpen(pager.currentPage) ?: return
+        val target = nextOpen(pager.currentPage)
+        if (target == null) {
+            wrapUp = true
+            return
+        }
         // No rest running (it already ran out): just move on.
         resting = if (timer != null) target else null
         scope.launch { pager.animateScrollToPage(target) }
@@ -98,18 +107,17 @@ fun FocusWorkout(
     fun jumpTo(index: Int) {
         resting = null
         drawer = false
+        wrapUp = false
         scope.launch { pager.animateScrollToPage(index) }
     }
 
     // The rest is over (it ran out, or Skip rest): drop the rest screen.
     LaunchedEffect(timer) { if (timer == null) resting = null }
 
+    val done = pages.count { it.second.set.done }
     Column(modifier.fillMaxSize()) {
         if (playful) {
-            WorkoutProgress(
-                pages.count { it.second.set.done }, pages.size,
-                Modifier.padding(horizontal = Space.screen, vertical = Space.xs),
-            )
+            WorkoutProgress(done, pages.size, Modifier.padding(horizontal = Space.screen, vertical = Space.xs))
         }
         Box(Modifier.weight(1f)) {
             HorizontalPager(
@@ -126,10 +134,16 @@ fun FocusWorkout(
             val next = resting
             if (t != null && next != null) {
                 RestScreen(t, pages.getOrNull(next), vm, Modifier.fillMaxSize().background(Bbh.Background))
+            } else if (wrapUp && allDone) {
+                AllDone(
+                    sets = done, volume = ui.volume,
+                    onFinish = onFinish, onAdd = onAddExercise,
+                    onReview = { wrapUp = false },
+                    modifier = Modifier.fillMaxSize().background(Bbh.Background),
+                )
             }
         }
         // The drawer handle: tap it or pull it up for the whole workout as a list.
-        val done = pages.count { it.second.set.done }
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(topStart = Radius.lg, topEnd = Radius.lg))
@@ -143,8 +157,9 @@ fun FocusWorkout(
         ) {
             Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Bbh.Muted))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$done of ${pages.size} sets done · pull up for all", Modifier.weight(1f),
-                    style = BbhType.Caption, color = Bbh.Muted)
+                ui.workout?.let { ElapsedText(it.startedAt, BbhType.BodySmall.copy(fontWeight = FontWeight.Bold), color = Bbh.Text) }
+                Text("  ·  $done of ${pages.size} sets  ·  All sets ▴", Modifier.weight(1f),
+                    style = BbhType.BodySmall, color = Bbh.Muted, maxLines = 1)
                 TextButton(onClick = onAddExercise) { Text("+ Exercise") }
             }
         }
@@ -160,6 +175,37 @@ fun FocusWorkout(
     }
 }
 
+/** After the last set: the one celebration of the workout, and the way out. */
+@Composable
+private fun AllDone(sets: Int, volume: Double, onFinish: () -> Unit, onAdd: () -> Unit, onReview: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.padding(horizontal = Space.screen),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier.size(96.dp).clip(CircleShape).background(LiftColors.Go),
+            contentAlignment = Alignment.Center,
+        ) { Text("✓", color = LiftColors.Ink, fontSize = 52.sp, fontWeight = FontWeight.Black) }
+        Text("All sets done!", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Bbh.Text)
+        Text(
+            "$sets sets" + if (volume > 0) "  ·  ${volumeText(volume)} lifted" else "",
+            style = BbhType.Body, color = Bbh.Muted,
+        )
+        if (playful) {
+            ChunkyButton(onFinish, Modifier.fillMaxWidth(), height = 64.dp) { ChunkyLabel("Finish workout", size = 22.sp) }
+        } else {
+            Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Finish workout", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+            TextButton(onClick = onAdd, modifier = Modifier.height(48.dp)) { Text("+ Add an exercise") }
+            TextButton(onClick = onReview, modifier = Modifier.height(48.dp)) { Text("Look over sets", color = Bbh.Muted) }
+        }
+    }
+}
+
 @Composable
 private fun SetPage(
     block: ExerciseBlock,
@@ -171,98 +217,116 @@ private fun SetPage(
 ) {
     val s = row.set
     val working = block.rows.count { it.kind == SetKind.NORMAL }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = Space.md),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.md),
-    ) {
-        var howTo by remember { mutableStateOf(false) }
-        if (playful) {
-            DemoPair(
-                block.exerciseId, block.exercise?.equipment, height = 128.dp,
-                modifier = Modifier.clip(RoundedCornerShape(Radius.lg)).clickable(onClickLabel = "How to do it") { howTo = true },
+    var howTo by remember { mutableStateOf(false) }
+    var swapping by remember { mutableStateOf(false) }
+    if (swapping) SwapFlow(block, vm) { swapping = false }
+    if (howTo) HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
+    Column(Modifier.fillMaxSize()) {
+        // What to do: scrolls if a small phone needs it. The buttons below never move.
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = Space.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            // The picture until the set is ticked; after that the rating needs the room.
+            if (!s.done) {
+                DemoPair(
+                    block.exerciseId, block.exercise?.equipment, height = if (playful) 104.dp else 88.dp,
+                    modifier = Modifier.clip(RoundedCornerShape(Radius.lg)).clickable(onClickLabel = "How to do it") { howTo = true },
+                )
+            }
+            Text(
+                block.exercise?.name ?: "Exercise",
+                style = BbhType.ScreenTitle.copy(fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 28.sp),
+                color = Bbh.Text, textAlign = TextAlign.Center, maxLines = 2,
             )
-        }
-        Text(
-            block.exercise?.name ?: "Exercise",
-            Modifier.clickable { onExercise(block.exerciseId) },
-            style = if (playful) BbhType.ScreenTitle.copy(fontWeight = FontWeight.ExtraBold) else BbhType.ScreenTitle,
-            color = if (playful) Bbh.Text else Bbh.Primary, textAlign = TextAlign.Center,
-        )
-        Text(
-            if (row.kind == SetKind.NORMAL) "Set ${row.label} of $working" else row.kind.label,
-            style = BbhType.Label, color = Bbh.Muted,
-        )
-        var swapping by remember { mutableStateOf(false) }
-        if (vm.canSwap(block)) {
-            TextButton(onClick = { swapping = true }) { Text("⇄  Swap this exercise") }
-        }
-        if (swapping) SwapFlow(block, vm) { swapping = false }
-        if (!playful) {
-            DemoPair(
-                block.exerciseId, block.exercise?.equipment, height = 96.dp,
-                modifier = Modifier.clip(RoundedCornerShape(Radius.md)).clickable(onClickLabel = "How to do it") { howTo = true },
+            Text(
+                if (row.kind == SetKind.NORMAL) "Set ${row.label} of $working" else row.kind.label,
+                style = BbhType.Body, color = Bbh.Muted,
             )
-        }
-        if (howTo) {
-            HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
-        }
-        row.previous?.let { Text("Last time: ${Lifting.describe(it)}", style = BbhType.Caption, color = Bbh.Muted) }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Pill("How to") { howTo = true }
+                Pill("History") { onExercise(block.exerciseId) }
+                if (vm.canSwap(block)) Pill("⇄ Swap for today") { swapping = true }
+            }
+            row.previous?.let { Text("Last time: ${Lifting.describe(it)}", style = BbhType.Body, color = Bbh.Muted) }
 
-        val bodyweight = block.exercise?.equipment == Equipment.BODYWEIGHT && s.weight <= 0
-        if (!bodyweight) {
-            val shown = s.weight.takeIf { it > 0 } ?: row.weightHint
+            val bodyweight = block.exercise?.equipment == Equipment.BODYWEIGHT && s.weight <= 0
+            if (!bodyweight) {
+                val shown = s.weight.takeIf { it > 0 } ?: row.weightHint
+                BigNumber(
+                    value = shown?.let { Lifting.formatWeight(it) } ?: "0",
+                    unit = if (block.perDumbbell) "lb each" else "lb",
+                    faint = s.weight <= 0,
+                    enabled = !s.done,
+                    onMinus = { vm.stepOwned(row, block, up = false) },
+                    onPlus = { vm.stepOwned(row, block, up = true) },
+                    onType = { vm.typeWeight(row, it) },
+                    decimal = true,
+                )
+            }
             BigNumber(
-                value = shown?.let { Lifting.formatWeight(it) } ?: "0",
-                unit = if (block.perDumbbell) "lb each" else "lb",
-                faint = s.weight <= 0,
+                value = (s.reps.takeIf { it > 0 } ?: row.repsHint ?: 0).toString(),
+                unit = "reps",
+                faint = s.reps <= 0,
                 enabled = !s.done,
-                onMinus = { vm.stepOwned(row, block, up = false) },
-                onPlus = { vm.stepOwned(row, block, up = true) },
-                onType = { vm.typeWeight(row, it) },
-                decimal = true,
+                onMinus = { vm.stepReps(row, -1) },
+                onPlus = { vm.stepReps(row, 1) },
+                onType = { vm.typeReps(row, it) },
+                decimal = false,
             )
         }
-        BigNumber(
-            value = (s.reps.takeIf { it > 0 } ?: row.repsHint ?: 0).toString(),
-            unit = "reps",
-            faint = s.reps <= 0,
-            enabled = !s.done,
-            onMinus = { vm.stepReps(row, -1) },
-            onPlus = { vm.stepReps(row, 1) },
-            onType = { vm.typeReps(row, it) },
-            decimal = false,
-        )
 
-        if (!s.done && playful) {
-            ChunkyButton(
-                onClick = { if (!vm.toggleDone(row, block)) onNoReps() },
-                modifier = Modifier.fillMaxWidth(), height = 64.dp,
-            ) { ChunkyLabel("✓  Done", size = 22.sp) }
-        } else if (s.done && playful) {
-            SetCheer(s.id)
-            Text("How was that?", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
-            EffortTiles(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() })
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                TextButton(onClick = onRated) { Text("Skip") }
-                TextButton(onClick = { vm.toggleDone(row, block) }) { Text("Untick", color = Bbh.Muted) }
-            }
-        } else if (!s.done) {
-            Box(
-                Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(Radius.lg)).background(Bbh.Success)
-                    .clickable(onClickLabel = "Tick set done") { if (!vm.toggleDone(row, block)) onNoReps() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Check, "Done", tint = Color.Black, modifier = Modifier.size(40.dp))
-            }
-        } else {
-            Text("How was that?", style = BbhType.Title, color = Bbh.Text)
-            EffortRow(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() }, big = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                TextButton(onClick = onRated) { Text("Skip") }
-                TextButton(onClick = { vm.toggleDone(row, block) }) { Text("Untick", color = Bbh.Muted) }
+        // The action bar: always on screen, under the thumb.
+        Column(
+            Modifier.fillMaxWidth().padding(top = Space.sm, bottom = Space.sm),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            if (!s.done) {
+                if (playful) {
+                    ChunkyButton(
+                        onClick = { if (!vm.toggleDone(row, block)) onNoReps() },
+                        modifier = Modifier.fillMaxWidth(), height = 64.dp,
+                    ) { ChunkyLabel("✓  Done", size = 22.sp) }
+                } else {
+                    Box(
+                        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(Radius.lg)).background(Bbh.Success)
+                            .clickable(onClickLabel = "Tick set done") { if (!vm.toggleDone(row, block)) onNoReps() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Check, "Done", tint = Color.Black, modifier = Modifier.size(40.dp))
+                    }
+                }
+            } else {
+                if (playful) SetCheer(s.id)
+                Text("How was that?", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+                if (playful) {
+                    EffortTiles(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() })
+                } else {
+                    EffortRow(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() }, big = true)
+                }
+                // Skip and Untick at opposite ends, so a slip can't untick the set.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { vm.toggleDone(row, block) }, modifier = Modifier.height(48.dp)) {
+                        Text("Undo tick", color = Bbh.Muted)
+                    }
+                    TextButton(onClick = onRated, modifier = Modifier.height(48.dp)) { Text("Skip rating") }
+                }
             }
         }
+    }
+}
+
+/** A small rounded choice under the exercise name. */
+@Composable
+private fun Pill(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.height(40.dp).clip(CircleShape).background(Bbh.Surface2).clickable(onClick = onClick)
+            .padding(horizontal = Space.md),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = BbhType.BodySmall.copy(fontWeight = FontWeight.Bold), color = Bbh.Text, maxLines = 1)
     }
 }
 
@@ -280,7 +344,7 @@ private fun BigNumber(
                 .clickable(enabled = enabled, onClickLabel = "Type $unit") { typing = true },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(value, fontSize = if (playful) 56.sp else 48.sp, fontWeight = if (playful) FontWeight.Black else FontWeight.Bold, color = if (faint) Bbh.Muted else Bbh.Text)
+            Text(value, fontSize = if (playful) 52.sp else 46.sp, lineHeight = if (playful) 56.sp else 50.sp, fontWeight = if (playful) FontWeight.Black else FontWeight.Bold, color = if (faint) Bbh.Muted else Bbh.Text)
             Text(unit, style = BbhType.Caption, color = Bbh.Muted)
         }
         if (playful) ChunkyStep("+", enabled, onPlus) else RoundStep("+", enabled, onPlus)

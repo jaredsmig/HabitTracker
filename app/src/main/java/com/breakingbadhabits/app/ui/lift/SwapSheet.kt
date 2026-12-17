@@ -17,6 +17,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,8 @@ fun SwapSheet(
     onSearch: (() -> Unit)? = null,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    var howTo by remember { mutableStateOf<LibraryExercise?>(null) }
+    howTo?.let { e -> HowToSheet(e.id, e.name, e.equipment) { howTo = null } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Bbh.Surface1) {
         LazyColumn(
             Modifier.fillMaxWidth(),
@@ -58,7 +64,7 @@ fun SwapSheet(
                 Text("Swap $name", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
                 Text(
                     if (choices.isEmpty()) "Nothing in the library fits your gear. Pick any exercise instead."
-                    else "${choices.size} lifts fit your gear. Closest first.",
+                    else "${choices.size} lifts fit your gear, closest first. Tap a picture to see how it's done.",
                     style = BbhType.Caption, color = Bbh.Muted,
                 )
             }
@@ -85,7 +91,8 @@ fun SwapSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Space.sm),
                     ) {
-                        DemoThumb(e.id, e.equipment, size = 52.dp)
+                        // The picture opens the how-to; the rest of the row swaps.
+                        DemoThumb(e.id, e.equipment, size = 52.dp, onClick = { howTo = e })
                         Column(Modifier.weight(1f)) {
                             Text(e.name, style = BbhType.Body, fontWeight = FontWeight.Bold, color = Bbh.Text)
                             Text(c.option.reason, style = BbhType.Caption, color = Bbh.Muted)

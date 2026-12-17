@@ -242,6 +242,9 @@ class LiftRepository @Inject constructor(private val db: BbhDatabase) {
 
     suspend fun removeExercise(workoutId: Long, position: Int) = dao.deleteExerciseSets(workoutId, position)
 
+    /** Undo of a remove: the same rows back, with their ids. */
+    suspend fun putBack(sets: List<WorkoutSetEntity>) = dao.insertSets(sets)
+
     /** Finish: sets never checked off are dropped, and the clock stops. */
     suspend fun finish(workoutId: Long, now: Long = System.currentTimeMillis()) = db.withTransaction {
         val w = dao.workout(workoutId) ?: return@withTransaction
