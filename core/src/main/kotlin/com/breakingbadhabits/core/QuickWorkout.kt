@@ -168,6 +168,10 @@ object QuickWorkout {
         else -> Pattern.PUSH_H
     }
 
+    private const val CLOSE_MAX = 8
+    private const val GOOD_MAX = 8
+    private const val LOOSE_MAX = 6
+
     /** How close a swap is to the lift it replaces. */
     enum class Fit(val label: String) {
         CLOSE("Closest match"),
@@ -214,6 +218,11 @@ object QuickWorkout {
         fun movement(p: Pattern) = Coach.catalog.getValue(p).filter { it.id !in setup.avoid }.mapNotNull { Coach.byId[it.id] }
         if (pattern != null) add(movement(pattern), Fit.CLOSE) { "Same movement" }
         if (self != null) add(ExerciseLibrary.all.filter { it.muscle == self.muscle && patternOf(it.id) == pattern && pattern != null }, Fit.CLOSE) { "Same movement" }
+        // The same move done another way (grip, angle, one arm): same picture, same muscle.
+        val motion = ExerciseDemos.motionFor(exerciseId)
+        if (self != null && motion != null) {
+            add(ExerciseLibrary.all.filter { it.muscle == self.muscle && ExerciseDemos.motionFor(it.id) == motion }, Fit.CLOSE) { "Same move, another way" }
+        }
         pattern?.sibling?.let { sib -> add(movement(sib), Fit.GOOD) { "${sib.label}: same muscles, other angle" } }
         if (self != null) {
             add(ExerciseLibrary.all.filter { it.muscle == self.muscle }, Fit.GOOD) { "Works your ${it.muscle.label.lowercase()} too" }
@@ -221,7 +230,9 @@ object QuickWorkout {
                 add(ExerciseLibrary.all.filter { it.muscle == m }, Fit.LOOSE) { "Works ${m.label.lowercase()}, which helps here" }
             }
         }
-        return out.values.toList()
+        // Keep the list short enough to scan; "Pick any exercise" has the rest.
+        val byFit = out.values.groupBy { it.fit }
+        return byFit[Fit.CLOSE].orEmpty().take(CLOSE_MAX) + byFit[Fit.GOOD].orEmpty().take(GOOD_MAX) + byFit[Fit.LOOSE].orEmpty().take(LOOSE_MAX)
     }
 
     /** Swap options, just the lifts, closest first (Swap for similar in a workout cycles these). */
@@ -232,11 +243,18 @@ object QuickWorkout {
     fun fits(e: LibraryExercise, setup: CoachSetup): Boolean {
         Coach.catalog.values.flatten().firstOrNull { it.id == e.id }?.let { opt -> return opt.needs.all { Coach.has(setup, it) } }
         if (e.id in NEEDS_STATION) return false
+        if (e.id in NEEDS_BENCH && Gear.BENCH !in setup.gear) return false
         return fitsEquipment(e, setup)
     }
 
     /** Lifts that need a dip station or a bar this app can't know you have. */
-    private val NEEDS_STATION = setOf(11L, 51L, 18L, 19L, 80L, 25L, 24L, 9L, 36L, 72L)
+    private val NEEDS_STATION = setOf(11L, 51L, 18L, 19L, 80L, 25L, 24L, 9L, 36L, 72L, 141L, 179L)
+
+    /** Lifts done lying or leaning on a bench (a couch or chair won't do). */
+    private val NEEDS_BENCH = setOf(
+        1L, 2L, 3L, 4L, 5L, 6L, 12L, 43L, 49L, 50L, 67L, 94L,
+        103L, 105L, 106L, 108L, 112L, 120L, 122L, 123L, 124L, 126L, 128L, 132L, 137L, 140L, 143L, 144L, 145L, 146L, 147L, 148L, 155L, 159L, 160L, 162L, 163L, 166L, 167L, 170L, 206L, 212L, 214L, 229L, 230L, 246L,
+    )
 
     private fun fitsEquipment(e: LibraryExercise, setup: CoachSetup): Boolean = when (e.equipment) {
         Equipment.BODYWEIGHT -> true

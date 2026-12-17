@@ -114,6 +114,13 @@ at a time.
   Swap on the generate page) picks a lift of the same movement, else the same muscle, that fits
   the gear. Exercise pictures are drawn by the app (start and finish, Darebee-style); the step
   text is public-domain data. Next asked for: the coach's plan saved as routines.
+- A bigger home library (asked for by the owner, Dec 2026): about 200 dumbbell and bodyweight
+  lifts (252 built-in in all), each with drawn start and finish pictures and steps (from
+  free-exercise-db, public domain, or written for the app). They show in the picker, Swap and
+  history; the coach's plan and generated workouts still pick from the coach's own lists. Lifts
+  done on a bench need Bench in setup, hanging ones need the pull-up bar, and kit setup can't ask
+  about (ab wheel, bands, kettlebells) is never suggested. Swap shows the same move done another
+  way first and keeps each group short.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only

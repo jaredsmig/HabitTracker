@@ -146,4 +146,34 @@ class SwapOptionsTest {
         }
         assertTrue(QuickWorkout.swapOptions(79L, gym).none { it.exercise.id == 82L })
     }
+
+    @Test fun `the library has a big home list, each with a picture and steps`() {
+        val home = ExerciseLibrary.all.filter { it.equipment == Equipment.DUMBBELL || it.equipment == Equipment.BODYWEIGHT }
+        assertTrue("only ${home.size}", home.size >= 200)
+        assertTrue(home.all { ExerciseDemos.demoFor(it.id) != null })
+        assertTrue(home.all { ExerciseDemos.steps(it.id).isNotEmpty() })
+        assertEquals(ExerciseLibrary.all.size, ExerciseLibrary.all.map { it.id }.toSet().size)
+        assertEquals(ExerciseLibrary.all.size, ExerciseLibrary.all.map { it.name }.toSet().size)
+    }
+
+    @Test fun `bench lifts need a bench and bar lifts need a bar`() {
+        val noBench = CoachSetup(dumbbells = listOf(10.0, 20.0), start = LocalDate.of(2026, 1, 5))
+        val incline = ExerciseLibrary.all.first { it.name == "Incline Fly (Dumbbell)" }
+        val squat = ExerciseLibrary.all.first { it.name == "Squat (Dumbbell)" }
+        val pike = ExerciseLibrary.all.first { it.name == "Hanging Pike" }
+        assertFalse(QuickWorkout.fits(incline, noBench))
+        assertTrue(QuickWorkout.fits(incline, noBench.copy(gear = setOf(Gear.BENCH))))
+        assertTrue(QuickWorkout.fits(squat, noBench))
+        assertFalse(QuickWorkout.fits(pike, noBench.copy(gear = setOf(Gear.BENCH))))
+    }
+
+    @Test fun `swap lists stay short and put the same move first`() {
+        val gym = CoachSetup(dumbbells = listOf(10.0, 20.0, 30.0), gear = Gear.entries.toSet(), start = LocalDate.of(2026, 1, 5))
+        ExerciseLibrary.all.forEach { e ->
+            assertTrue(e.name, QuickWorkout.swapOptions(e.id, gym).size <= 22)
+        }
+        val pushUp = QuickWorkout.swapOptions(10L, gym)
+        val diamond = ExerciseLibrary.all.first { it.name == "Wide Push-up" }.id
+        assertEquals(QuickWorkout.Fit.CLOSE, pushUp.first { it.exercise.id == diamond }.fit)
+    }
 }
