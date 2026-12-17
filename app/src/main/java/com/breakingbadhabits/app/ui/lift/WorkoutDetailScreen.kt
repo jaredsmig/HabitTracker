@@ -169,6 +169,17 @@ fun WorkoutDetailScreen(
             }
         }
 
+        // Done right under the numbers, not below every exercise.
+        if (justFinished) {
+            if (playful) {
+                ChunkyButton(onBack, Modifier.fillMaxWidth(), height = 60.dp) { ChunkyLabel("Done", size = 20.sp) }
+            } else {
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(Space.touch + Space.xs)) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
         if (record.entity.note.isNotBlank()) {
             BbhCard(Modifier.fillMaxWidth()) {
                 Text("Notes", style = BbhType.Caption, color = Bbh.Muted)
@@ -192,15 +203,6 @@ fun WorkoutDetailScreen(
             }
         }
 
-        if (justFinished) {
-            if (playful) {
-                ChunkyButton(onBack, Modifier.fillMaxWidth(), height = 60.dp) { ChunkyLabel("Done", size = 20.sp) }
-            } else {
-                Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(Space.touch + Space.xs)) {
-                    Text("Done", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
     }
 
     if (confirmDelete) {

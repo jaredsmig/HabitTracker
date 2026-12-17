@@ -656,7 +656,19 @@ internal fun WorkoutDrawer(
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var selected by remember { mutableStateOf<Long?>(null) }
+    val removed by vm.removed.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Bbh.Surface1) {
+        // The screen's Undo bar is under this sheet, so the drawer shows its own.
+        removed?.let { r ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Space.screen).clip(RoundedCornerShape(Radius.sm))
+                    .background(Bbh.Surface3).padding(start = Space.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(r.text, Modifier.weight(1f), style = BbhType.BodySmall, color = Bbh.Text)
+                TextButton(onClick = vm::undoRemove) { Text("Undo", fontWeight = FontWeight.Bold) }
+            }
+        }
         LazyColumn(
             Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = Space.screen, end = Space.screen, bottom = Space.xxl),
@@ -705,6 +717,18 @@ private fun ExerciseBlockCard(
     var menu by remember { mutableStateOf(false) }
     var howTo by remember { mutableStateOf(false) }
     var swapping by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    if (confirmRemove) {
+        val n = block.rows.count { it.set.done }
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove ${block.exercise?.name ?: "this exercise"}?") },
+            text = { Text("Its $n ticked ${if (n == 1) "set goes" else "sets go"} too.") },
+            confirmButton = { TextButton(onClick = { confirmRemove = false; vm.removeExercise(block) }) { Text("Remove", color = Bbh.Danger) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Keep it") } },
+            containerColor = Bbh.Surface1,
+        )
+    }
     if (swapping) SwapFlow(block, vm) { swapping = false }
     if (howTo) HowToSheet(block.exerciseId, block.exercise?.name ?: "Exercise", block.exercise?.equipment) { howTo = false }
     BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
@@ -726,7 +750,10 @@ private fun ExerciseBlockCard(
                     DropdownMenuItem(text = { Text("History and records") }, onClick = { menu = false; onHistory() })
                     DropdownMenuItem(
                         text = { Text("Remove exercise", color = Bbh.Danger) },
-                        onClick = { menu = false; vm.removeExercise(block) },
+                        onClick = {
+                            menu = false
+                            if (block.rows.any { it.set.done }) confirmRemove = true else vm.removeExercise(block)
+                        },
                     )
                 }
             }
@@ -786,7 +813,7 @@ fun EffortRow(current: Effort?, onPick: (Effort) -> Unit, modifier: Modifier = M
             val on = current == e
             val tint = LiftColors.effort(e)
             Box(
-                Modifier.weight(1f).height(if (big) 56.dp else 36.dp).clip(RoundedCornerShape(Radius.sm))
+                Modifier.weight(1f).height(if (big) 56.dp else 48.dp).clip(RoundedCornerShape(Radius.sm))
                     .background(if (on) tint else Bbh.Surface3)
                     .clickable(onClickLabel = effortLabel(e)) { onPick(e) },
                 contentAlignment = Alignment.Center,

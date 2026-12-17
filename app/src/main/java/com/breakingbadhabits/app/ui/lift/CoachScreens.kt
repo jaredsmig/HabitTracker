@@ -127,8 +127,8 @@ class CoachViewModel @Inject constructor(
     }
 
     /** A fresh plan from today: week 1, swapped lifts back. Gear and logged workouts stay. */
-    fun startOver(then: () -> Unit) {
-        val setup = ui.value.setup ?: return
+    fun startOver(from: CoachSetup? = null, then: () -> Unit) {
+        val setup = from ?: ui.value.setup ?: return
         viewModelScope.launch {
             settings.setCoachSetup(setup.startOver(GameClock.today()))
             then()
@@ -248,10 +248,14 @@ private fun PlayfulCoachCard(week: PlanWeek, next: PlanDay?, going: Boolean, onP
         if (next == null) {
             Text("Week done. Next week's plan is ready on Monday.", style = BbhType.Body, color = Bbh.Text)
         } else {
-            Text(
-                next.lifts.joinToString(", ") { it.exercise.name },
-                style = BbhType.BodySmall, color = Bbh.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
+            Text("Day ${next.letter}", style = BbhType.Body.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+            next.lifts.forEach { lift ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(lift.exercise.name, Modifier.weight(1f), style = BbhType.BodySmall, color = Bbh.Text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(targetText(lift), style = BbhType.BodySmall, color = Bbh.Muted, maxLines = 1)
+                }
+            }
             ChunkyButton({ onStart(next) }, Modifier.fillMaxWidth(), enabled = !going, height = 60.dp) {
                 ChunkyLabel("Start Day ${next.letter}", size = 20.sp)
             }
@@ -375,7 +379,7 @@ private fun LiftLine(lift: PlanLift, showTarget: Boolean, onSwap: (PlanLift) -> 
 /** Gear, days a week, session length. Saving keeps the start date and swapped-out lifts. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
+fun CoachSetupScreen(onDone: () -> Unit, onFirstPlan: () -> Unit = onDone, vm: CoachViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     if (!ui.loaded) return
     val start = ui.setup ?: CoachSetup(start = CoachSetup.mondayOf(GameClock.today()))
@@ -489,18 +493,19 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
                 }
             }
             if (ui.setup != null) {
-                item { StartOverButton { vm.startOver(onDone) } }
+                // With the edits on this page, so none are lost.
+                item { StartOverButton { vm.startOver(built(), onDone) } }
             }
         }
         // Save stays on screen, so a change is never lost below the fold.
         Box(Modifier.fillMaxWidth().background(Bbh.Background).padding(horizontal = Space.screen, vertical = Space.sm)) {
             if (playful) {
-                ChunkyButton({ vm.save(built(), onDone) }, Modifier.fillMaxWidth(), enabled = changed) {
+                ChunkyButton({ vm.save(built(), if (ui.setup == null) onFirstPlan else onDone) }, Modifier.fillMaxWidth(), enabled = changed) {
                     ChunkyLabel(if (ui.setup == null) "Build my plan" else "Save changes")
                 }
             } else {
                 Button(
-                    onClick = { vm.save(built(), onDone) },
+                    onClick = { vm.save(built(), if (ui.setup == null) onFirstPlan else onDone) },
                     enabled = changed,
                     modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
                 ) { Text(if (ui.setup == null) "Build my plan" else "Save changes", fontWeight = FontWeight.Bold) }

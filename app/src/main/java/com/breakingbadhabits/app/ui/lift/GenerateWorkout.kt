@@ -113,8 +113,15 @@ class GenerateWorkoutViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenerateUi())
 
-    fun setFocus(f: Focus) = choice.update { GenerateChoice(focus = f, minutes = it.minutes) }
-    fun setMinutes(m: Int) = choice.update { GenerateChoice(focus = it.focus, minutes = m) }
+    fun setFocus(f: Focus) = remake { GenerateChoice(focus = f, minutes = it.minutes) }
+    fun setMinutes(m: Int) = remake { GenerateChoice(focus = it.focus, minutes = m) }
+
+    /** A new list; if lifts were swapped by hand, Undo can bring them back. */
+    private fun remake(next: (GenerateChoice) -> GenerateChoice) {
+        val before = choice.value
+        if (before.swaps.isNotEmpty() || before.picked.isNotEmpty()) _undo.value = before
+        choice.value = next(before)
+    }
     private val _undo = MutableStateFlow<GenerateChoice?>(null)
     /** The list before the last Shuffle, kept a few seconds so Undo can bring it back. */
     val undo: StateFlow<GenerateChoice?> = _undo.asStateFlow()
@@ -223,7 +230,7 @@ fun GenerateWorkoutScreen(
                     Text(targetText(lift), style = BbhType.Caption, color = Bbh.Muted)
                 }
                 if (playful) {
-                    ChunkyButton({ swapping = i }, Modifier.width(76.dp), color = Bbh.Surface3, height = 40.dp, depth = 3.dp) {
+                    ChunkyButton({ swapping = i }, Modifier.width(76.dp), color = Bbh.Surface3, height = 45.dp, depth = 3.dp) {
                         ChunkyLabel("Swap", color = Bbh.Text, size = 14.sp)
                     }
                 } else {

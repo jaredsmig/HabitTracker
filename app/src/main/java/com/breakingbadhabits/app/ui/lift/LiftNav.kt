@@ -63,7 +63,11 @@ fun NavGraphBuilder.liftGraph(nav: NavHostController) {
         )
     }
     composable(LiftRoutes.COACH_SETUP) {
-        CoachSetupScreen(onDone = { nav.popBackStack() })
+        CoachSetupScreen(
+            onDone = { nav.popBackStack() },
+            // The first time, show the new plan.
+            onFirstPlan = { nav.navigate(LiftRoutes.COACH) { popUpTo(LiftRoutes.HOME) } },
+        )
     }
     composable(LiftRoutes.WORKOUT) {
         ActiveWorkoutScreen(

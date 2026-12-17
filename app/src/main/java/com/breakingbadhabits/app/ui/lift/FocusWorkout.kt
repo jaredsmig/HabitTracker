@@ -45,6 +45,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.breakingbadhabits.app.ui.components.MeterBar
@@ -79,11 +82,16 @@ fun FocusWorkout(
     val pages = ui.blocks.flatMap { b -> b.rows.map { b to it } }
     if (pages.isEmpty()) return
     val firstOpen = pages.indexOfFirst { !it.second.set.done }.let { if (it < 0) pages.lastIndex else it }
-    val pager = rememberPagerState(initialPage = firstOpen) { pages.size }
+    // Back from a break with the last ticked set not yet rated: open there, so the rating isn't skipped.
+    val unrated = (firstOpen - 1).takeIf { i ->
+        i >= 0 && pages[i].second.let { it.set.done && it.set.rir == null && it.kind.working }
+    }
+    val pager = rememberPagerState(initialPage = unrated ?: firstOpen) { pages.size }
     val scope = rememberCoroutineScope()
     // The set to go to after a rating (or Skip). The pager moves there at once, under the rest
     // screen, so when the rest ends or is skipped the next set is already showing.
-    var resting by remember { mutableStateOf<Int?>(null) }
+    // Back mid-rest (or a set ticked in the drawer): the rest screen shows again.
+    var resting by remember { mutableStateOf(if (timer != null && unrated == null) firstOpen.takeIf { !pages[it].second.set.done } else null) }
     var drawer by remember { mutableStateOf(false) }
     val allDone = pages.all { it.second.set.done }
     // Shown once the last set is rated (or when coming back to a workout with every set ticked).
@@ -132,14 +140,17 @@ fun FocusWorkout(
             }
             val t = timer
             val next = resting
+            // The covers take every touch, so nothing reaches the set hidden under them.
+            val cover = Modifier.fillMaxSize().background(Bbh.Background)
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
             if (t != null && next != null) {
-                RestScreen(t, pages.getOrNull(next), vm, Modifier.fillMaxSize().background(Bbh.Background))
+                RestScreen(t, pages.getOrNull(next), vm, cover)
             } else if (wrapUp && allDone) {
                 AllDone(
                     sets = done, volume = ui.volume,
                     onFinish = onFinish, onAdd = onAddExercise,
                     onReview = { wrapUp = false },
-                    modifier = Modifier.fillMaxSize().background(Bbh.Background),
+                    modifier = cover,
                 )
             }
         }
@@ -158,9 +169,18 @@ fun FocusWorkout(
             Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Bbh.Muted))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ui.workout?.let { ElapsedText(it.startedAt, BbhType.BodySmall.copy(fontWeight = FontWeight.Bold), color = Bbh.Text) }
-                Text("  ·  $done of ${pages.size} sets  ·  All sets ▴", Modifier.weight(1f),
-                    style = BbhType.BodySmall, color = Bbh.Muted, maxLines = 1)
-                TextButton(onClick = onAddExercise) { Text("+ Exercise") }
+                Text("  ·  $done of ${pages.size} sets ▴", Modifier.weight(1f),
+                    style = BbhType.BodySmall, color = Bbh.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val t = timer
+                if (t != null && resting == null) {
+                    // A rest still running with its screen closed: show it here, with a way to end it.
+                    val now = rememberNow(500)
+                    TextButton(onClick = vm::skipRest) {
+                        Text("Rest ${Lifting.formatDuration(t.remainingMillis(now) + 999)} · Skip", color = LiftColors.Easy)
+                    }
+                } else {
+                    TextButton(onClick = onAddExercise) { Text("+ Exercise") }
+                }
             }
         }
     }
@@ -217,6 +237,22 @@ private fun SetPage(
 ) {
     val s = row.set
     val working = block.rows.count { it.kind == SetKind.NORMAL }
+    val context = LocalContext.current
+    // A lift with weights but none set yet ("pick a weight"): no ticking it at 0 lb.
+    val needsWeight = block.exercise?.equipment.let { it != null && it != Equipment.BODYWEIGHT } &&
+        s.weight <= 0 && (row.weightHint ?: 0.0) <= 0
+    val tick: () -> Unit = {
+        if (needsWeight) {
+            Toast.makeText(context, "Set the weight first: tap + or the number", Toast.LENGTH_SHORT).show()
+        } else if (!vm.toggleDone(row, block)) {
+            onNoReps()
+        }
+    }
+    // Tapping the rating already picked keeps it (the drawer can change it).
+    val pick: (Effort) -> Unit = { e ->
+        if (Effort.of(s.rir) != e) vm.rate(row, block, e)
+        onRated()
+    }
     var howTo by remember { mutableStateOf(false) }
     var swapping by remember { mutableStateOf(false) }
     if (swapping) SwapFlow(block, vm) { swapping = false }
@@ -286,25 +322,28 @@ private fun SetPage(
             if (!s.done) {
                 if (playful) {
                     ChunkyButton(
-                        onClick = { if (!vm.toggleDone(row, block)) onNoReps() },
+                        onClick = tick,
                         modifier = Modifier.fillMaxWidth(), height = 64.dp,
-                    ) { ChunkyLabel("✓  Done", size = 22.sp) }
+                        color = if (needsWeight) Bbh.Surface3 else LiftColors.Go,
+                    ) { ChunkyLabel(if (needsWeight) "Set a weight first" else "✓  Done", color = if (needsWeight) Bbh.Text else LiftColors.Ink, size = 22.sp) }
                 } else {
                     Box(
-                        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(Radius.lg)).background(Bbh.Success)
-                            .clickable(onClickLabel = "Tick set done") { if (!vm.toggleDone(row, block)) onNoReps() },
+                        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(Radius.lg))
+                            .background(if (needsWeight) Bbh.Surface3 else Bbh.Success)
+                            .clickable(onClickLabel = "Tick set done") { tick() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Check, "Done", tint = Color.Black, modifier = Modifier.size(40.dp))
+                        if (needsWeight) Text("Set a weight first", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Bbh.Text)
+                        else Icon(Icons.Filled.Check, "Done", tint = Color.Black, modifier = Modifier.size(40.dp))
                     }
                 }
             } else {
                 if (playful) SetCheer(s.id)
                 Text("How was that?", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
                 if (playful) {
-                    EffortTiles(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() })
+                    EffortTiles(Effort.of(s.rir), onPick = pick)
                 } else {
-                    EffortRow(Effort.of(s.rir), onPick = { vm.rate(row, block, it); onRated() }, big = true)
+                    EffortRow(Effort.of(s.rir), onPick = pick, big = true)
                 }
                 // Skip and Untick at opposite ends, so a slip can't untick the set.
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -322,7 +361,7 @@ private fun SetPage(
 @Composable
 private fun Pill(label: String, onClick: () -> Unit) {
     Box(
-        Modifier.height(40.dp).clip(CircleShape).background(Bbh.Surface2).clickable(onClick = onClick)
+        Modifier.height(48.dp).clip(CircleShape).background(Bbh.Surface2).clickable(onClick = onClick)
             .padding(horizontal = Space.md),
         contentAlignment = Alignment.Center,
     ) {
@@ -353,7 +392,7 @@ private fun BigNumber(
         var text by remember { mutableStateOf(if (faint) "" else value) }
         AlertDialog(
             onDismissRequest = { typing = false },
-            title = { Text(unit.replaceFirstChar { it.uppercase() }) },
+            title = { Text(if (decimal) "Weight ($unit)" else "Reps") },
             text = {
                 OutlinedTextField(
                     text, { t -> text = t.filter { it.isDigit() || (decimal && (it == '.' || it == ',')) }.take(6) },
