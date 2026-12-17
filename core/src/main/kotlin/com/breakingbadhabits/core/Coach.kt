@@ -267,6 +267,8 @@ object Coach {
             val letters = LETTERS.take(daysIn(monday)).toSet()
             return workouts
                 .filter { !it.date.isBefore(monday) && it.date.isBefore(monday.plusDays(7)) }
+                // After a start over, days done before it don't count.
+                .filter { !it.date.isBefore(setup.start) }
                 .mapNotNull { it.day }.filter { it in letters }.toSet()
         }
 

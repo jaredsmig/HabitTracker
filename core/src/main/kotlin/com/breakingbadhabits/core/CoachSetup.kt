@@ -58,6 +58,13 @@ data class CoachSetup(
         return copy(daysPerWeek = days, daysFrom = before + (monday to days))
     }
 
+    /**
+     * A fresh plan from [today]: week 1 again, swapped-out lifts back, days history gone. Gear,
+     * days and length stay. Logged workouts stay too (they set the weights), but coach days
+     * done before [today] no longer count toward the plan.
+     */
+    fun startOver(today: LocalDate): CoachSetup = copy(start = today, avoid = emptySet(), daysFrom = emptyList())
+
     /** The weights the coach may suggest for [equipment], lightest first. Empty: reps only. */
     fun weightsFor(equipment: Equipment): List<Double> = when (equipment) {
         Equipment.DUMBBELL -> dumbbells.filter { it > 0 }.map(::tidy).distinct().sorted()

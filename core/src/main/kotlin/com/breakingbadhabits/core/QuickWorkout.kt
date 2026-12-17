@@ -239,8 +239,9 @@ object QuickWorkout {
     private val NEEDS_STATION = setOf(11L, 51L, 18L, 19L, 80L, 25L, 24L, 9L, 36L, 72L)
 
     private fun fitsEquipment(e: LibraryExercise, setup: CoachSetup): Boolean = when (e.equipment) {
-        Equipment.BODYWEIGHT, Equipment.OTHER -> true
-        Equipment.BAND, Equipment.KETTLEBELL -> false
+        Equipment.BODYWEIGHT -> true
+        // Setup has no switch for bands, kettlebells or other kit (like an ab wheel): never assume them.
+        Equipment.BAND, Equipment.KETTLEBELL, Equipment.OTHER -> false
         else -> setup.weightsFor(e.equipment).isNotEmpty()
     }
 

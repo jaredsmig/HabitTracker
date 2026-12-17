@@ -116,6 +116,15 @@ class CoachViewModel @Inject constructor(
         }
     }
 
+    /** A fresh plan from today: week 1, swapped lifts back. Gear and logged workouts stay. */
+    fun startOver(then: () -> Unit) {
+        val setup = ui.value.setup ?: return
+        viewModelScope.launch {
+            settings.setCoachSetup(setup.startOver(GameClock.today()))
+            then()
+        }
+    }
+
     fun save(setup: CoachSetup, then: () -> Unit) {
         viewModelScope.launch {
             settings.setCoachSetup(setup)
@@ -401,6 +410,26 @@ fun CoachSetupScreen(onDone: () -> Unit, vm: CoachViewModel = hiltViewModel()) {
                     },
                     modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
                 ) { Text("Save", fontWeight = FontWeight.Bold) }
+            }
+            if (ui.setup != null) {
+                item {
+                    var confirm by remember { mutableStateOf(false) }
+                    TextButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Start the plan over", color = Bbh.Muted)
+                    }
+                    if (confirm) {
+                        AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text("Start the plan over?") },
+                            text = {
+                                Text("Back to week 1 from today, with any lifts you swapped out brought back. " +
+                                    "Your gear and logged workouts stay, so the coach still knows your weights.")
+                            },
+                            confirmButton = { TextButton(onClick = { confirm = false; vm.startOver(onDone) }) { Text("Start over") } },
+                            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+                        )
+                    }
+                }
             }
         }
     }

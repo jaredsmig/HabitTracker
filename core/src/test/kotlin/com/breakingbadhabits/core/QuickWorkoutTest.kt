@@ -135,4 +135,15 @@ class SwapOptionsTest {
         val day = QuickWorkout.build(dumbbellsOnly, Focus.PUSH, 30, emptyList(), picked = mapOf(0 to 10L))
         assertEquals(10L, day.lifts[0].exercise.id)
     }
+
+    @Test fun `the ab wheel is never suggested, since setup can't say you own one`() {
+        val gym = CoachSetup(
+            dumbbells = listOf(10.0, 20.0, 30.0), gear = Gear.entries.toSet(), start = LocalDate.of(2026, 1, 5),
+        )
+        (0 until 20).forEach { seed ->
+            val day = QuickWorkout.build(gym, Focus.ABS, 60, emptyList(), seed = seed)
+            assertTrue(day.all.none { it.exercise.id == 82L })
+        }
+        assertTrue(QuickWorkout.swapOptions(79L, gym).none { it.exercise.id == 82L })
+    }
 }

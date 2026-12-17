@@ -265,4 +265,16 @@ class CoachTest {
         // Incline 30 × 10 → flat bench: 30 × 20/15 × 0.85 = 34 → 30.
         assertEquals(30.0, Coach.startWeight(lib.getValue(4), Pattern.PUSH_H, home, listOf(new, old))!!, 1e-9)
     }
+
+    @Test fun `start over begins at week 1 and forgets days done before it`() {
+        val history = fullWeek(monday) + fullWeek(monday.plusWeeks(1)) + did(monday.plusWeeks(2), "A")
+        val today = monday.plusWeeks(2).plusDays(2)
+        assertEquals(3, Coach.weeks(home, history, today)[0].number)
+        val fresh = home.copy(avoid = setOf(10L)).startOver(today)
+        val week = Coach.weeks(fresh, history, today)[0]
+        assertEquals(1, week.number)
+        assertTrue(week.days.none { it.done })
+        assertTrue(fresh.avoid.isEmpty())
+        assertEquals(home.dumbbells, fresh.dumbbells)
+    }
 }
