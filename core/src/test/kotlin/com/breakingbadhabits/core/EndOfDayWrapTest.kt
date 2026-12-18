@@ -26,6 +26,34 @@ class EndOfDayWrapTest {
         assertEquals(listOf(3L, 4L), EndOfDayWrap.deck(rows(r)).map { it.id })
     }
 
+    @Test fun `a card done while it flies off moves the deck on by one, not two`() {
+        val r = replay((1L..3L).map { habit(it) })
+        val deck = EndOfDayWrap.deck(rows(r))
+        // Card 1 is swiped done and its check-in lands before the fly-off ends.
+        val live = rows(r.withCount(1, mon, 1))
+        // Card 2 is already on show by then...
+        assertEquals(1, EndOfDayWrap.nextOpen(deck, 0, live))
+        // ...and the swipe finishing must leave it there, not skip past it.
+        val index = EndOfDayWrap.afterThrow(deck, 0, thrownId = 1)
+        assertEquals(2L, deck[EndOfDayWrap.nextOpen(deck, index, live)].id)
+    }
+
+    @Test fun `the last card done mid-flight still ends on the recap, not before`() {
+        val r = replay((1L..2L).map { habit(it) })
+        val deck = EndOfDayWrap.deck(rows(r))
+        val live = rows(r.withCount(1, mon, 1))
+        val index = EndOfDayWrap.afterThrow(deck, 0, thrownId = 1)
+        assertEquals(1, EndOfDayWrap.nextOpen(deck, index, live))
+    }
+
+    @Test fun `a late fly-off never sends the deck back`() {
+        val r = replay((1L..3L).map { habit(it) })
+        val deck = EndOfDayWrap.deck(rows(r))
+        // Card 2 was already passed on before card 1's fly-off finished.
+        assertEquals(2, EndOfDayWrap.afterThrow(deck, 2, thrownId = 1))
+        assertEquals(2, EndOfDayWrap.afterThrow(deck, 2, thrownId = 99))
+    }
+
     @Test fun `a started multi-count quest can be finished but not skipped`() {
         val r = replay(listOf(habit(1, target = 3)), checkins = listOf(Checkin(1, mon, 1)))
         val card = EndOfDayWrap.deck(rows(r)).single()
