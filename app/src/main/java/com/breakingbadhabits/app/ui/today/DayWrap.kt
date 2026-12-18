@@ -1,5 +1,8 @@
 package com.breakingbadhabits.app.ui.today
 
+import android.os.Build
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -48,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.breakingbadhabits.app.ui.components.BbhCard
 import com.breakingbadhabits.app.ui.components.StatTile
@@ -163,6 +168,7 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
             decorFitsSystemWindows = false,
         ),
     ) {
+        FillScreen()
         Column(
             Modifier.fillMaxSize().background(Bbh.Background)
                 .windowInsetsPadding(WindowInsets.safeDrawing.union(hostInsets))
@@ -204,17 +210,25 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                 val card = s.deck[shown]
                 val row = ui.allRows.firstOrNull { it.habit.id == card.id } ?: card.row
                 val next = s.deck.getOrNull(EndOfDayWrap.nextOpen(s.deck, shown + 1, ui.allRows))
-                fun advance(acted: Boolean) {
-                    undoTo = shown
+                // Moves on from the card that was handled, named by id. A swiped card only calls
+                // this once it has flown off, and by then its check-in may have landed and put the
+                // next card on show; moving on from "the card on show" skipped that one unseen.
+                fun advance(done: WrapCard, acted: Boolean) {
+                    val to = EndOfDayWrap.afterThrow(s.deck, index, done.id)
+                    if (to == index) return
+                    undoTo = to - 1
                     undoAction = acted
-                    index = shown + 1
+                    index = to
                 }
-                fun act(t: Throw): Boolean = when (t) {
-                    Throw.DONE -> vm.finish(row)
-                    Throw.SKIP -> { vm.mark(row, MarkKind.SKIP); true }
-                    Throw.SNOOZE -> { vm.mark(row, MarkKind.SNOOZE); true }
-                    // Not now changes nothing: the quest stays open, as if the card was never dealt.
-                    Throw.LATER -> true
+                fun act(on: WrapCard, t: Throw): Boolean {
+                    val r = ui.allRows.firstOrNull { it.habit.id == on.id } ?: on.row
+                    return when (t) {
+                        Throw.DONE -> vm.finish(r)
+                        Throw.SKIP -> { vm.mark(r, MarkKind.SKIP); true }
+                        Throw.SNOOZE -> { vm.mark(r, MarkKind.SNOOZE); true }
+                        // Not now changes nothing: the quest stays open, as if the card was never dealt.
+                        Throw.LATER -> true
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     // The next card waits underneath, a little smaller.
@@ -230,17 +244,17 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                         row = row,
                         preview = { vm.preview(row, card.canDone, card.canSkip, card.canSnooze, full = true) },
                         skipHeat = skipHeatFor(ui.game?.ledger, row, s.date),
-                        onThrow = { t -> act(t) },
-                        onGone = { t -> advance(acted = t != Throw.LATER) },
+                        onThrow = { c, t -> act(c, t) },
+                        onGone = { c, t -> advance(c, acted = t != Throw.LATER) },
                     )
                 }
                 Spacer(Modifier.height(Space.lg))
                 WrapButtons(
                     card = card,
-                    onSkip = { if (act(Throw.SKIP)) advance(true) },
-                    onSnooze = { if (act(Throw.SNOOZE)) advance(true) },
-                    onLater = { if (act(Throw.LATER)) advance(false) },
-                    onDone = { if (act(Throw.DONE)) advance(true) },
+                    onSkip = { if (act(card, Throw.SKIP)) advance(card, true) },
+                    onSnooze = { if (act(card, Throw.SNOOZE)) advance(card, true) },
+                    onLater = { if (act(card, Throw.LATER)) advance(card, false) },
+                    onDone = { if (act(card, Throw.DONE)) advance(card, true) },
                 )
                 Spacer(Modifier.height(Space.sm))
             } else {
@@ -257,9 +271,42 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
 }
 
 /**
+ * Makes the wrap's pop-up window cover the whole screen, bars included. Without this the window
+ * is kept out of the status and navigation bars by Android, yet its content is measured as tall
+ * as the whole screen, so the bottom (the round buttons, "Back to Today") ran off the end. With
+ * the window over the full screen, the content's height is the window's, and the padding by the
+ * bars' sizes in [DayWrapDialog] keeps everything clear of them. Newer Compose versions set the
+ * same flags themselves for an edge-to-edge dialog; this one doesn't.
+ */
+@Composable
+private fun FillScreen() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
+    DisposableEffect(window) {
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        @Suppress("DEPRECATION")
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR or
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+        )
+        val attrs = window.attributes
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            attrs.fitInsetsTypes = 0
+            attrs.fitInsetsSides = 0
+        }
+        window.attributes = attrs
+        onDispose { }
+    }
+}
+
+/**
  * The top card: dragged freely, tilting as it goes. Let go past [ThrowAt] right (Done), left
  * (Skip) or up (Snooze), where that swipe is allowed, and it flies off and [onThrow] acts; short
- * of it, or if [onThrow] says no (a check that was stopped), it springs back.
+ * of it, or if [onThrow] says no (a check that was stopped), it springs back. Both callbacks
+ * name the card the gesture started on.
  */
 @Composable
 private fun SwipeCard(
@@ -268,8 +315,8 @@ private fun SwipeCard(
     row: HabitDay,
     preview: suspend () -> SwipePreview?,
     skipHeat: Int,
-    onThrow: (Throw) -> Boolean,
-    onGone: (Throw) -> Unit,
+    onThrow: (WrapCard, Throw) -> Boolean,
+    onGone: (WrapCard, Throw) -> Unit,
 ) {
     val x = remember(key) { Animatable(0f) }
     val y = remember(key) { Animatable(0f) }
@@ -301,6 +348,9 @@ private fun SwipeCard(
                 .offset { IntOffset(x.value.roundToInt(), y.value.roundToInt()) }
                 .graphicsLayer { rotationZ = (x.value / w) * 14f }
                 .pointerInput(key) {
+                    // The card this gesture belongs to, held so the throw acts on it and moves on
+                    // from it even if another card is on show by the time it has flown off.
+                    val mine = card
                     // Where the drag has got to, kept here so fast moves within one frame all count.
                     var px = 0f
                     var py = 0f
@@ -314,13 +364,13 @@ private fun SwipeCard(
                             val t = aimed(px, py)
                             aim = null
                             scope.launch {
-                                if (t != null && doThrow(t)) {
+                                if (t != null && doThrow(mine, t)) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     val tx = when (t) { Throw.DONE -> w * 1.5f; Throw.LATER -> -w * 1.5f; Throw.SKIP, Throw.SNOOZE -> px }
                                     val ty = when (t) { Throw.SKIP -> -w * 2.2f; Throw.SNOOZE -> w * 2.2f; else -> py }
                                     launch { x.animateTo(tx, tween(220)) }
                                     y.animateTo(ty, tween(220))
-                                    gone(t)
+                                    gone(mine, t)
                                 } else {
                                     launch { x.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
                                     y.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))

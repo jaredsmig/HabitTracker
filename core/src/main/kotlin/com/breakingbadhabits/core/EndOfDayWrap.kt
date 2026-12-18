@@ -85,6 +85,18 @@ object EndOfDayWrap {
         return deck.size
     }
 
+    /**
+     * Where the deck goes after the card with [thrownId] was handled: the place just past that
+     * card, never back behind [index]. Worked out from the card itself, not from the card on show,
+     * because by the time a swiped card has flown off, its check-in may already have landed and
+     * moved the card on show along (see [nextOpen]); stepping past that one would skip it unseen.
+     * [index] unchanged when the card isn't in the deck.
+     */
+    fun afterThrow(deck: List<WrapCard>, index: Int, thrownId: Long): Int {
+        val at = deck.indexOfFirst { it.id == thrownId }
+        return if (at < 0) index else maxOf(index, at + 1)
+    }
+
     private fun rowOn(l: Ledger, date: LocalDate, id: Long): HabitDay? =
         l.day(date)?.habits?.firstOrNull { it.habit.id == id }
 
