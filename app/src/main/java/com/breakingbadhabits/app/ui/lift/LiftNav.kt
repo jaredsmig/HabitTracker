@@ -5,6 +5,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.breakingbadhabits.core.Focus
 
 /**
  * The Lift tab's pages. "lift" is the tab itself; everything under "lift/" is a page opened from
@@ -15,6 +16,10 @@ object LiftRoutes {
     const val WORKOUT = "lift/workout"
     const val HISTORY = "lift/history"
     const val EXERCISES = "lift/exercises"
+    const val COACH = "lift/coach"
+    const val COACH_SETUP = "lift/coach/setup"
+    const val GENERATE = "lift/generate?focus={focus}"
+    fun generate(focus: Focus? = null) = if (focus == null) "lift/generate" else "lift/generate?focus=${focus.name}"
     fun routine(id: Long) = "lift/routine/$id"
     fun session(id: Long) = "lift/session/$id"
     fun finished(id: Long) = "lift/finished/$id"
@@ -34,6 +39,34 @@ fun NavGraphBuilder.liftGraph(nav: NavHostController) {
             onSession = { nav.navigate(LiftRoutes.session(it)) },
             onHistory = { nav.navigate(LiftRoutes.HISTORY) },
             onExercises = { nav.navigate(LiftRoutes.EXERCISES) },
+            onCoachPlan = { nav.navigate(LiftRoutes.COACH) },
+            onCoachSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },
+            onGenerate = { nav.navigate(LiftRoutes.generate(it)) },
+        )
+    }
+    composable(
+        LiftRoutes.GENERATE,
+        arguments = listOf(navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null }),
+    ) {
+        GenerateWorkoutScreen(
+            onBack = { nav.popBackStack() },
+            onSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },
+            // The workout replaces this page, so Back from it lands on the Lift tab.
+            onWorkout = { nav.navigate(LiftRoutes.WORKOUT) { popUpTo(LiftRoutes.HOME); launchSingleTop = true } },
+        )
+    }
+    composable(LiftRoutes.COACH) {
+        CoachPlanScreen(
+            onBack = { nav.popBackStack() },
+            onSetup = { nav.navigate(LiftRoutes.COACH_SETUP) },
+            onWorkout = { nav.navigate(LiftRoutes.WORKOUT) { launchSingleTop = true } },
+        )
+    }
+    composable(LiftRoutes.COACH_SETUP) {
+        CoachSetupScreen(
+            onDone = { nav.popBackStack() },
+            // The first time, show the new plan.
+            onFirstPlan = { nav.navigate(LiftRoutes.COACH) { popUpTo(LiftRoutes.HOME) } },
         )
     }
     composable(LiftRoutes.WORKOUT) {

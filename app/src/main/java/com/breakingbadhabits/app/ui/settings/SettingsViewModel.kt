@@ -265,6 +265,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setRowDensity(density) }
     }
 
+    fun setLiftPlayful(on: Boolean) {
+        Bbh.liftPlayful = on
+        viewModelScope.launch { settings.setLiftPlayful(on) }
+    }
+
     fun setDesign(design: Design) {
         Bbh.design = design
         viewModelScope.launch { settings.setDesign(design) }

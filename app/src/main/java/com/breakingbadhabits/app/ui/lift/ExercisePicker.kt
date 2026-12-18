@@ -56,14 +56,19 @@ import com.breakingbadhabits.core.MuscleGroup
 fun ExerciseList(
     exercises: List<LiftExercise>,
     onPick: (LiftExercise) -> Unit,
-    onCreate: (name: String, muscle: MuscleGroup, equipment: Equipment) -> Unit,
+    onCreate: ((name: String, muscle: MuscleGroup, equipment: Equipment) -> Unit)?,
     modifier: Modifier = Modifier,
+    fits: ((LiftExercise) -> Boolean)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var muscle by remember { mutableStateOf<MuscleGroup?>(null) }
     var creating by remember { mutableStateOf(false) }
-    val shown = remember(exercises, query, muscle) {
-        ExerciseLibrary.search(exercises, query, muscle) { Triple(it.name, it.muscle, it.equipment) }
+    // With [fits], the list starts at what your gear allows; "Show all" lifts the filter.
+    var mine by remember { mutableStateOf(fits != null) }
+    var howTo by remember { mutableStateOf<LiftExercise?>(null) }
+    val shown = remember(exercises, query, muscle, mine) {
+        val pool = if (mine && fits != null) exercises.filter { it.isCustom || fits(it) } else exercises
+        ExerciseLibrary.search(pool, query, muscle) { Triple(it.name, it.muscle, it.equipment) }
     }
     Column(modifier) {
         OutlinedTextField(
@@ -77,8 +82,13 @@ fun ExerciseList(
             contentPadding = PaddingValues(horizontal = Space.screen, vertical = Space.sm),
             horizontalArrangement = Arrangement.spacedBy(Space.xs + Space.xxs),
         ) {
+            if (fits != null) {
+                item {
+                    FilterChip(selected = mine, onClick = { mine = !mine }, label = { Text(if (mine) "My gear ✓" else "My gear") })
+                }
+            }
             item {
-                FilterChip(selected = muscle == null, onClick = { muscle = null }, label = { Text("All") })
+                FilterChip(selected = muscle == null, onClick = { muscle = null }, label = { Text("All muscles") })
             }
             items(MuscleGroup.entries) { m ->
                 FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(m.label) })
@@ -93,7 +103,8 @@ fun ExerciseList(
                     EmptyState(
                         emoji = "🔎",
                         title = "No match",
-                        body = "Nothing in the library fits. Make your own and it's here from now on.",
+                        body = if (mine) "Nothing that fits your gear. Tap My gear to see every lift."
+                        else "Nothing in the library fits. Make your own and it's here from now on.",
                     )
                 }
             }
@@ -103,6 +114,7 @@ fun ExerciseList(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
+                    DemoThumb(ex.id, ex.equipment, onClick = if (ex.isCustom) null else ({ howTo = ex }))
                     Column(Modifier.weight(1f)) {
                         Text(ex.name, style = BbhType.Body, fontWeight = FontWeight.SemiBold, color = Bbh.Text)
                         Text(ex.subtitle, style = BbhType.Caption, color = Bbh.Muted)
@@ -110,14 +122,17 @@ fun ExerciseList(
                     if (ex.isCustom) Chip("custom", Bbh.Primary)
                 }
             }
-            item {
-                TextButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (query.isBlank()) "+ Create a custom exercise" else "+ Create \"${query.trim()}\"")
+            if (onCreate != null) {
+                item {
+                    TextButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (query.isBlank()) "+ Create a custom exercise" else "+ Create \"${query.trim()}\"")
+                    }
                 }
             }
         }
     }
-    if (creating) {
+    howTo?.let { e -> HowToSheet(e.id, e.name, e.equipment) { howTo = null } }
+    if (creating && onCreate != null) {
         CustomExerciseDialog(
             initialName = query.trim(),
             initialMuscle = muscle,
@@ -135,14 +150,16 @@ fun ExerciseList(
 fun ExercisePickerDialog(
     exercises: List<LiftExercise>,
     onPick: (LiftExercise) -> Unit,
-    onCreate: (name: String, muscle: MuscleGroup, equipment: Equipment) -> Unit,
+    onCreate: ((name: String, muscle: MuscleGroup, equipment: Equipment) -> Unit)?,
     onDismiss: () -> Unit,
+    fits: ((LiftExercise) -> Boolean)? = null,
+    title: String = "Add exercise",
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Bbh.Background) {
             Column(Modifier.fillMaxSize()) {
-                ScreenHeader("Add exercise", onBack = onDismiss)
-                ExerciseList(exercises, onPick, onCreate, Modifier.weight(1f))
+                ScreenHeader(title, onBack = onDismiss)
+                ExerciseList(exercises, onPick, onCreate, Modifier.weight(1f), fits = fits)
             }
         }
     }
@@ -158,7 +175,7 @@ private fun CustomExerciseDialog(
 ) {
     var name by remember { mutableStateOf(initialName) }
     var muscle by remember { mutableStateOf(initialMuscle ?: MuscleGroup.CHEST) }
-    var equipment by remember { mutableStateOf(Equipment.BARBELL) }
+    var equipment by remember { mutableStateOf(Equipment.DUMBBELL) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New exercise") },

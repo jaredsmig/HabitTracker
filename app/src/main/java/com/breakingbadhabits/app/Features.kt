@@ -6,8 +6,9 @@ package com.breakingbadhabits.app
  */
 object Features {
     /**
-     * The Lift tab and the "Workout logged in Lift" auto-complete choice. Hidden until the owner
-     * wants it. A quest that already uses that rule still loads and still completes.
+     * The Lift tab and the "Workout logged in Lift" auto-complete choice. Hidden in the real app
+     * until the owner wants it, shown in BBH Lab so it can be tried (Lab never writes back). A
+     * quest that already uses that rule still loads and still completes.
      */
-    const val LIFT_ENABLED = false
+    val LIFT_ENABLED: Boolean get() = AppChannel.isLab
 }

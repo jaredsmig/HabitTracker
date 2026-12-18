@@ -1,5 +1,9 @@
 package com.breakingbadhabits.app.ui.lift
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.core.ExerciseLibrary
+import com.breakingbadhabits.core.Focus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -98,6 +102,9 @@ fun LiftHomeScreen(
     onSession: (Long) -> Unit,
     onHistory: () -> Unit,
     onExercises: () -> Unit,
+    onCoachPlan: () -> Unit,
+    onCoachSetup: () -> Unit,
+    onGenerate: (Focus?) -> Unit,
     vm: LiftHomeViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -113,32 +120,86 @@ fun LiftHomeScreen(
         }
         if (!ui.loaded) return@LazyColumn
 
-        item {
-            val active = ui.active
-            if (active != null) {
-                SystemPanel(Modifier.fillMaxWidth(), title = "WORKOUT IN PROGRESS", accent = Bbh.Hazmat) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(active.name, style = BbhType.Title, color = Bbh.Text)
-                            ElapsedText(active.startedAt, BbhType.Figure, color = Bbh.Hazmat)
+        // A workout already going comes first: it is what you came back for.
+        ui.active?.let { active ->
+            item(key = "active") {
+                if (playful) {
+                    ChunkyButton(onWorkout, Modifier.fillMaxWidth(), color = LiftColors.Gold, height = 76.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Space.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                ChunkyLabel("Resume workout", size = 19.sp)
+                                Text(active.name, color = LiftColors.Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            ElapsedText(active.startedAt, BbhType.Figure, color = LiftColors.Ink)
                         }
-                        Button(
-                            onClick = onWorkout,
-                            modifier = Modifier.height(Space.touch),
-                            colors = ButtonDefaults.buttonColors(containerColor = Bbh.Hazmat, contentColor = Color.Black),
-                        ) { Text("Resume", fontWeight = FontWeight.Bold) }
                     }
-                }
-            } else {
-                Button(
-                    onClick = { vm.start(null, onWorkout) },
-                    modifier = Modifier.fillMaxWidth().height(Space.touch + Space.sm),
-                ) {
-                    Icon(Icons.Filled.FitnessCenter, null)
-                    Text("  Start empty workout", fontWeight = FontWeight.Bold)
+                } else {
+                    SystemPanel(Modifier.fillMaxWidth(), title = "WORKOUT IN PROGRESS", accent = Bbh.Hazmat) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(active.name, style = BbhType.Title, color = Bbh.Text)
+                                ElapsedText(active.startedAt, BbhType.Figure, color = Bbh.Hazmat)
+                            }
+                            Button(
+                                onClick = onWorkout,
+                                modifier = Modifier.height(Space.touch),
+                                colors = ButtonDefaults.buttonColors(containerColor = Bbh.Hazmat, contentColor = Color.Black),
+                            ) { Text("Resume", fontWeight = FontWeight.Bold) }
+                        }
+                    }
                 }
             }
         }
+
+        item { CoachCard(onPlan = onCoachPlan, onSetup = onCoachSetup, onWorkout = onWorkout) }
+
+        if (playful) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Text("Quick workout", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+                    Text("Off-plan today? Pick one. The coach picks the lifts and weights.", style = BbhType.Caption, color = Bbh.Muted)
+                }
+            }
+            item { QuickTiles(onGenerate) }
+        } else {
+            item {
+                SystemPanel(Modifier.fillMaxWidth(), title = "ONE-OFF WORKOUT", accent = Bbh.Primary) {
+                    Text("Off-plan today? Pick what to work and how long; the coach picks lifts and weights.",
+                        style = BbhType.BodySmall, color = Bbh.Text)
+                    Button(onClick = { onGenerate(null) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Generate a workout", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        if (ui.active == null) {
+            item {
+                TextButton(
+                    onClick = { vm.start(null, onWorkout) },
+                    modifier = Modifier.fillMaxWidth().height(Space.touch),
+                ) { Text("Or start an empty workout and add lifts as you go", color = Bbh.Muted) }
+            }
+        }
+
+        item {
+            SectionLabel("Recent workouts") {
+                if (ui.finishedCount > ui.recent.size) TextButton(onClick = onHistory) { Text("See all ${ui.finishedCount}") }
+            }
+        }
+        if (ui.recent.isEmpty()) {
+            item {
+                EmptyState(
+                    emoji = "🏋️",
+                    title = "No workouts yet",
+                    body = "Finished workouts show up here with their time, volume and any PRs.",
+                )
+            }
+        }
+        items(ui.recent, key = { "workout-${it.id}" }) { w -> WorkoutCard(w, onClick = { onSession(w.id) }) }
 
         item {
             SectionLabel("Routines") {
@@ -150,7 +211,7 @@ fun LiftHomeScreen(
                 EmptyState(
                     emoji = "📋",
                     title = "No routines yet",
-                    body = "A routine is a saved list of exercises with your target sets, reps and rest. Start one and the workout is laid out for you.",
+                    body = "Optional. A routine is your own saved list of lifts, for days you want to pick them yourself. The coach plans the rest.",
                     action = { OutlinedButton(onClick = { onRoutine(0) }) { Text("+ New routine") } },
                 )
             }
@@ -173,24 +234,11 @@ fun LiftHomeScreen(
                         Text("Edit")
                     }
                 }
+                if (ui.active != null && r.items.isNotEmpty()) {
+                    Text("Finish the workout in progress to start this.", style = BbhType.Caption, color = Bbh.Muted)
+                }
             }
         }
-
-        item {
-            SectionLabel("Recent workouts") {
-                if (ui.finishedCount > ui.recent.size) TextButton(onClick = onHistory) { Text("See all ${ui.finishedCount}") }
-            }
-        }
-        if (ui.recent.isEmpty()) {
-            item {
-                EmptyState(
-                    emoji = "🏋️",
-                    title = "No workouts yet",
-                    body = "Finished workouts show up here with their time, volume and any PRs.",
-                )
-            }
-        }
-        items(ui.recent, key = { "workout-${it.id}" }) { w -> WorkoutCard(w, onClick = { onSession(w.id) }) }
 
         item {
             NavRow(Icons.Filled.FitnessCenter, "Exercises", "Records and history for each lift", onClick = onExercises)
@@ -215,5 +263,36 @@ fun WorkoutCard(w: WorkoutRecord, onClick: () -> Unit) {
             "${Lifting.formatDuration(duration)} · ${volumeText(volume)} · $sets ${if (sets == 1) "set" else "sets"}",
             style = BbhType.BodySmall, color = Bbh.Muted,
         )
+    }
+}
+
+/** Liftoff-style quick start: one chunky tile per focus, each with a lift that shows it. */
+@Composable
+private fun QuickTiles(onGenerate: (Focus?) -> Unit) {
+    val tiles = listOf(
+        Triple(Focus.FULL, 88L, LiftColors.Go),
+        Triple(Focus.UPPER, 29L, LiftColors.Easy),
+        Triple(Focus.LOWER, 62L, LiftColors.Hard),
+        Triple(Focus.PUSH, 10L, Color(0xFFA77BF3)),
+        Triple(Focus.PULL, 17L, Color(0xFF2BB7A9)),
+        Triple(Focus.ABS, 79L, LiftColors.Gold),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        tiles.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                pair.forEach { (focus, demo, color) ->
+                    ChunkyButton({ onGenerate(focus) }, Modifier.weight(1f), color = color, height = 76.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            DemoThumb(demo, ExerciseLibrary.all.firstOrNull { it.id == demo }?.equipment, size = 52.dp)
+                            ChunkyLabel(focus.label, size = 17.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
