@@ -120,7 +120,8 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "either must be done that day (garbage: not done is a miss; its detail view has Move to tomorrow " +
                     "for a holiday, at no cost) or can slide until next time (laundry: it waits at no cost until its " +
                     "next day, then counts as one miss; drag further for Snooze, which hides it till tomorrow). " +
-                    "Quests on an N-a-week schedule don't swipe left. To take one back, swipe the same way " +
+                    "An N-a-week quest can only be skipped on Sunday, the week's last day: each session still owed " +
+                    "is its own skip, priced the same way. To take one back, swipe the same way " +
                     "again: right on a checked-off quest, left on a skipped or snoozed one.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
                     "${Milestones.PAYOUT_BASE} XP plus ${Milestones.PAYOUT_PER_DAY} for each day it runs " +

@@ -214,7 +214,7 @@ class SkipSnoozeTest {
         assertTrue(tomorrow.carried)
     }
 
-    @Test fun `per-week quests don't offer skip or snooze`() {
+    @Test fun `per-week quests don't offer skip before the week's last day`() {
         val l = ledger(listOf(habit(1, Schedule.TimesPerWeek(3))), today = mon)
         assertFalse(l.day(mon)!!.habits.single().canSkip)
     }

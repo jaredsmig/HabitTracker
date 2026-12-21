@@ -365,13 +365,18 @@ fun QuestDetailSheet(
                         style = BbhType.Caption, color = Bbh.Muted)
                     row.canMove -> Text("Due today. Move to tomorrow is for when the day itself moves.",
                         style = BbhType.Caption, color = Bbh.Muted)
+                    row.periodQuest && row.skipOccurrences > 1 -> Text("Last day of the week. Skip counts each of the " +
+                        "${row.skipOccurrences} sessions still owed as its own skip.", style = BbhType.Caption, color = Bbh.Muted)
+                    row.periodQuest -> Text("Last day of the week. Skip settles the session still owed as a skip.",
+                        style = BbhType.Caption, color = Bbh.Muted)
                     else -> Unit
                 }
             } else {
                 if (row.habit.schedule is Schedule.TimesPerWeek) {
                     HintLine("Snooze only", "This one counts sessions over the week: a day without it costs " +
                         "nothing while the week still has room for it, and Snooze hides it till tomorrow. " +
-                        "On its last-chance day there's no snooze: undone, a session is lost tonight.")
+                        "On a last-chance day there's no snooze: undone, a session is lost tonight. " +
+                        "On Sunday, the last day, you can skip what's still owed.")
                 } else if (row.periodQuest) {
                     HintLine("Snooze only", "This one counts sessions over the ${row.period}: a day without it costs " +
                         "nothing. Snooze hides it till tomorrow while the ${row.period} has room for it.")
