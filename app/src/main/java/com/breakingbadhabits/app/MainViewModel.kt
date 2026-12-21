@@ -57,6 +57,10 @@ class MainViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Whether Player and Stats share one tab (Settings → Look). */
+    val playerStatsCombined: StateFlow<Boolean> =
+        settings.playerStatsCombined.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private val _installing = MutableStateFlow(false)
     val installing: StateFlow<Boolean> = _installing.asStateFlow()
 

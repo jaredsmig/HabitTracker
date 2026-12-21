@@ -40,6 +40,7 @@ import com.breakingbadhabits.app.ui.theme.Bbh
 import com.breakingbadhabits.app.ui.theme.BbhType
 import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.DayCalendar
+import com.breakingbadhabits.app.ui.character.PlayerSummary
 import com.breakingbadhabits.core.HealthDay
 import com.breakingbadhabits.core.Target
 import com.breakingbadhabits.core.TargetKind
@@ -167,6 +168,11 @@ fun VitalsScreen(
     onEditDay: (LocalDate) -> Unit,
     /** Opens the quest editor, from a quest in Coming up. */
     onEditQuest: (Long) -> Unit = {},
+    /**
+     * The combined Player tab (Settings → Look → Player and Stats: Combined): a player summary
+     * on top and the XP and heat charts first. Everything else is as on Stats. Looks only.
+     */
+    combined: Boolean = false,
     vm: VitalsViewModel = hiltViewModel(),
 ) {
     val status by vm.status.collectAsStateWithLifecycle()
@@ -183,7 +189,12 @@ fun VitalsScreen(
             .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.stack),
     ) {
-        ScreenHeader("Stats", subtitle = "How you're doing over time", edge = 0.dp)
+        if (combined) {
+            ScreenHeader("Player", subtitle = "Where you stand, and how you got here", edge = 0.dp)
+            PlayerSummary(onEditDay = onEditDay)
+        } else {
+            ScreenHeader("Stats", subtitle = "How you're doing over time", edge = 0.dp)
+        }
         game?.let { g -> DayCalendarPanel(g.ledger, g.habits, onPick = { picked = it.toString() }) }
         when (status) {
             HealthStatus.CONNECTED -> QuickSyncLine(sync, onSync = vm::syncNow, onOpen = onOpenSync)
@@ -217,6 +228,10 @@ fun VitalsScreen(
         // ---- over time
         PeriodSwitch(stats.period, onPick = vm::setPeriod)
         if (stats.loaded) {
+            if (combined) {
+                XpChart(stats.xp, stats.period)
+                HeatChart(stats.xp, stats.period)
+            }
             WeightChart(stats)
             TargetChart(TargetKind.STEPS, "STEPS", stats.steps, stats.period,
                 "Steps from your phone or watch show up here once Health Connect sends them.")
@@ -232,8 +247,10 @@ fun VitalsScreen(
                 TargetChart(TargetKind.ACTIVE_CALORIES, "ACTIVITY BURN", it, stats.period,
                     "Activity calories from Health Connect show up here.")
             }
-            XpChart(stats.xp, stats.period)
-            HeatChart(stats.xp, stats.period)
+            if (!combined) {
+                XpChart(stats.xp, stats.period)
+                HeatChart(stats.xp, stats.period)
+            }
         }
     }
 

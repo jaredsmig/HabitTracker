@@ -92,6 +92,7 @@ class SettingsRepository @Inject constructor(
         val hideCompleted = booleanPreferencesKey("hide_completed")
         val milestoneChartRecent = booleanPreferencesKey("milestone_chart_recent")
         val showParked = booleanPreferencesKey("show_parked")
+        val playerStatsCombined = booleanPreferencesKey("player_stats_combined")
         val showNotNeeded = booleanPreferencesKey("show_not_needed")
         val manualOrder = booleanPreferencesKey("manual_order")
         val todaySort = stringPreferencesKey("today_sort")
@@ -344,6 +345,17 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setShowParked(show: Boolean) {
         context.dataStore.edit { it[Keys.showParked] = show }
+    }
+
+    /**
+     * Whether Player and Stats are one tab (the Player tab, with Stats' calendar and charts under
+     * a short player summary) instead of two. Look-only. Off by default: two tabs, as before.
+     * Set in Settings → Look.
+     */
+    val playerStatsCombined: Flow<Boolean> = context.dataStore.data.map { it[Keys.playerStatsCombined] ?: false }
+
+    suspend fun setPlayerStatsCombined(combined: Boolean) {
+        context.dataStore.edit { it[Keys.playerStatsCombined] = combined }
     }
 
     /**

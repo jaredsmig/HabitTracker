@@ -74,13 +74,17 @@ import androidx.compose.material.icons.filled.FitnessCenter
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
-private val tabs = listOfNotNull(
+/**
+ * The bottom tabs. With Player and Stats combined (Settings → Look), the Stats tab goes and the
+ * Player tab shows Stats with a player summary on top.
+ */
+private fun tabs(playerStatsCombined: Boolean) = listOfNotNull(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
     // Lift is built but hidden until the owner wants it (Features.LIFT_ENABLED).
     if (Features.LIFT_ENABLED) Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter) else null,
     // Shown as Stats; the route keeps its old name.
-    Tab("vitals", "Stats", Icons.Filled.BarChart),
+    if (playerStatsCombined) null else Tab("vitals", "Stats", Icons.Filled.BarChart),
     Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
@@ -92,6 +96,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
     val installing by vm.installing.collectAsStateWithLifecycle()
     val unseen by vm.unseenBuilds.collectAsStateWithLifecycle()
     val labUpdate by vm.labUpdateAvailable.collectAsStateWithLifecycle()
+    val playerStatsCombined by vm.playerStatsCombined.collectAsStateWithLifecycle()
 
     // Reminders are on by default, and Android 13+ shows nothing until the owner agrees. Ask
     // once, after the first screen is up; from then on it is a switch in Settings.
@@ -180,7 +185,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 // Fresh: no rule, and the bar sits on the page colour.
                 if (!Bbh.fresh) Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
                 NavigationBar(containerColor = if (Bbh.fresh) Bbh.Background else Bbh.Surface1, tonalElevation = 0.dp) {
-                    tabs.forEach { tab ->
+                    tabs(playerStatsCombined).forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { go(tab.route) },
@@ -243,7 +248,18 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     )
                 }
             }
-            composable("character") { CharacterScreen(onEditDay = { date -> nav.navigate("day/$date") }) }
+            composable("character") {
+                if (playerStatsCombined) {
+                    VitalsScreen(
+                        onOpenSync = { openSyncSettings() },
+                        onEditDay = { date -> nav.navigate("day/$date") },
+                        onEditQuest = { id -> nav.navigate("edit/$id") },
+                        combined = true,
+                    )
+                } else {
+                    CharacterScreen(onEditDay = { date -> nav.navigate("day/$date") })
+                }
+            }
             composable("milestones") {
                 MilestonesScreen(
                     onBack = { nav.popBackStack() },
@@ -271,7 +287,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                     onEditQuest = { id -> nav.navigate("edit/$id") },
                 )
             }
-            // A past day's check-ins, opened from the Day summary on Stats: the Today list for that
+            // A past day's check-ins, opened from the Day summary on Stats (or the combined Player tab): the Today list for that
             // date. The Today tab itself always shows today.
             composable("day/{date}", arguments = listOf(navArgument("date") { type = NavType.StringType })) {
                 TodayScreen(
