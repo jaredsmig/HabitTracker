@@ -917,7 +917,9 @@ class Ledger private constructor(
                                 val newlyLost = if (silent) 0
                                     else (lostNow - lostBefore).coerceAtMost(quota - settled).coerceAtLeast(0)
                                 if (lastDay && !complete) lastDayOwed = newlyLost
-                                if (lastDayOwed > 0 && markOf[habit.id to date]?.kind == MarkKind.SKIP) {
+                                // A skip made before today's session got done (a late sync) still
+                                // covers the rest, so doing one never makes the day cost more.
+                                if (lastDay && newlyLost > 0 && markOf[habit.id to date]?.kind == MarkKind.SKIP) {
                                     // Skipped on its last day: every session still owed is its own
                                     // skip, priced by the day's skip count (the day's first two a
                                     // third of a miss, the rest a full miss). Never more than leaving
@@ -942,11 +944,13 @@ class Ledger private constructor(
                                 }
                                 weekSettled[habit.id] = settled
                             }
-                            if (skippedNow > 0) {
+                            // Skipped sessions are settled, but they read as skipped, not lost.
+                            val shownLost = (weekLost[habit.id] ?: 0) - skippedNow
+                            if (skippedNow > 0 && !complete) {
                                 record(HabitDay(habit, true, tapped, auto, 0, streaks[habit.id] ?: 0, 0,
                                     strict = false, weekDone = after, weekTarget = schedule.times,
                                     owed = habit.target * skippedNow, skipped = true, skipBrokeStreak = skipBroke,
-                                    weekLost = weekLost[habit.id] ?: 0, lastDayOwed = skippedNow))
+                                    weekLost = shownLost, lastDayOwed = skippedNow))
                             } else if (open || progress > 0) {
                                 // A snooze only hides it for today: tonight's loss, if any, still lands.
                                 val hidden = open && !complete && progress == 0 &&
@@ -954,7 +958,7 @@ class Ledger private constructor(
                                 val slack = needed <= daysAfter
                                 record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
                                     strict = open && !slack && !silent, weekDone = after, weekTarget = schedule.times,
-                                    snoozed = hidden, periodSlack = slack, weekLost = weekLost[habit.id] ?: 0,
+                                    snoozed = hidden, periodSlack = slack, weekLost = shownLost,
                                     lastDayOwed = lastDayOwed))
                             }
                         }

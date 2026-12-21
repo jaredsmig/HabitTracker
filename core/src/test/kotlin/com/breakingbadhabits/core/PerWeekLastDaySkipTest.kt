@@ -122,6 +122,29 @@ class PerWeekLastDaySkipTest {
         assertTrue(skipped.heat < undone.heat)
     }
 
+    @Test fun `a session synced after the skip keeps the rest skipped, so doing one never costs more`() {
+        // Skipped all three, then Health Connect brings in a yoga session for Sunday.
+        val synced = mapOf(sun to HealthDay(sun, steps = 5_000, exercises = setOf(ExerciseKind.YOGA)))
+        val habit = yoga(rule = AutoRule.Exercise(setOf(ExerciseKind.YOGA)))
+        val after = ledger(listOf(habit), marks = listOf(skip(1, sun)), today = nextMon,
+            rules = PenaltyRules.COOK, health = synced)
+        val skippedAll = silentWeek(listOf(skip(1, sun)))
+        assertTrue(row(after, sun).complete)
+        assertEquals(2, after.day(sun)!!.heatSkips)
+        assertEquals(0, after.day(sun)!!.heatMisses)
+        assertTrue(thirds(after, sun) <= thirds(skippedAll, sun))
+        assertTrue(after.heat <= skippedAll.heat)
+    }
+
+    @Test fun `a skipped session reads as skipped, not lost`() {
+        val l = ledger(listOf(yoga()), did(1, week[0], week[2]), marks = listOf(skip(1, sun)), today = sun)
+        val r = row(l, sun)
+        assertEquals(2, r.weekDone)
+        assertEquals(0, r.weekLost)
+        // Left undone, the same session reads as lost.
+        assertEquals(1, row(ledger(listOf(yoga()), did(1, week[0], week[2]), today = sun), sun).weekLost)
+    }
+
     @Test fun `several sessions skipped reset the streak, as several skips in a week do`() {
         val skipped = silentWeek(listOf(skip(1, sun)))
         assertTrue(row(skipped, sun).skipBrokeStreak)

@@ -376,7 +376,7 @@ fun QuestDetailSheet(
                     HintLine("Snooze only", "This one counts sessions over the week: a day without it costs " +
                         "nothing while the week still has room for it, and Snooze hides it till tomorrow. " +
                         "On a last-chance day there's no snooze: undone, a session is lost tonight. " +
-                        "On Sunday, the last day, you can skip what's still owed.")
+                        "On the week's last day, Skip shows up if a session is still owed.")
                 } else if (row.periodQuest) {
                     HintLine("Snooze only", "This one counts sessions over the ${row.period}: a day without it costs " +
                         "nothing. Snooze hides it till tomorrow while the ${row.period} has room for it.")
