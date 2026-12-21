@@ -186,6 +186,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settings.setShowParked(show) }
     }
 
+    /** Whether Player and Stats share one tab. Off: two tabs (the default). */
+    val playerStatsCombined: StateFlow<Boolean> =
+        settings.playerStatsCombined.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setPlayerStatsCombined(combined: Boolean) {
+        viewModelScope.launch { settings.setPlayerStatsCombined(combined) }
+    }
+
     /** Whether not-needed quests (done earlier in their week or month) stay on Today's list. */
     val showNotNeeded: StateFlow<Boolean> =
         settings.showNotNeeded.stateIn(viewModelScope, SharingStarted.Eagerly, false)

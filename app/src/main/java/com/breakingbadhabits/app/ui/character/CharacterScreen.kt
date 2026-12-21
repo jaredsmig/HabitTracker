@@ -72,6 +72,10 @@ import javax.inject.Inject
 import com.breakingbadhabits.app.ui.components.LabelWithInfo
 import com.breakingbadhabits.app.ui.components.HintLine
 import com.breakingbadhabits.app.ui.components.InfoTip
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 
 @HiltViewModel
 class CharacterViewModel @Inject constructor(
@@ -157,22 +161,28 @@ fun CharacterScreen(vm: CharacterViewModel = hiltViewModel(), onEditDay: (LocalD
 
         HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume, onAudit = openAudit, onWhy = openWhy)
 
-        SystemPanel(Modifier.fillMaxWidth(), title = "THE LADDER") {
-            Rank.entries.forEach { r ->
-                val reached = ledger.level.level >= r.minLevel
-                val current = r == ledger.rank
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-                        .background(if (current) Bbh.Primary.copy(alpha = .12f) else Color.Transparent)
-                        .padding(horizontal = Space.sm, vertical = Space.xs + Space.xxs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(if (reached) "■" else "□", color = if (reached) Bbh.Primary else Bbh.Muted, fontFamily = SystemFont)
-                    Text("  LV ${r.minLevel}", Modifier.width(64.dp), color = Bbh.Muted, style = BbhType.Label,
-                        letterSpacing = 1.sp)
-                    Text(r.title, style = BbhType.Body, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                        color = if (reached) Bbh.Text else Bbh.Muted)
-                }
+        LadderPanel(ledger)
+    }
+}
+
+/** Every rank and the level it starts at, with the one you hold picked out. */
+@Composable
+private fun LadderPanel(ledger: Ledger) {
+    SystemPanel(Modifier.fillMaxWidth(), title = "THE LADDER") {
+        Rank.entries.forEach { r ->
+            val reached = ledger.level.level >= r.minLevel
+            val current = r == ledger.rank
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                    .background(if (current) Bbh.Primary.copy(alpha = .12f) else Color.Transparent)
+                    .padding(horizontal = Space.sm, vertical = Space.xs + Space.xxs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (reached) "■" else "□", color = if (reached) Bbh.Primary else Bbh.Muted, fontFamily = SystemFont)
+                Text("  LV ${r.minLevel}", Modifier.width(64.dp), color = Bbh.Muted, style = BbhType.Label,
+                    letterSpacing = 1.sp)
+                Text(r.title, style = BbhType.Body, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                    color = if (reached) Bbh.Text else Bbh.Muted)
             }
         }
     }
@@ -329,4 +339,115 @@ private fun AuditLink(onClick: () -> Unit) {
         modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(onClick = onClick)
             .padding(vertical = Space.xxs),
     )
+}
+
+/**
+ * The top of the combined Player tab (Settings → Look → Player and Stats: Combined): who you
+ * are, your totals and your heat, in about a third of a screen. Stats' calendar and charts sit
+ * under it. Tapping the player card or the heat row opens [PlayerDetailsSheet], which holds the
+ * rest of the separate Player tab, so nothing is lost by combining. Looks only.
+ */
+@Composable
+fun PlayerSummary(vm: CharacterViewModel = hiltViewModel(), onEditDay: (LocalDate) -> Unit = {}) {
+    val game by vm.state.collectAsStateWithLifecycle()
+    val ledger = game?.ledger ?: return
+    val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
+    var audit by remember { mutableStateOf(false) }
+    if (audit) ScoreAuditSheet(ledger, game?.health.orEmpty(),
+        onEditDay = { audit = false; onEditDay(it) }, onDismiss = { audit = false })
+    var details by remember { mutableStateOf(false) }
+    if (details) PlayerDetailsSheet(vm, onEditDay = { details = false; onEditDay(it) }, onDismiss = { details = false })
+    val money = NumberFormat.getCurrencyInstance(java.util.Locale.US).apply { maximumFractionDigits = 0 }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.stack)) {
+        BbhCard(Modifier.fillMaxWidth(), onClick = { details = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+                Box(
+                    Modifier.size(72.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Bbh.Primary.copy(alpha = .18f), Color.Transparent))),
+                    contentAlignment = Alignment.Center,
+                ) { Avatar(ledger.rank, size = 64.dp) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                    Text("LV ${ledger.level.level} · RANK ${ledger.rank.ordinal + 1} OF ${Rank.entries.size}",
+                        style = BbhType.Label, color = Bbh.Primary)
+                    Text(ledger.rank.title, style = BbhType.Title, color = Bbh.Text)
+                    MeterBar(ledger.level.fraction)
+                    Text("${ledger.level.xpIntoLevel} / ${ledger.level.xpForLevel} XP · XP, heat and ranks ›",
+                        style = BbhType.Caption, color = Bbh.Muted)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            StatTile(NumberFormat.getIntegerInstance().format(ledger.totalXp), "Total XP ›",
+                Modifier.weight(1f).clip(RoundedCornerShape(Radius.md))
+                    .clickable(onClickLabel = "Show the score audit") { audit = true },
+                color = Bbh.Primary)
+            StatTile(money.format(ledger.cash), "Cash stacked", Modifier.weight(1f), color = Bbh.Cash)
+            StatTile("${ledger.cleanStreak}", "Clean days", Modifier.weight(1f), color = Bbh.Rust)
+        }
+
+        val level = ledger.heatLevel
+        SystemPanel(Modifier.fillMaxWidth(), title = "HEAT", accent = heatColor(level)) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                    .clickable(onClickLabel = "Show heat and XP details") { details = true },
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(level.label, style = BbhType.Title, color = heatColor(level), modifier = Modifier.weight(1f))
+                Text("${ledger.heat} / 100 ›", style = BbhType.Caption, color = Bbh.Muted)
+            }
+            MeterBar(ledger.heat / 100f, color = heatColor(level))
+            PauseControl(pausedUntil, vm::pause, vm::resume)
+        }
+    }
+}
+
+/**
+ * Everything the separate Player tab shows below its status card (how XP works, heat in full and
+ * the ladder), as a sheet for the combined tab. The same panels, so the numbers match.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerDetailsSheet(vm: CharacterViewModel, onEditDay: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val game by vm.state.collectAsStateWithLifecycle()
+    val ledger = game?.ledger ?: return
+    val pausedUntil by vm.pausedUntil.collectAsStateWithLifecycle()
+    var guide by remember { mutableStateOf(false) }
+    if (guide) GameGuideDialog(rules = ledger.rules, onDismiss = { guide = false })
+    var audit by remember { mutableStateOf(false) }
+    if (audit) ScoreAuditSheet(ledger, game?.health.orEmpty(),
+        onEditDay = { audit = false; onEditDay(it) }, onDismiss = { audit = false })
+    val openAudit: () -> Unit = { audit = true }
+    var why by remember { mutableStateOf(false) }
+    if (why) ScoreWhySheet(ledger, onDismiss = { why = false })
+    val openWhy: () -> Unit = { why = true }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Bbh.Surface1,
+        contentColor = Bbh.Text,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Bbh.Outline) },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(start = Space.screen, end = Space.screen, bottom = Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.stack),
+        ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(ledger.rank.title, style = BbhType.ScreenTitle, color = Bbh.Text, textAlign = TextAlign.Center)
+                Text(ledger.rank.tagline, style = BbhType.BodySmall, color = Bbh.Muted, textAlign = TextAlign.Center)
+                ledger.rank.next?.let {
+                    Text("Next rank: ${it.title} at level ${it.minLevel}", color = Bbh.Hazmat, style = BbhType.BodySmall)
+                }
+                TextButton(onClick = { guide = true }) { Text("How does this work?", color = Bbh.Primary) }
+            }
+            AuditLink(openAudit)
+            XpPanel(ledger, game?.habits.orEmpty(), onAudit = openAudit, onWhy = openWhy)
+            HeatPanel(ledger, pausedUntil, onPause = vm::pause, onResume = vm::resume, onAudit = openAudit, onWhy = openWhy)
+            LadderPanel(ledger)
+        }
+    }
 }
