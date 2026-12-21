@@ -79,6 +79,7 @@ import com.breakingbadhabits.core.CoachSetup
 import com.breakingbadhabits.core.Effort
 import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.LibraryExercise
+import com.breakingbadhabits.core.SessionExtras
 import com.breakingbadhabits.core.Progression
 import com.breakingbadhabits.core.QuickWorkout
 import kotlinx.coroutines.flow.map
@@ -264,6 +265,23 @@ class ActiveWorkoutViewModel @Inject constructor(
     }
     private val historyNow = repo.coachWorkouts.map { all -> all.sortedByDescending { it.startedAt } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * The warm-up, cardio finisher and cool-down of a workout the coach laid out (a plan day or
+     * a generated one), from the lifts in it now. Null for an empty workout or a routine.
+     */
+    val extras: StateFlow<SessionExtras?> = combine(ui, settings.coachSetup, historyNow) { u, setup, history ->
+        val w = u.workout
+        if (w?.coachDay == null || setup == null) return@combine null
+        val lifts = u.blocks.mapNotNull { b ->
+            val e = b.exercise ?: return@mapNotNull null
+            val lib = ExerciseLibrary.all.firstOrNull { it.id == e.id } ?: LibraryExercise(e.id, e.name, e.muscle, e.equipment)
+            val first = b.rows.firstOrNull { it.kind == SetKind.NORMAL } ?: b.rows.firstOrNull()
+            lib to (first?.set?.weight?.takeIf { it > 0 } ?: first?.weightHint)
+        }
+        val block = Coach.weeks(setup, history, GameClock.today()).firstOrNull()?.block ?: 0
+        SessionExtras.of(lifts, setup, w.coachDay, block)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * Swap with suggestions (core QuickWorkout.swapOptions): every lift that could stand in for
@@ -476,6 +494,7 @@ fun ActiveWorkoutScreen(
     val focus by vm.focus.collectAsStateWithLifecycle()
     val change by vm.change.collectAsStateWithLifecycle()
     val removed by vm.removed.collectAsStateWithLifecycle()
+    val extras by vm.extras.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selected by remember { mutableStateOf<Long?>(null) }
     var picking by remember { mutableStateOf(false) }
@@ -522,7 +541,7 @@ fun ActiveWorkoutScreen(
         }
         if (useFocus) {
             FocusWorkout(
-                ui = ui, timer = timer, vm = vm,
+                ui = ui, timer = timer, vm = vm, extras = extras,
                 onExercise = onExercise,
                 onAddExercise = { picking = true },
                 onNoReps = { Toast.makeText(context, "Enter the reps first", Toast.LENGTH_SHORT).show() },
@@ -544,6 +563,9 @@ fun ActiveWorkoutScreen(
                     )
                 }
             }
+            extras?.let { x ->
+                item(key = "warm-up") { ExtrasCard("Warm-up", x.warmUp.joinToString("\n") { "• $it" }) }
+            }
             items(ui.blocks, key = { "block-${it.position}" }) { block ->
                 ExerciseBlockCard(
                     block = block,
@@ -553,6 +575,9 @@ fun ActiveWorkoutScreen(
                     vm = vm,
                     onNoReps = { Toast.makeText(context, "Enter the reps first", Toast.LENGTH_SHORT).show() },
                 )
+            }
+            extras?.let { x ->
+                item(key = "finish") { ExtrasCard("To finish", "Cardio: ${x.cardio}\nCool-down: ${x.stretch}") }
             }
             item {
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth().height(Space.touch + Space.xs)) {
@@ -956,5 +981,14 @@ fun SwapFlow(block: ExerciseBlock, vm: ActiveWorkoutViewModel, onDone: () -> Uni
             onDismiss = onDone,
             onSearch = { searching = true },
         )
+    }
+}
+
+/** The warm-up, or the finisher and cool-down, as a card in the list view. */
+@Composable
+private fun ExtrasCard(title: String, text: String) {
+    BbhCard(Modifier.fillMaxWidth(), spacing = Space.xs) {
+        Text(title, style = BbhType.Title, color = Bbh.Text)
+        Text(text, style = BbhType.Body, color = Bbh.Muted)
     }
 }

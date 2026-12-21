@@ -61,6 +61,8 @@ import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.RestTimer
 import com.breakingbadhabits.core.SetKind
+import com.breakingbadhabits.core.SessionExtras
+import androidx.compose.foundation.layout.heightIn
 import kotlinx.coroutines.launch
 
 /**
@@ -79,6 +81,7 @@ fun FocusWorkout(
     onNoReps: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
+    extras: SessionExtras? = null,
 ) {
     val pages = ui.blocks.flatMap { b -> b.rows.map { b to it } }
     if (pages.isEmpty()) return
@@ -142,8 +145,12 @@ fun FocusWorkout(
             WorkoutProgress(done, pages.size, Modifier.padding(horizontal = Space.screen, vertical = Space.xs))
         }
         Box(Modifier.weight(1f)) {
+            // The warm-up comes first, until a set is ticked or it's marked done (once per workout).
+            val workoutId = ui.workout?.id
+            var warmedUp by remember(workoutId) { mutableStateOf(workoutId in WarmUpSeen.ids) }
+            val warming = extras != null && !warmedUp && pages.none { it.second.set.done }
             // Under a cover, the set is hidden from TalkBack and Switch Access too.
-            val covered = (timer != null && resting != null) || (wrapUp && allDone)
+            val covered = (timer != null && resting != null) || (wrapUp && allDone) || warming
             HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics {} else Modifier),
@@ -159,11 +166,16 @@ fun FocusWorkout(
             // The covers take every touch, so nothing reaches the set hidden under them.
             val cover = Modifier.fillMaxSize().background(Bbh.Background)
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            if (t != null && next != null) {
+            if (warming && extras != null) {
+                WarmUpScreen(extras.warmUp, cover) {
+                    workoutId?.let { WarmUpSeen.ids += it }
+                    warmedUp = true
+                }
+            } else if (t != null && next != null) {
                 RestScreen(t, pages.getOrNull(next), vm, cover)
             } else if (wrapUp && allDone) {
                 AllDone(
-                    sets = done, volume = ui.volume,
+                    sets = done, volume = ui.volume, extras = extras,
                     onFinish = onFinish, onAdd = onAddExercise,
                     onReview = { wrapUp = false },
                     modifier = cover,
@@ -211,11 +223,61 @@ fun FocusWorkout(
     }
 }
 
+/** Workouts whose warm-up was marked done, while the app runs (nothing is stored). */
+internal object WarmUpSeen {
+    val ids = mutableSetOf<Long>()
+}
+
+/** Before the first set: the day's warm-up, tick each move, then on to the lifts. */
+@Composable
+private fun WarmUpScreen(moves: List<String>, modifier: Modifier, onDone: () -> Unit) {
+    var ticked by remember { mutableStateOf(setOf<Int>()) }
+    Column(modifier.padding(horizontal = Space.screen)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = Space.md),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            Text("Warm-up", fontSize = 28.sp, fontWeight = FontWeight.Black, color = Bbh.Text)
+            Text("About 5 minutes. Tap each one as you go.", style = BbhType.Body, color = Bbh.Muted)
+            moves.forEachIndexed { i, m ->
+                val on = i in ticked
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(Radius.md))
+                        .background(if (on) LiftColors.Go.copy(alpha = 0.18f) else Bbh.Surface2)
+                        .clickable(onClickLabel = if (on) "Untick" else "Done") { ticked = if (on) ticked - i else ticked + i }
+                        .padding(horizontal = Space.md, vertical = Space.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                ) {
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(if (on) LiftColors.Go else Bbh.Surface3),
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Text("✓", color = LiftColors.Ink, fontWeight = FontWeight.Black) }
+                    Text(m, style = BbhType.Body, color = if (on) Bbh.Muted else Bbh.Text)
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(vertical = Space.sm), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (playful) {
+                ChunkyButton(onDone, Modifier.fillMaxWidth(), height = 60.dp) { ChunkyLabel("Start lifting", size = 20.sp) }
+            } else {
+                Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                    Text("Start lifting", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+            }
+            TextButton(onClick = onDone, modifier = Modifier.height(48.dp)) { Text("Skip warm-up", color = Bbh.Muted) }
+        }
+    }
+}
+
 /** After the last set: the one celebration of the workout, and the way out. */
 @Composable
-private fun AllDone(sets: Int, volume: Double, onFinish: () -> Unit, onAdd: () -> Unit, onReview: () -> Unit, modifier: Modifier) {
+private fun AllDone(
+    sets: Int, volume: Double, onFinish: () -> Unit, onAdd: () -> Unit, onReview: () -> Unit, modifier: Modifier,
+    extras: SessionExtras? = null,
+) {
     Column(
-        modifier.padding(horizontal = Space.screen),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.screen, vertical = Space.md),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.CenterVertically),
     ) {
@@ -228,6 +290,17 @@ private fun AllDone(sets: Int, volume: Double, onFinish: () -> Unit, onAdd: () -
             "$sets sets" + if (volume > 0) "  ·  ${volumeText(volume)} lifted" else "",
             style = BbhType.Body, color = Bbh.Muted,
         )
+        // The plan's finisher and cool-down, before Finish.
+        extras?.let { x ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(Bbh.Surface2).padding(Space.md),
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                Text("Before you finish", style = BbhType.Title.copy(fontWeight = FontWeight.ExtraBold), color = Bbh.Text)
+                Text("Cardio: ${x.cardio}", style = BbhType.Body, color = Bbh.Text)
+                Text("Cool-down: ${x.stretch}", style = BbhType.Body, color = Bbh.Text)
+            }
+        }
         if (playful) {
             ChunkyButton(onFinish, Modifier.fillMaxWidth(), height = 64.dp) { ChunkyLabel("Finish workout", size = 22.sp) }
         } else {
