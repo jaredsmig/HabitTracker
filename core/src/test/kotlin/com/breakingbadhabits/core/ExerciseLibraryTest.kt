@@ -8,8 +8,8 @@ import org.junit.Test
 class ExerciseLibraryTest {
     private val all = ExerciseLibrary.all
 
-    @Test fun `about eighty lifts with unique ids and names`() {
-        assertTrue(all.size in 75..100)
+    @Test fun `a big library with unique ids and names`() {
+        assertTrue(all.size in 240..400)
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertEquals(all.size, all.map { it.name.lowercase() }.toSet().size)
         assertTrue(all.all { ExerciseLibrary.isBuiltIn(it.id) })

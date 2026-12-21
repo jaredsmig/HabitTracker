@@ -138,6 +138,8 @@ object Bbh {
     var density by mutableStateOf(RowDensity.COMFORTABLE)
     var frame by mutableStateOf(PanelFrame.BRACKETS)
     var design by mutableStateOf(Design.CLASSIC)
+    /** The Lift tab's playful look (chunky buttons, celebrations) or the plain one. Settings → Look. */
+    var liftPlayful by mutableStateOf(true)
     /** The Fresh design is on: flat cards, big type, plain headings. */
     val fresh: Boolean get() = design == Design.FRESH
     private val p: Palette get() = paletteFor(theme)

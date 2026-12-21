@@ -71,7 +71,8 @@ at a time.
   only when its name looks like the old one. Nothing else about it changes.
 - Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
   sentence of each "What changed" bullet), with the full notes behind a toggle.
-- Lift is built but hidden behind a flag until the owner wants it (`Features.LIFT_ENABLED`). The
+- Lift is built but hidden in the real app behind a flag until the owner wants it
+  (`Features.LIFT_ENABLED`); BBH Lab shows it so it can be tried. The
   tables, the migration and the backup fields stay; a quest already using "Workout logged in Lift"
   still loads and completes.
 - Numbers over paragraphs: swiping a quest shows what letting go is worth (+13 XP, +3 heat,
@@ -82,6 +83,44 @@ at a time.
 - Less text: screens show a short label and at most one short helper line; the longer "why" and
   "how" sit behind a small ⓘ that opens on tap. Errors stay visible. The Game guide keeps its full
   text.
+- Lift coach (approved, Dec 2026): nothing about the plan is stored but the setup (gear, days,
+  length, lifts swapped out; DataStore and snapshots); the weeks are worked out again
+  from it and the logged workouts (core `Coach`). After each ticked set the app asks "How was
+  that?": Easy, Right or Hard (core `Effort`), stored as reps left (RIR 3+, 1–2, 0), and a coach
+  workout keeps its plan day letter (database v16). The workout shows one set at a time with a
+  rest screen between (like Liftoff; "List" switches to the set table, a look choice). Progression (core
+  `Progression`): way too hard (3+ reps under the range) drops to the owned weight the e1RM
+  allows for the bottom of the range, even more than one step, and the rest of that lift's sets
+  move there at once (with Undo); a bit too hard (1–2 under, or 0 left below the top) holds
+  the weight, twice drops one step, on the lightest cuts a set; Easy on a set moves the rest of that
+  lift's sets up to the next owned weight at once (with Undo), at any reps; next time, every
+  set at the top with 3+ left jumps to the next owned weight; at the top with 1–2 left holds, twice
+  moves up; in range adds 2, 1 or 0 reps per set by what was left (blank counts as 1–2). Any
+  lift can be swapped (always for pain, never progressed through). No-gear lifts (bodyweight
+  squats, push-ups) are only picked when nothing with gear fits. A week with missed days is repeated; changing days a week keeps your place (each past week is
+  judged by the days it had, kept in the setup). Deload every
+  5th week (same weight, half the sets), or early when 2+ lifts stall. Dumbbells are per
+  dumbbell. The coach picks every weight, starting safe (asked for by the owner): a lift never
+  logged starts from the newest logged lift of the same movement (what its best set says for 10
+  reps, scaled by how the two lifts compare, less 15%), else from that lift's own safe start;
+  rounded down to a weight owned. Each day's warm-up is made from its lifts (two moves for the
+  first lift's muscles, one per other lift, then a light set of the first lift at about half its
+  weight). No XP, heat or quest rules change.
+- One-off workouts and swaps (asked for by the owner, Dec 2026): "Generate a workout" builds one
+  day outside the plan (core `QuickWorkout`): pick full body, upper, legs, push, pull or abs and
+  30/45/60 min (3/4/5 lifts, plus an ab move when abs are on). Full body starts with the movements
+  trained longest ago. Weights use the plan's rules. It is logged as a coach workout with day "Q",
+  so it feeds the coach but never ticks off a plan day. "Swap for similar" (workout ⋮ menu, and
+  Swap on the generate page) picks a lift of the same movement, else the same muscle, that fits
+  the gear. Exercise pictures are drawn by the app (start and finish, Darebee-style); the step
+  text is public-domain data. Next asked for: the coach's plan saved as routines.
+- A bigger home library (asked for by the owner, Dec 2026): about 200 dumbbell and bodyweight
+  lifts (252 built-in in all), each with drawn start and finish pictures and steps (from
+  free-exercise-db, public domain, or written for the app). They show in the picker, Swap and
+  history; the coach's plan and generated workouts still pick from the coach's own lists. Lifts
+  done on a bench need Bench in setup, hanging ones need the pull-up bar, and kit setup can't ask
+  about (ab wheel, bands, kettlebells) is never suggested. Swap shows the same move done another
+  way first and keeps each group short.
 - Lifting (the Lift tab): a workout counts on the day it started (a session past midnight belongs
   to the day you began it); the first session of an exercise sets no PRs (there is nothing to
   beat yet); warm-up sets never count toward volume, records or PRs; the rest timer is in-app only
@@ -256,13 +295,14 @@ own pull request, listed by name under Settings → Lab builds, tried in BBH Lab
 3. **Background Health Connect sync** so auto-quests complete without opening the app.
 4. **YouTube suggestion engine**: suggest videos tied to quests (a Darebee workout, a piano
    lesson, an ASL lesson) and learn from what you watch.
-5. **Weightlifting (a Hevy replacement)**: log workouts (exercises, sets, reps, weight, rest
-   timer) with routines and history, plus **progression suggestions**: what weight and reps to do
-   next based on what you did last time (e.g. double progression, RPE-based bumps, deloads after
-   stalls). Finished workouts complete strength quests on their own, write a workout to Health
-   Connect. Questions to settle before building it: import history from Hevy
-   (CSV export)? Which progression style? Plate math, barbell vs. dumbbell? Rest-timer
-   notifications?
+5. **Weightlifting (a Hevy replacement)**: the logger, routines, rest timer, history and PRs are
+   built (Lift tab, hidden in the real app, shown in BBH Lab). The **Lift coach** (Liftoff-style,
+   in the "Lift coach" PR) adds the coaching: setup (dumbbells owned per dumbbell, other gear,
+   2–5 days a week, 30/45/60 min, abs on or off), a plan for this week and next worked out from
+   what you logged (warm-up, 3 main lifts, cardio finisher, abs some days, cool-down stretch;
+   push/pull and squat/hinge balanced; same lifts for a 4-week block, then a deload week) and
+   progression from reps and "left in tank" (RIR), below. Still open: write workouts to Health
+   Connect, import history from Hevy (CSV), barbell plate math, rest-timer notifications.
 6. **Rewards**: spend the cash pile on cosmetics (lab coats, the RV, the car wash).
 7. **History & charts** (in the "History & charts" PR): the Vitals tab becomes **Stats**, with a
    Week / Month / 3 months switch and hand-drawn charts (weight trend with a 7-day average, steps

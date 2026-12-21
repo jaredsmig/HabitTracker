@@ -66,6 +66,8 @@ data class WorkoutEntity(
     val endedAt: Long? = null,
     val routineId: Long? = null,
     val note: String = "",
+    /** The coach's plan day ("A".."E") this workout was started from, or null (database v16). */
+    val coachDay: String? = null,
 )
 
 /**
@@ -85,6 +87,8 @@ data class WorkoutSetEntity(
     /** core SetKind name. */
     val kind: String = "NORMAL",
     val done: Boolean = false,
+    /** Reps in reserve as logged, 0 to 4 (4 = "4 or more"), or null if not given (database v16). */
+    val rir: Int? = null,
 )
 
 @Dao
@@ -216,6 +220,16 @@ interface LiftDao {
 
     @Query("UPDATE workout_sets SET done = :done, weight = :weight, reps = :reps WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, weight: Double, reps: Int)
+
+    @Query("UPDATE workout_sets SET rir = :rir WHERE id = :id")
+    suspend fun setRir(id: Long, rir: Int?)
+
+    /** The coach's in-workout change: a new weight for the sets of one lift not ticked yet. */
+    @Query("UPDATE workout_sets SET weight = :weight WHERE workoutId = :workoutId AND position = :position AND done = 0 AND kind IN ('NORMAL', 'FAILURE')")
+    suspend fun setOpenWeights(workoutId: Long, position: Int, weight: Double)
+
+    @Query("UPDATE workout_sets SET exerciseId = :exerciseId, weight = :weight, reps = :reps, rir = NULL WHERE workoutId = :workoutId AND position = :position AND done = 0")
+    suspend fun swapOpenSets(workoutId: Long, position: Int, exerciseId: Long, weight: Double, reps: Int)
 
     @Query("UPDATE workouts SET note = :note WHERE id = :id")
     suspend fun setNote(id: Long, note: String)

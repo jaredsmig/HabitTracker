@@ -80,6 +80,13 @@ data class Snapshot(
      */
     val dayEndHour: Int? = null,
     /**
+     * The Lift coach's setup (core CoachSetup.encode): gear, days a week, session length, lifts
+     * swapped out. Database v16 also added WorkoutSetEntity.rir and WorkoutEntity.coachDay, which
+     * ride in [workoutSets] and [workouts] with null defaults. Older snapshots have none: then
+     * whatever is set here stays.
+     */
+    val coach: String? = null,
+    /**
      * What the app worked out from all of the above (core Standing): XP, level, heat, shields,
      * streaks, milestones, and each day's score step by step. Only the export file has it, so the
      * file explains the standing on its own. Never read back: import ignores it and replays the

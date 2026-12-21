@@ -14,6 +14,7 @@ import com.breakingbadhabits.app.ui.theme.AppTheme
 import com.breakingbadhabits.app.ui.theme.Design
 import com.breakingbadhabits.app.ui.theme.PanelFrame
 import com.breakingbadhabits.app.ui.theme.RowDensity
+import com.breakingbadhabits.core.CoachSetup
 import com.breakingbadhabits.core.DayEnd
 import com.breakingbadhabits.core.Pause
 import com.breakingbadhabits.core.Difficulty
@@ -108,6 +109,11 @@ class SettingsRepository @Inject constructor(
         val diaryRenameDone = booleanPreferencesKey("diary_rename_done")
         val ynabHandDone = booleanPreferencesKey("ynab_hand_done")
         val dayEndHour = intPreferencesKey("day_end_hour")
+        /** The Lift coach's setup (core CoachSetup.encode): gear, days, length. No personal data. */
+        val coachSetup = stringPreferencesKey("coach_setup")
+        /** A look choice: the workout one set at a time (true, the default) or as a table. */
+        val liftFocus = booleanPreferencesKey("lift_focus")
+        val liftPlayful = booleanPreferencesKey("lift_playful")
         val lateTapsMoved = booleanPreferencesKey("late_taps_moved")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -290,6 +296,27 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setDayEndHour(hour: Int) {
         context.dataStore.edit { it[Keys.dayEndHour] = DayEnd.clamp(hour) }
+    }
+
+    /** The Lift coach's setup, or null before it was set up (core CoachSetup). */
+    val coachSetup: Flow<CoachSetup?> = context.dataStore.data.map { CoachSetup.decode(it[Keys.coachSetup]) }
+
+    suspend fun setCoachSetup(setup: CoachSetup) {
+        context.dataStore.edit { it[Keys.coachSetup] = setup.encode() }
+    }
+
+    /** Look only: the workout one set at a time, like Liftoff (default), or the set table. */
+    /** Look only: the Lift tab's playful look (default) or the plain one. */
+    val liftPlayful: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftPlayful] ?: true }
+
+    suspend fun setLiftPlayful(on: Boolean) {
+        context.dataStore.edit { it[Keys.liftPlayful] = on }
+    }
+
+    val liftFocus: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftFocus] ?: true }
+
+    suspend fun setLiftFocus(focus: Boolean) {
+        context.dataStore.edit { it[Keys.liftFocus] = focus }
     }
 
     /** True once the older app's after-midnight check-ins were moved to the night before (core DayEnd.carryBack). */
