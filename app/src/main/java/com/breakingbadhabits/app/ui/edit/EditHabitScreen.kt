@@ -195,7 +195,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
 
             SystemPanel(title = "AUTO-COMPLETE") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
+                    // If Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
                     // uses it still shows its choice, so it can be kept or changed.
                     AutoKind.entries.filter { it != AutoKind.LIFT || Features.LIFT_ENABLED || f.autoKind == it }.forEach { k ->
                         FilterChip(selected = f.autoKind == k,

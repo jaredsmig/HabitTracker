@@ -71,9 +71,9 @@ at a time.
   only when its name looks like the old one. Nothing else about it changes.
 - Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
   sentence of each "What changed" bullet), with the full notes behind a toggle.
-- Lift is built but hidden in the real app behind a flag until the owner wants it
-  (`Features.LIFT_ENABLED`); BBH Lab shows it so it can be tried. The
-  tables, the migration and the backup fields stay; a quest already using "Workout logged in Lift"
+- Lift is on in the real app (the owner turned it on after the Lift coach shipped). It still sits
+  behind `Features.LIFT_ENABLED`, so it can be hidden again with one line; hiding it keeps the
+  tables, the migration and the backup fields, and a quest already using "Workout logged in Lift"
   still loads and completes.
 - Numbers over paragraphs: swiping a quest shows what letting go is worth (+13 XP, +3 heat,
   snooze's cost), from a replay with that one change (core `WhatIf`), so it matches the popup.
