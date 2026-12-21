@@ -80,6 +80,11 @@ data class HabitDay(
      * now. A session is lost the night the days left in the week can't fit what is still owed.
      */
     val weekLost: Int = 0,
+    /**
+     * N a week, on the week's last open day (Sunday, unless it's paused): the sessions still owed
+     * that tonight settles. Skip covers all of them, each as its own skip. 0 on any other day.
+     */
+    val lastDayOwed: Int = 0,
     /** A one-off with a due date still ahead of this day (or none at all): it may be snoozed. */
     val dueAhead: Boolean = false,
     /**
@@ -104,8 +109,22 @@ data class HabitDay(
     val notNeeded: Boolean get() = (notOwed && manual == 0) || coveredBy != null
     /** True when Health Connect, not a tap, is what completed it. */
     val autoCompleted: Boolean get() = complete && auto >= owed && manual < owed
-    /** Skip and snooze are offered for fixed-schedule quests only (N-a-week is already flexible). */
-    val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly
+    /**
+     * Skip is offered for fixed-schedule quests, and for an N-a-week quest on the week's last day
+     * while sessions are still owed ([lastDayOwed]). Otherwise N a week is already flexible.
+     */
+    val canSkip: Boolean get() = habit.schedule is Schedule.Daily || habit.schedule is Schedule.Weekly ||
+        (habit.schedule is Schedule.TimesPerWeek && (lastDayOwed > 0 || skipped))
+
+    /**
+     * Occurrences a skip of this row covers: what it owes today, or for an N-a-week quest on its
+     * last day, every session still owed ([lastDayOwed]). Each one is its own skip.
+     */
+    val skipOccurrences: Int get() = when {
+        habit.schedule is Schedule.TimesPerWeek && !skipped -> lastDayOwed.coerceAtLeast(1)
+        habit.target > 0 -> maxOf(1, owed / habit.target)
+        else -> 1
+    }
     private val setDays: Schedule.Weekly? get() = (habit.schedule as? Schedule.Weekly)?.takeIf { it.days.size < 7 }
 
     /** A set-day quest that can slide until its next day ([Schedule.Weekly.slides]). */
@@ -133,7 +152,7 @@ data class HabitDay(
      * N a week, still owed, and today is the last chance: left undone, a session is lost tonight.
      * Such a row is [strict], so leaving it undone also spoils a perfect day.
      */
-    val mustToday: Boolean get() = habit.schedule is Schedule.TimesPerWeek && due && !complete && !periodSlack
+    val mustToday: Boolean get() = habit.schedule is Schedule.TimesPerWeek && due && !complete && !skipped && !periodSlack
 
     val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete) ||
         (habit.schedule is Schedule.UntilDone && dueAhead && !complete))
@@ -465,7 +484,7 @@ class Ledger private constructor(
     fun heatForSkip(row: HabitDay, date: LocalDate = today): Int {
         val day = days[date] ?: return 0
         if (day.paused) return 0
-        val occurrences = if (row.habit.target > 0) maxOf(1, row.owed / row.habit.target) else 1
+        val occurrences = row.skipOccurrences
         if (row.skipped) {
             return heatFor(0, day.heatSkips, day.heatJudged) -
                 heatFor(0, (day.heatSkips - occurrences).coerceAtLeast(0), day.heatJudged)
@@ -805,13 +824,14 @@ class Ledger private constructor(
 
                     /**
                      * A skip's effect on the streak: the week's first holds it; a second in the
-                     * week, or one straight after a skipped occurrence, resets it. Returns the
-                     * streak after, and whether the skip broke it.
+                     * week, or one straight after a skipped occurrence, resets it. [count] skips at
+                     * once (an N-a-week quest's last day) are each their own. Returns the streak
+                     * after, and whether the skip broke it.
                      */
-                    fun skipStreak(): Pair<Int, Boolean> {
-                        skippedToday += habit.id
+                    fun skipStreak(count: Int = 1): Pair<Int, Boolean> {
+                        repeat(count) { skippedToday += habit.id }
                         val now = streaks[habit.id] ?: 0
-                        val free = (weekSkips[habit.id] ?: 0) < FREE_SKIPS_PER_WEEK && habit.id !in lastWasSkip
+                        val free = (weekSkips[habit.id] ?: 0) + count <= FREE_SKIPS_PER_WEEK && habit.id !in lastWasSkip
                         if (free) return now to false
                         if (now > 0) breaks += habit.id to now
                         streaks[habit.id] = 0
@@ -859,7 +879,10 @@ class Ledger private constructor(
                             val open = !habit.archived && before < schedule.times
                             val after = if (complete) before + 1 else before
                             weekCount[habit.id] = after
-                            if (complete) streaks[habit.id] = streakBefore + 1
+                            if (complete) {
+                                streaks[habit.id] = streakBefore + 1
+                                lastWasSkip -= habit.id
+                            }
                             // Judged on pace (see heatFor): the week's quota, prorated for a quest
                             // that started mid-week and for pause days, against the open days left.
                             val activeFrom = maxOf(habit.createdOn, start)
@@ -879,6 +902,11 @@ class Ledger private constructor(
                             // never judged short.
                             val silent = rules.excuseMissingData && source != AutoSource.NONE &&
                                 habit.id !in weekReported
+                            // The week's last open day: what tonight settles can be skipped instead.
+                            val lastDay = daysAfter == 0 && !pausedDay
+                            var lastDayOwed = 0
+                            var skippedNow = 0
+                            var skipBroke = false
                             if (!habit.archived) {
                                 var settled = weekSettled[habit.id] ?: 0
                                 // A session done is judged the day it's done, up to the week's quota.
@@ -888,7 +916,21 @@ class Ledger private constructor(
                                 }
                                 val newlyLost = if (silent) 0
                                     else (lostNow - lostBefore).coerceAtMost(quota - settled).coerceAtLeast(0)
-                                if (newlyLost > 0) {
+                                if (lastDay && !complete) lastDayOwed = newlyLost
+                                // A skip made before today's session got done (a late sync) still
+                                // covers the rest, so doing one never makes the day cost more.
+                                if (lastDay && newlyLost > 0 && markOf[habit.id to date]?.kind == MarkKind.SKIP) {
+                                    // Skipped on its last day: every session still owed is its own
+                                    // skip, priced by the day's skip count (the day's first two a
+                                    // third of a miss, the rest a full miss). Never more than leaving
+                                    // them undone, and settled the same way.
+                                    skippedNow = newlyLost
+                                    judge(habit.id, newlyLost)
+                                    skip(habit.id, newlyLost)
+                                    settled += newlyLost
+                                    weekLost[habit.id] = lostBefore + newlyLost
+                                    skipBroke = skipStreak(newlyLost).second
+                                } else if (newlyLost > 0) {
                                     judge(habit.id, newlyLost)
                                     miss(habit.id, newlyLost)
                                     settled += newlyLost
@@ -902,14 +944,22 @@ class Ledger private constructor(
                                 }
                                 weekSettled[habit.id] = settled
                             }
-                            if (open || progress > 0) {
+                            // Skipped sessions are settled, but they read as skipped, not lost.
+                            val shownLost = (weekLost[habit.id] ?: 0) - skippedNow
+                            if (skippedNow > 0 && !complete) {
+                                record(HabitDay(habit, true, tapped, auto, 0, streaks[habit.id] ?: 0, 0,
+                                    strict = false, weekDone = after, weekTarget = schedule.times,
+                                    owed = habit.target * skippedNow, skipped = true, skipBrokeStreak = skipBroke,
+                                    weekLost = shownLost, lastDayOwed = skippedNow))
+                            } else if (open || progress > 0) {
                                 // A snooze only hides it for today: tonight's loss, if any, still lands.
                                 val hidden = open && !complete && progress == 0 &&
                                     markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                 val slack = needed <= daysAfter
                                 record(HabitDay(habit, open, tapped, auto, progress, streaks[habit.id] ?: 0, xpFor(),
                                     strict = open && !slack && !silent, weekDone = after, weekTarget = schedule.times,
-                                    snoozed = hidden, periodSlack = slack, weekLost = weekLost[habit.id] ?: 0))
+                                    snoozed = hidden, periodSlack = slack, weekLost = shownLost,
+                                    lastDayOwed = lastDayOwed))
                             }
                         }
 
