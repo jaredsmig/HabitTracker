@@ -77,7 +77,7 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 private val tabs = listOfNotNull(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
-    // Lift is built but hidden until the owner wants it (Features.LIFT_ENABLED).
+    // Lift can be hidden again with one switch (Features.LIFT_ENABLED).
     if (Features.LIFT_ENABLED) Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter) else null,
     // Shown as Stats; the route keeps its old name.
     Tab("vitals", "Stats", Icons.Filled.BarChart),
