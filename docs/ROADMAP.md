@@ -274,6 +274,10 @@ at a time.
   until the source has sent something that week, and a week silent all through is never judged
   short. N-a-month quests are unchanged (judged on the month's last night). Nothing new stored
   (core `Ledger.paceLost`, `HabitDay.mustToday`, `HabitDay.weekLost`).
+- No snooze on a can-slide quest's last day (Dec 2026): the day before its next one is due, it can
+  be done or skipped but not snoozed, since a snooze would only let it close as a miss. Today says
+  "last day". If the next due day is a pause day the miss is dropped, so snooze stays. Display and
+  choice only; scoring is unchanged (core `HabitDay.lastDay`).
 
 ## How features arrive from here
 
