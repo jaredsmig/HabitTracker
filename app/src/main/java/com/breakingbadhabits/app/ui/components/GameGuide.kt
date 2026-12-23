@@ -119,7 +119,7 @@ fun GameGuideDialog(rules: PenaltyRules, onDismiss: () -> Unit) {
                     "it adds (a third of a miss for your first ${Ledger.CHEAP_SKIPS_PER_DAY} a day, a full miss after; no XP; one skip a week holds the streak, more reset it). Daily quests only skip. A quest on set days " +
                     "either must be done that day (garbage: not done is a miss; its detail view has Move to tomorrow " +
                     "for a holiday, at no cost) or can slide until next time (laundry: it waits at no cost until its " +
-                    "next day, then counts as one miss; drag further for Snooze, which hides it till tomorrow). " +
+                    "next day, then counts as one miss; drag further for Snooze, which hides it till tomorrow. The day before its next day there's no Snooze: do it or skip it). " +
                     "Quests on an N-a-week schedule don't swipe left. To take one back, swipe the same way " +
                     "again: right on a checked-off quest, left on a skipped or snoozed one.")
                 Section("Milestones", "A goal with a deadline, like a weight by a date. Reaching one pays " +
