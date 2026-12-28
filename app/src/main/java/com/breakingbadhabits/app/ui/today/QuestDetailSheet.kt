@@ -361,6 +361,9 @@ fun QuestDetailSheet(
             }
             if (row.canSkip) {
                 when {
+                    row.lastDay -> Text("Last day: the next one is due tomorrow, so there's no snooze. " +
+                        "Do it or skip it today; left undone, it's one miss tomorrow.",
+                        style = BbhType.Caption, color = Bbh.Muted)
                     row.flexible -> Text("Can slide to its next day. Not done by then: one miss.",
                         style = BbhType.Caption, color = Bbh.Muted)
                     row.canMove -> Text("Due today. Move to tomorrow is for when the day itself moves.",
@@ -519,6 +522,7 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
         "Nothing came in today: not needed, not in today's count."
     row.skipped && row.skipBrokeStreak -> "Skipped · +$skipHeat heat. Second skip this week or two in a row: streak reset."
     row.skipped -> "Skipped · +$skipHeat heat. This week's free skip: streak held."
+    row.snoozed && row.lastDay -> "Snoozed on its last day: not done, it's one miss tomorrow."
     row.snoozed && (row.flexible || row.periodQuest) -> "Snoozed: hidden till tomorrow, no cost."
     row.mustToday -> "Last chance today: undone, one session is lost tonight."
     row.moved -> "Moved to tomorrow. Due then."
@@ -532,6 +536,7 @@ private fun dayStatus(row: HabitDay, future: Boolean, skipHeat: Int): String = w
     row.progress > 0 -> "${row.target - row.progress} more to go."
     row.carried && row.owed > row.habit.target -> "Owed twice today: snoozed from yesterday."
     row.carried -> "Moved from yesterday: due today."
+    row.lastDay -> "Last day: do it or skip it today, or it's one miss tomorrow."
     row.lateFor != null -> "Still open from its day. It pays the usual XP; not done by its next day, it's one miss."
     else -> "Not done yet."
 }

@@ -83,6 +83,12 @@ data class HabitDay(
     /** A one-off with a due date still ahead of this day (or none at all): it may be snoozed. */
     val dueAhead: Boolean = false,
     /**
+     * A can-slide quest still undone the day before its next one is due: left like this, it is
+     * one miss tomorrow. So it can be done or skipped, but not snoozed. False when tomorrow is
+     * a pause day, which drops the miss.
+     */
+    val lastDay: Boolean = false,
+    /**
      * The quest that covered this one today ([Habit.coveredBy]): not needed, not owed, no XP, no
      * heat, streak kept. Shown under "not needed". Null when not covered.
      */
@@ -119,7 +125,7 @@ data class HabitDay(
 
     /**
      * Snooze: hide it from today's list, at no cost; it comes back tomorrow. For a flexible quest
-     * (it keeps sliding until its next day), and for an N-a-week / N-a-month quest while the period
+     * (it keeps sliding until its next day, so not on its [lastDay]), and for an N-a-week / N-a-month quest while the period
      * has room for it (more days left than sessions needed), and for a one-off before its due
      * date (or with none).
      */
@@ -135,7 +141,7 @@ data class HabitDay(
      */
     val mustToday: Boolean get() = habit.schedule is Schedule.TimesPerWeek && due && !complete && !periodSlack
 
-    val canSnooze: Boolean get() = !carried && ((canSkip && flexible) || (periodQuest && periodSlack && !complete) ||
+    val canSnooze: Boolean get() = !carried && ((canSkip && flexible && !lastDay) || (periodQuest && periodSlack && !complete) ||
         (habit.schedule is Schedule.UntilDone && dueAhead && !complete))
 
     /**
@@ -915,6 +921,9 @@ class Ledger private constructor(
 
                         is Schedule.Weekly, Schedule.Daily -> {
                             val slides = (schedule as? Schedule.Weekly)?.slides == true
+                            // Its next one is due tomorrow: still undone tonight, it's a miss then.
+                            val next = date.plusDays(1)
+                            val closesNext = slides && schedule.isDue(next) && next !in paused
                             val carry = carryIn[habit.id] ?: 0
                             // A day the data says asked nothing of you (YNAB quiet all day) isn't
                             // owed: it plays out like a day the quest isn't due. Not for a day
@@ -1001,7 +1010,8 @@ class Ledger private constructor(
                                             record(HabitDay(habit, true, tapped, auto, got, streakAfter, xp,
                                                 strict = !stillSliding, snoozed = hideOnly && !done,
                                                 owed = owed, carried = carry > 0, excused = excused,
-                                                honestMiss = honest, overByKcal = if (honest) calories?.overBy(ruleDay) else null))
+                                                honestMiss = honest, overByKcal = if (honest) calories?.overBy(ruleDay) else null,
+                                                lastDay = closesNext && stillSliding))
                                             // Today is counted as if it ended now: an undone quest is
                                             // what midnight would judge a miss.
                                             if (done || honest) {
@@ -1049,7 +1059,8 @@ class Ledger private constructor(
                                         }
                                         val hidden = !complete && markOf[habit.id to date]?.kind == MarkKind.SNOOZE
                                         record(HabitDay(habit, true, tapped, auto, progress, streaks[habit.id] ?: 0,
-                                            xpFor(), strict = false, lateFor = pending, snoozed = hidden))
+                                            xpFor(), strict = false, lateFor = pending, snoozed = hidden,
+                                            lastDay = closesNext && !complete))
                                     }
                                 }
                                 progress > 0 -> {
