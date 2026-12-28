@@ -142,6 +142,11 @@ at a time.
   a week (Monday to Sunday) that holds its streak; a second skip that week, or skipping two due
   days in a row (even across a Sunday), resets it to 0. A paused or shielded day's skip doesn't
   count. Heat and XP for skips are unchanged.
+- N-a-week skip on the last day (owner's call): an N-a-week quest can be skipped on the week's
+  last open day (Sunday, or Saturday if Sunday is paused). Each session still owed that night is
+  its own skip, counted with the day's other skips: the day's first 2 cost a third of a miss, the
+  rest a full miss. Never costs more than leaving them undone. Streak: one session skipped is the
+  week's free skip; two or more reset it. Other days still have no skip.
 - Today always shows today; the week picker is gone. Past days are reached from the calendar at
   the top of Stats: tap a day for its read-only Day summary, then "Edit this day's check-ins".
 - On Today only the check circle checks a quest off; tapping the rest of the row opens its
