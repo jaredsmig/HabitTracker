@@ -19,7 +19,7 @@ import java.time.LocalDate
         ExerciseEntity::class, RoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutEntity::class, WorkoutSetEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class BbhDatabase : RoomDatabase() {
@@ -183,6 +183,17 @@ abstract class BbhDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `typed_weights` (`date` TEXT NOT NULL, " +
                         "`weightLb` REAL NOT NULL, PRIMARY KEY(`date`))"
                 )
+            }
+        }
+
+        /**
+         * v16: the Lift coach. A set's reps in reserve and the plan day a workout came from.
+         * Both nullable, matching WorkoutSetEntity.rir and WorkoutEntity.coachDay.
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `workout_sets` ADD COLUMN `rir` INTEGER")
+                db.execSQL("ALTER TABLE `workouts` ADD COLUMN `coachDay` TEXT")
             }
         }
 

@@ -5,6 +5,7 @@ import com.breakingbadhabits.app.data.db.MilestoneEntity
 import androidx.room.withTransaction
 import com.breakingbadhabits.app.data.db.BbhDatabase
 import com.breakingbadhabits.app.data.settings.SettingsRepository
+import com.breakingbadhabits.core.CoachSetup
 import com.breakingbadhabits.core.Difficulty
 import com.breakingbadhabits.core.Target
 import kotlinx.coroutines.flow.first
@@ -45,6 +46,7 @@ class SnapshotStore @Inject constructor(
         workoutSets = db.lift().allSets(),
         manualOrder = settings.manualOrder.first(),
         dayEndHour = settings.dayEndHour.first(),
+        coach = settings.coachSetup.first()?.encode(),
     )
 
     /** Replace everything with [snap]. All or nothing. */
@@ -91,6 +93,7 @@ class SnapshotStore @Inject constructor(
         snap.targets?.let { settings.setTargets(Target.decode(it)) }
         snap.manualOrder?.let { settings.setManualOrder(it) }
         snap.dayEndHour?.let { settings.setDayEndHour(it) }
+        CoachSetup.decode(snap.coach)?.let { settings.setCoachSetup(it) }
     }
 
     fun encode(snap: Snapshot): String = SnapshotProvider.json.encodeToString(Snapshot.serializer(), snap)

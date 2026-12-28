@@ -327,6 +327,8 @@ fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = GameClock.today()):
     row.excused -> "○ no data that day · not counted"
     row.honestMiss -> "✓ honest miss: logged everything" + (row.overByKcal?.let { ", over by %,d kcal".format(it) } ?: "")
     row.skipped -> "⏭ skipped · +$skipHeat heat"
+    // Snoozed before its last day stopped offering it: say what it costs.
+    row.snoozed && row.lastDay -> "💤 snoozed on its last day · a miss tomorrow"
     // N a week / N a month and can-slide quests are snoozed, never "moved".
     row.snoozed && (row.flexible || row.periodQuest || row.habit.schedule is Schedule.UntilDone) ->
         "💤 snoozed · back tomorrow, no cost"
@@ -334,6 +336,7 @@ fun subline(row: HabitDay, skipHeat: Int, today: LocalDate = GameClock.today()):
     row.snoozed -> "💤 snoozed to tomorrow"
     row.carried && row.owed > row.habit.target -> "⏩ 2× today · snoozed from yesterday"
     row.carried -> "➡ moved from yesterday · due today"
+    row.lastDay -> "⚠ last day · do it or skip, or it's a miss tomorrow"
     row.lateFor != null -> "⏰ sliding since " +
         row.lateFor!!.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     row.mustToday -> "⚠ ${row.weekDone ?: 0} / ${row.weekTarget} this week · do today or lose one" +

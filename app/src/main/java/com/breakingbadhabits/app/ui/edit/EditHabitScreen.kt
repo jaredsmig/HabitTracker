@@ -122,7 +122,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                     HintLine("If it's not done that day", "Must be done that day: like garbage night. Not done = a " +
                         "miss; Move to tomorrow is there for a holiday. Can slide: like laundry. It stays on your " +
-                        "list until done, costs nothing until its next day, and Snooze hides it till tomorrow. " +
+                        "list until done, costs nothing until its next day, and Snooze hides it till tomorrow (not on the day before its next one). " +
                         "Still not done by then: one miss.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(false to "Must be done that day", true to "Can slide until next time")
@@ -195,7 +195,7 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
 
             SystemPanel(title = "AUTO-COMPLETE") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
+                    // If Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
                     // uses it still shows its choice, so it can be kept or changed.
                     AutoKind.entries.filter { it != AutoKind.LIFT || Features.LIFT_ENABLED || f.autoKind == it }.forEach { k ->
                         FilterChip(selected = f.autoKind == k,

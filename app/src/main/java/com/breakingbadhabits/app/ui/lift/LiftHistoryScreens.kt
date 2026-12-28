@@ -35,6 +35,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.core.Equipment
 import com.breakingbadhabits.core.LiftRecords
 import com.breakingbadhabits.core.LiftSet
+import com.breakingbadhabits.core.ExerciseDemos
 import com.breakingbadhabits.core.Lifting
 import com.breakingbadhabits.core.MuscleGroup
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -157,6 +158,15 @@ fun ExerciseDetailScreen(onBack: () -> Unit, onSession: (Long) -> Unit, vm: Exer
     ) {
         item {
             ScreenHeader(ui.exercise?.name ?: "Exercise", onBack = onBack, edge = 0.dp, subtitle = ui.exercise?.subtitle)
+        }
+        ui.exercise?.let { e ->
+            if (ExerciseDemos.steps(e.id).isNotEmpty()) {
+                item {
+                    SystemPanel(Modifier.fillMaxWidth(), title = "HOW TO", accent = Bbh.Primary) {
+                        HowToContent(e.id, e.name, e.equipment)
+                    }
+                }
+            }
         }
         if (!ui.loaded) return@LazyColumn
         val records = ui.records

@@ -1,5 +1,6 @@
 package com.breakingbadhabits.app.ui.settings.sections
 
+import com.breakingbadhabits.app.Features
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,13 @@ fun LookSection(vm: SettingsViewModel) {
     ) {
         Design.entries.forEach { d ->
             OptionRow(d.label, d.blurb, selected = Bbh.design == d, onClick = { vm.setDesign(d) })
+        }
+    }
+
+    if (Features.LIFT_ENABLED) {
+        SystemPanel(Modifier.fillMaxWidth(), title = "LIFT LOOK", info = "How the Lift tab and its workouts look. Both work the same.") {
+            OptionRow("Playful", "Chunky buttons, a cheer for each set, big Easy / Right / Hard", selected = Bbh.liftPlayful, onClick = { vm.setLiftPlayful(true) })
+            OptionRow("Simple", "Flat buttons, no cheers", selected = !Bbh.liftPlayful, onClick = { vm.setLiftPlayful(false) })
         }
     }
 

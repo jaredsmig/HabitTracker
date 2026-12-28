@@ -1,6 +1,14 @@
 package com.breakingbadhabits.app.ui.lift
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import com.breakingbadhabits.app.ui.theme.Radius
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -128,7 +136,15 @@ fun WorkoutDetailScreen(
             return@Column
         }
 
-        SystemPanel(
+        if (playful && justFinished) PlayfulFinish(summary.durationMillis, summary.volume, summary.sets, summary.prs.size)
+        if (playful && justFinished) {
+            summary.prs.forEach { pr ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(LiftColors.Gold.copy(alpha = 0.16f)).padding(Space.md),
+                ) { PrLine(pr, ui.exercises[pr.exerciseId]?.name ?: "Exercise") }
+            }
+            Text("Any quest set to \"Workout logged in Lift\" counts this.", style = BbhType.Caption, color = Bbh.Muted)
+        } else SystemPanel(
             Modifier.fillMaxWidth(),
             title = if (justFinished) "WORKOUT COMPLETE" else "SUMMARY",
             accent = if (justFinished) Bbh.Success else Bbh.Crystal,
@@ -150,6 +166,17 @@ fun WorkoutDetailScreen(
             }
             if (justFinished) {
                 Text("Any quest set to \"Workout logged in Lift\" counts this.", style = BbhType.Caption, color = Bbh.Muted)
+            }
+        }
+
+        // Done right under the numbers, not below every exercise.
+        if (justFinished) {
+            if (playful) {
+                ChunkyButton(onBack, Modifier.fillMaxWidth(), height = 60.dp) { ChunkyLabel("Done", size = 20.sp) }
+            } else {
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(Space.touch + Space.xs)) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -176,11 +203,6 @@ fun WorkoutDetailScreen(
             }
         }
 
-        if (justFinished) {
-            Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(Space.touch + Space.xs)) {
-                Text("Done", fontWeight = FontWeight.Bold)
-            }
-        }
     }
 
     if (confirmDelete) {
@@ -192,6 +214,42 @@ fun WorkoutDetailScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
             containerColor = Bbh.Surface1,
         )
+    }
+}
+
+/** The end of a workout in the playful look: one big moment, then the numbers. */
+@Composable
+private fun PlayfulFinish(millis: Long, volume: Double, sets: Int, prs: Int) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Box(
+            Modifier.size(104.dp).clip(CircleShape).background(if (prs > 0) LiftColors.Gold else LiftColors.Go),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (prs > 0) "🏆" else "✓", fontSize = 52.sp, color = LiftColors.Ink, fontWeight = FontWeight.Black) }
+        Text("Workout done!", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Bbh.Text)
+        Text(
+            when {
+                prs == 1 -> "And a new personal record."
+                prs > 1 -> "And $prs new personal records."
+                else -> "Every set counts. See you next time."
+            },
+            style = BbhType.Body, color = Bbh.Muted,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Bubble(Lifting.formatDuration(millis), "time", LiftColors.Easy, Modifier.weight(1f))
+            Bubble(volumeText(volume), "lifted", LiftColors.Hard, Modifier.weight(1f))
+            Bubble("$sets", "sets", LiftColors.Go, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Bubble(value: String, label: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(Radius.lg)).background(color.copy(alpha = 0.16f)).padding(vertical = Space.md),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = color, maxLines = 1)
+        Text(label, style = BbhType.Caption, color = Bbh.Muted)
     }
 }
 

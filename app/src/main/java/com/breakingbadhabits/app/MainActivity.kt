@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
             Bbh.density = settings.rowDensity.first()
             Bbh.frame = settings.panelFrame.first()
             Bbh.design = settings.design.first()
+            Bbh.liftPlayful = settings.liftPlayful.first()
         }
         if (savedInstanceState == null) takeOpenBuilds(intent)
         enableEdgeToEdge()
