@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import com.breakingbadhabits.core.SwipePreview
+import com.breakingbadhabits.core.heatChange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -320,7 +321,7 @@ fun QuestDetailSheet(
             val canSnooze = canPark && row.canSnooze && isToday
             val canMove = canSkip && row.canMove && isToday
             val canCheck = byHand && !row.complete
-            val worth by produceState<SwipePreview?>(null, row, canCheck, canSkip, canSnooze) {
+            val worth by produceState<SwipePreview?>(null, row, ledger, canCheck, canSkip, canSnooze) {
                 value = preview?.invoke(canCheck, canSkip, canSnooze)
             }
             worth?.let { ActionWorth(it, period = row.period.takeIf { row.paysAtPeriodEnd }) }
@@ -415,7 +416,7 @@ private fun ActionWorth(worth: SwipePreview, period: String?) {
         }
         worth.skip?.let {
             val streak = if (it.streakLost > 0) "streak of ${it.streakLost} resets" else "streak held"
-            WorthLine("⏭ Skip", "+${it.heatNow} heat · 0 XP · $streak", Bbh.Warning)
+            WorthLine("⏭ Skip", "${heatChange(it.heatNow)} · 0 XP · $streak", Bbh.Warning)
         }
         worth.snooze?.let {
             WorthLine("💤 Snooze", if (it.heatNow > 0) "+${it.heatNow} heat" else "back tomorrow · no heat", Bbh.Primary)

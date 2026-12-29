@@ -30,6 +30,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
@@ -164,8 +166,30 @@ class HealthConnectManager @Inject constructor(
         return status
     }
 
-    /** Pull the last [days] days (today included) into the database. */
-    suspend fun sync(days: Long = 14): Boolean {
+    private val oneAtATime = Mutex()
+
+    /**
+     * Pull the last [days] days (today included) into the database. One at a time: of two reads
+     * side by side, the older one could finish last and put back a day without its newest entry.
+     */
+    suspend fun sync(days: Long = 14): Boolean = oneAtATime.withLock { pull(days) }
+
+    /**
+     * Every nutrition record in [range]. Health Connect hands records over a page at a time (1,000,
+     * oldest first), so a single read of a very full two weeks would leave out the newest.
+     */
+    private suspend fun allNutrition(client: HealthConnectClient, range: TimeRangeFilter): List<NutritionRecord> {
+        val all = mutableListOf<NutritionRecord>()
+        var token: String? = null
+        do {
+            val page = client.readRecords(ReadRecordsRequest(NutritionRecord::class, range, pageToken = token))
+            all += page.records
+            token = page.pageToken
+        } while (!token.isNullOrEmpty()) // some versions end with "" rather than null
+        return all
+    }
+
+    private suspend fun pull(days: Long): Boolean {
         val status = refreshStatus()
         if (status != HealthStatus.CONNECTED) {
             _report.value = SyncReport(System.currentTimeMillis(), days.toInt(), emptyMap(), emptyMap(),
@@ -227,7 +251,7 @@ class HealthConnectManager @Inject constructor(
             }
 
             if (has(NutritionRecord::class)) {
-                val meals = client.readRecords(ReadRecordsRequest(NutritionRecord::class, nutritionRange)).records
+                val meals = allNutrition(client, nutritionRange)
                 _todayFood.value = meals
                     .filter { GameClock.nutritionDateOf(it.startTime, zone) == GameClock.today() }
                     .sortedBy { it.startTime }
