@@ -127,7 +127,7 @@ sealed interface SystemEvent {
         val dayShare: Double? = null,
         val dayXp: Long = 0,
     ) : SystemEvent
-    /** A skip or snooze. [heat] is what a skip adds, worked out before it lands; null for a snooze. */
+    /** A skip or snooze. [heat] is what a skip moves heat by, the same figure its swipe showed; null for a snooze. */
     data class Parked(val name: String, val emoji: String, val kind: MarkKind, val heat: Int? = null) : SystemEvent
     data class LevelUp(val level: Int, val newRank: Rank?) : SystemEvent
     /** XP lost to missed days dropped a level. [newRank] is set when the rank fell too. */
@@ -722,9 +722,15 @@ class TodayViewModel @Inject constructor(
         val date = shownDate()
         if (kind != null) {
             lastUndo = { repo.setMark(row.habit.id, date, null) }
-            // Heat is relative to the day's size, so the popup asks the ledger what this skip costs.
-            val heat = if (kind == MarkKind.SKIP) lastGame?.ledger?.heatForSkip(row, date) else null
-            _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind, heat))
+            val quick = if (kind == MarkKind.SKIP) lastGame?.ledger?.heatForSkip(row, date) else null
+            viewModelScope.launch {
+                // The popup says what the swipe said: both come from the same "what if" replay,
+                // asked here before the skip is stored.
+                val heat = if (kind == MarkKind.SKIP) {
+                    preview(row, canCheck = false, canSkip = true, canSnooze = false)?.skip?.heatNow ?: quick
+                } else null
+                _events.trySend(SystemEvent.Parked(row.habit.name, row.habit.emoji, kind, heat))
+            }
         }
         viewModelScope.launch { repo.setMark(row.habit.id, date, kind) }
     }

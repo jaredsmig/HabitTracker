@@ -63,6 +63,53 @@ class WhatIfTest {
         assertNull(preview(r, 1).snooze)
     }
 
+    /** What skipping [id] says it adds, and what it then really adds, from [r]. */
+    private fun said(r: Replay, id: Long) = preview(r, id).skip!!.heatNow
+    private fun added(r: Replay, id: Long) = r.withMark(id, mon, MarkKind.SKIP).run().heat - r.run().heat
+
+    @Test fun `a figure from before the last skip landed is wrong for the next card`() {
+        // 24 quests: the first two skips are cheap and the third weighs a full miss.
+        val none = replay((1L..24L).map { habit(it) })
+        val one = none.withMark(1, mon, MarkKind.SKIP)
+        val two = one.withMark(2, mon, MarkKind.SKIP)
+        assertEquals(listOf(1, 0, 2), listOf(added(none, 1), added(one, 2), added(two, 3)))
+
+        // Card 3 comes up while skip 2 is still being stored: asked then, it says +0. The screen
+        // has to ask again once it lands, and then it says what the skip adds.
+        assertEquals(0, said(one, 3))
+        assertEquals(2, said(two, 3))
+
+        // Its own row can't be the signal to ask again: another quest's skip leaves it as it was.
+        fun row(r: Replay, id: Long) = r.run().day(mon)!!.habits.first { it.habit.id == id }
+        assertEquals(row(one, 3), row(two, 3))
+    }
+
+    @Test fun `once asked again, every skip of the day adds what it said`() {
+        for (quests in listOf(1L, 5L, 12L, 24L, 30L)) {
+            var r = replay((1L..quests).map { habit(it) })
+            for (id in 1L..quests) {
+                assertEquals("skip $id of $quests", added(r, id), said(r, id))
+                assertEquals("skip $id of $quests", added(r, id), r.run().heatForSkip(r.run().day(mon)!!.habits.first { it.habit.id == id }))
+                r = r.withMark(id, mon, MarkKind.SKIP)
+            }
+        }
+    }
+
+    @Test fun `at full heat a skip says plus 0, everywhere`() {
+        // Nothing done for a week under the strictest rules: heat is at its maximum.
+        val sun = mon.plusDays(6)
+        val r = replay((1L..4L).map { habit(it) }).copy(today = sun, rules = PenaltyRules.KNOCKS)
+        val base = r.run()
+        assertEquals(Ledger.HEAT_MAX, base.heat)
+        val row = base.day(sun)!!.habits.first()
+        assertEquals(0, WhatIf.preview(r, base, row, sun, canCheck = false, canSkip = true, canSnooze = false).skip!!.heatNow)
+        assertEquals(0, base.heatForSkip(row))
+    }
+
+    @Test fun `heat labels carry their sign`() {
+        assertEquals(listOf("+2 heat", "+0 heat", "−3 heat"), listOf(2, 0, -3).map(::heatChange))
+    }
+
     @Test fun `a day of eight is worth 12_5 XP a quest and 5 heat a miss`() {
         val r = replay((1L..8L).map { habit(it) }, checkins = listOf(Checkin(1, mon, 1)))
         val w = DayWorth.of(r.run().audit.last())!!

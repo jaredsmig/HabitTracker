@@ -68,6 +68,9 @@ data class SwipePreview(
     val snooze: ActionPreview?,
 )
 
+/** A change in heat for a label: "+2 heat", "+0 heat", "−3 heat" (a past day's miss turned into a skip). */
+fun heatChange(by: Int): String = (if (by < 0) "−${-by}" else "+$by") + " heat"
+
 object WhatIf {
     /**
      * What checking off, skipping and snoozing [row] on [date] would each do, from three replays

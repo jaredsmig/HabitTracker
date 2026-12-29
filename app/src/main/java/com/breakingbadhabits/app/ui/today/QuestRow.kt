@@ -91,6 +91,8 @@ import com.breakingbadhabits.core.LinkSpec
 import com.breakingbadhabits.core.SwipeLanes
 import com.breakingbadhabits.core.SwipePreview
 import com.breakingbadhabits.core.SwipeStage
+import com.breakingbadhabits.core.heatChange
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import com.breakingbadhabits.core.QuickTask
@@ -429,6 +431,8 @@ fun SwipeRow(
     /** "month" for a quest that pays when its month is judged; null otherwise (N a week pays on the day). */
     period: String? = null,
     preview: (suspend () -> SwipePreview?)? = null,
+    /** The replay as it stands: when it changes mid-swipe, [preview] is asked again. */
+    ledger: Ledger? = null,
     undo: SwipeUndo? = null,
     onUndo: () -> Unit = {},
     content: @Composable () -> Unit,
@@ -437,6 +441,12 @@ fun SwipeRow(
     var worth by remember { mutableStateOf<SwipePreview?>(null) }
     val askPreview by rememberUpdatedState(preview)
     val scope = rememberCoroutineScope()
+    // One question at a time, so an older answer can't arrive after a newer one and replace it.
+    val asking = remember { mutableStateOf<Job?>(null) }
+    fun askAgain() {
+        asking.value?.cancel()
+        asking.value = askPreview?.let { ask -> scope.launch { worth = ask() } }
+    }
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val lanes = with(density) {
@@ -461,6 +471,8 @@ fun SwipeRow(
     val undoLeft = undo?.right == false
 
     var stage by remember { mutableStateOf(Stage.NONE) }
+    // The last swipe's skip can land while this one is under way, and it changes what this costs.
+    LaunchedEffect(ledger) { if (offset.value != 0f) askAgain() }
 
     Box(
         modifier.fillMaxWidth().pointerInput(Unit) {
@@ -468,7 +480,7 @@ fun SwipeRow(
                 onDragStart = {
                     stage = Stage.NONE
                     worth = null
-                    askPreview?.let { ask -> scope.launch { worth = ask() } }
+                    askAgain()
                 },
                 onDragEnd = {
                     when (lane.stageAt(offset.value, now)) {
@@ -573,7 +585,7 @@ private fun stageText(stage: Stage, worth: SwipePreview?, skipHeat: Int, period:
     Stage.SKIP -> {
         val heat = worth?.skip?.heatNow ?: skipHeat
         val resets = (worth?.skip?.streakLost ?: 0) > 0
-        StageText(Icons.Filled.SkipNext, "+$heat heat", if (resets) "skip · streak resets" else "skip · 0 XP")
+        StageText(Icons.Filled.SkipNext, heatChange(heat), if (resets) "skip · streak resets" else "skip · 0 XP")
     }
     Stage.SNOOZE -> {
         // Short, like skip, so it shows as soon as the snooze mark is reached.

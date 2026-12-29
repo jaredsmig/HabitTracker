@@ -498,7 +498,9 @@ class Ledger private constructor(
         // A quest not yet in the day's count (one still sliding) joins it when skipped.
         val already = day.heatJudgedBy[row.habit.id] ?: 0
         val judged = day.heatJudged + (occurrences - already).coerceAtLeast(0)
-        return heatFor(0, day.heatSkips + occurrences, judged) - heatFor(0, day.heatSkips, day.heatJudged)
+        val adds = heatFor(0, day.heatSkips + occurrences, judged) - heatFor(0, day.heatSkips, day.heatJudged)
+        // Heat stops at its maximum, so a skip up there adds only what still fits.
+        return if (date == today) adds.coerceAtMost(HEAT_MAX - heat) else adds
     }
 
     companion object {

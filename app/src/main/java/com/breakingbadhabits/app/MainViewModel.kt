@@ -15,10 +15,13 @@ import com.breakingbadhabits.app.data.update.UpdateRepository
 import com.breakingbadhabits.app.work.WorkScheduler
 import com.breakingbadhabits.core.PreviewBuild
 import com.breakingbadhabits.core.PreviewBuilds
+import com.breakingbadhabits.core.ResumeSync
 import com.breakingbadhabits.core.UpdateAvailability
 import com.breakingbadhabits.core.UpdateCheck
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -131,11 +134,38 @@ class MainViewModel @Inject constructor(
             syncHealth(force = false)
             ynab.sync() // spaces itself out; does nothing without a token
         }
+        lookAgain()
+    }
+
+    fun onPause() {
+        followUps?.cancel()
+    }
+
+    private var followUps: Job? = null
+
+    /**
+     * A few more looks at Health Connect while the app stays open: an entry made in Cronometer a
+     * moment ago can reach it after the look on the way in (core ResumeSync). Stops once no
+     * open quest is waiting on it, and when the app is left; coming back starts over.
+     */
+    private fun lookAgain() {
+        followUps?.cancel()
+        followUps = viewModelScope.launch {
+            ready.await()
+            for (wait in ResumeSync.FOLLOW_UP_WAITS_MS) {
+                delay(wait)
+                val ledger = repo.state.first().ledger
+                if (!ResumeSync.worthAnotherLook(ledger.day(ledger.today)?.habits.orEmpty())) return@launch
+                // In a coroutine of its own, so leaving the app stops the waiting, never a read
+                // half done (which would show as a sync error).
+                viewModelScope.launch { syncHealth(force = true) }.join()
+            }
+        }
     }
 
     private suspend fun syncHealth(force: Boolean) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastSync < 60_000) return
+        if (!force && !ResumeSync.lookNow(now, lastSync)) return
         lastSync = now
         health.sync()
     }

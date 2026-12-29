@@ -99,6 +99,7 @@ import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.MilestoneEvent
 import com.breakingbadhabits.core.MilestoneEventKind
 import com.breakingbadhabits.core.MilestoneState
+import com.breakingbadhabits.core.heatChange
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -185,7 +186,7 @@ fun TodayScreen(
                     id = ++n,
                     header = if (event.kind == MarkKind.SKIP) "SKIPPED" else "SNOOZED TO TOMORROW",
                     name = event.name, emoji = event.emoji,
-                    amount = if (event.kind == MarkKind.SKIP) "+${event.heat ?: 0} heat" else null,
+                    amount = if (event.kind == MarkKind.SKIP) heatChange(event.heat ?: 0) else null,
                     positive = false, undoable = true,
                 )
                 is SystemEvent.LevelUp -> levelUp = event
@@ -380,6 +381,7 @@ fun TodayScreen(
                             skipHeat = skipHeat,
                             period = row.period.takeIf { row.paysAtPeriodEnd },
                             preview = { vm.preview(row, canCheck, canSkip, canSnooze) },
+                            ledger = ledger,
                             onCheck = { vm.tap(row) },
                             onSkip = { vm.mark(row, MarkKind.SKIP) },
                             onSnooze = { vm.mark(row, MarkKind.SNOOZE) },

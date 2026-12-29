@@ -91,11 +91,13 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.util.GameClock
 import com.breakingbadhabits.core.EndOfDayWrap
 import com.breakingbadhabits.core.HabitDay
+import com.breakingbadhabits.core.Ledger
 import com.breakingbadhabits.core.MarkKind
 import com.breakingbadhabits.core.SwipePreview
 import com.breakingbadhabits.core.WrapCard
 import com.breakingbadhabits.core.WrapRecap
 import com.breakingbadhabits.core.WrapStreak
+import com.breakingbadhabits.core.heatChange
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -242,6 +244,7 @@ fun DayWrapDialog(vm: TodayViewModel, onClose: () -> Unit) {
                         key = card.id,
                         card = card,
                         row = row,
+                        ledger = ui.game?.ledger,
                         preview = { vm.preview(row, card.canDone, card.canSkip, card.canSnooze, full = true) },
                         skipHeat = skipHeatFor(ui.game?.ledger, row, s.date),
                         onThrow = { c, t -> act(c, t) },
@@ -313,6 +316,8 @@ private fun SwipeCard(
     key: Long,
     card: WrapCard,
     row: HabitDay,
+    /** The replay as it stands: a new one means [preview]'s figures have to be worked out again. */
+    ledger: Ledger?,
     preview: suspend () -> SwipePreview?,
     skipHeat: Int,
     onThrow: (WrapCard, Throw) -> Boolean,
@@ -322,8 +327,10 @@ private fun SwipeCard(
     val y = remember(key) { Animatable(0f) }
     var worth by remember(key) { mutableStateOf<SwipePreview?>(null) }
     val ask by rememberUpdatedState(preview)
-    // What each swipe is worth, worked out again whenever the game moves (the last card landing).
-    LaunchedEffect(key, row) { worth = ask() }
+    // What each swipe is worth, worked out again whenever the game moves. The last card's skip can
+    // land after this card is already up, and it changes what this one costs without changing
+    // this quest's own row, so the row alone isn't enough to go by.
+    LaunchedEffect(key, row, ledger) { worth = ask() }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -425,7 +432,7 @@ private fun stampFor(t: Throw, worth: SwipePreview?, skipHeat: Int): WrapStamp =
     Throw.SKIP -> {
         val p = worth?.skip
         val heat = p?.heatNow ?: skipHeat
-        WrapStamp(Icons.Filled.SkipNext, "+$heat heat", if ((p?.streakLost ?: 0) > 0) "skip · streak resets" else "skip · 0 XP", Bbh.Warning)
+        WrapStamp(Icons.Filled.SkipNext, heatChange(heat), if ((p?.streakLost ?: 0) > 0) "skip · streak resets" else "skip · 0 XP", Bbh.Warning)
     }
     Throw.LATER -> WrapStamp(Icons.Filled.Schedule, "Not now", "stays open · comes back", Bbh.Muted)
     Throw.SNOOZE -> {
