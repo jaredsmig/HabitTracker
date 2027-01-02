@@ -160,7 +160,7 @@ object QuickWorkout {
     }
 
     /** Extras have no movement of their own; this is only used to label and warm them up. */
-    private fun patternGuess(ex: LibraryExercise): Pattern = when (ex.muscle) {
+    internal fun patternGuess(ex: LibraryExercise): Pattern = when (ex.muscle) {
         MuscleGroup.QUADS, MuscleGroup.CALVES -> Pattern.SQUAT
         MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES -> Pattern.HINGE
         MuscleGroup.BACK, MuscleGroup.BICEPS, MuscleGroup.FOREARMS -> Pattern.PULL_H
