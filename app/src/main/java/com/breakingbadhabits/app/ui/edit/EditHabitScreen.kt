@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.height
-import com.breakingbadhabits.app.Features
 import com.breakingbadhabits.app.ui.components.HintLine
 import com.breakingbadhabits.app.ui.components.IconPickerSheet
 import com.breakingbadhabits.app.ui.components.IconTile
@@ -194,10 +193,11 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
             }
 
             SystemPanel(title = "AUTO-COMPLETE") {
+                val liftOn by vm.liftOn.collectAsStateWithLifecycle()
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // If Lift is hidden (Features.LIFT_ENABLED): not offered, but a quest that already
+                    // If Lift is off (Settings → Look): not offered, but a quest that already
                     // uses it still shows its choice, so it can be kept or changed.
-                    AutoKind.entries.filter { it != AutoKind.LIFT || Features.LIFT_ENABLED || f.autoKind == it }.forEach { k ->
+                    AutoKind.entries.filter { it != AutoKind.LIFT || liftOn == true || f.autoKind == it }.forEach { k ->
                         FilterChip(selected = f.autoKind == k,
                             onClick = { if (k == AutoKind.SUPPLEMENT) vm.chooseSupplement() else vm.edit { it.copy(autoKind = k) } },
                             label = { Text(k.label) })
@@ -269,6 +269,11 @@ fun EditHabitScreen(onDone: () -> Unit, vm: EditHabitViewModel = hiltViewModel()
                     }
                 }
                 if (f.autoKind == AutoKind.LIFT) {
+                    if (liftOn == false) {
+                        HintLine("Lift is off, so this won't complete itself", "Lift is hidden in Settings → Look. " +
+                            "Logging workouts in another app that shares with Health Connect? Pick \"Workout of " +
+                            "type…\" above, then Strength training.")
+                    }
                     HintLine("Pick a routine, or any workout", "Completes when you finish a workout in the Lift " +
                         "tab with at least one set checked off. Pick a routine to count only workouts started from it.")
                     val routines by vm.liftRoutines.collectAsStateWithLifecycle()

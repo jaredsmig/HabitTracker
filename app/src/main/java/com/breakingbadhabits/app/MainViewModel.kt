@@ -64,6 +64,10 @@ class MainViewModel @Inject constructor(
     val playerStatsCombined: StateFlow<Boolean> =
         settings.playerStatsCombined.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Whether Lift shows (Settings → Look). Null until the setting has been read. */
+    val liftOn: StateFlow<Boolean?> =
+        settings.liftOn.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _installing = MutableStateFlow(false)
     val installing: StateFlow<Boolean> = _installing.asStateFlow()
 

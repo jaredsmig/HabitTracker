@@ -17,6 +17,7 @@ import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.core.VideoLength
 import com.breakingbadhabits.core.YouTubeChannel
 import com.breakingbadhabits.app.data.lift.LiftRepository
+import com.breakingbadhabits.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -141,6 +142,7 @@ class EditHabitViewModel @Inject constructor(
     lift: LiftRepository,
     private val health: HealthConnectManager,
     private val syncCenter: SyncCenter,
+    settings: SettingsRepository,
     handle: SavedStateHandle,
 ) : ViewModel() {
     /** Today's nutrition entries (memory only), for the vitamin quest's live preview. */
@@ -149,6 +151,9 @@ class EditHabitViewModel @Inject constructor(
 
     /** Recent entry names from Health Connect (memory only): one-tap fills for the name field. */
     val recentNames: StateFlow<List<String>> = health.recentNames
+
+    /** Whether Lift shows (Settings → Look). Null until the setting has been read. */
+    val liftOn: StateFlow<Boolean?> = settings.liftOn.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Lift routines to pick from for a "Workout logged" quest, as (id, name). */
     val liftRoutines: StateFlow<List<Pair<Long, String>>> =

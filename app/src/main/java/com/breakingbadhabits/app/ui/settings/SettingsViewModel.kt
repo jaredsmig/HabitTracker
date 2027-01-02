@@ -13,6 +13,7 @@ import com.breakingbadhabits.app.data.health.BackgroundAccess
 import com.breakingbadhabits.app.data.health.FoodEntry
 import com.breakingbadhabits.app.data.health.HealthConnectManager
 import com.breakingbadhabits.app.data.health.HealthStatus
+import com.breakingbadhabits.app.data.lift.RestClock
 import com.breakingbadhabits.app.data.sync.SyncCenter
 import com.breakingbadhabits.app.data.sync.SyncStatus
 import com.breakingbadhabits.app.data.settings.CalorieRingStyle
@@ -71,6 +72,7 @@ class SettingsViewModel @Inject constructor(
     private val updates: UpdateRepository,
     private val health: HealthConnectManager,
     private val syncCenter: SyncCenter,
+    private val restClock: RestClock,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     // ---- Sync & connections: everything about Health Connect, YNAB and syncing lives on that page.
@@ -271,6 +273,16 @@ class SettingsViewModel @Inject constructor(
     fun setRowDensity(density: RowDensity) {
         Bbh.density = density
         viewModelScope.launch { settings.setRowDensity(density) }
+    }
+
+    /** Whether Lift shows. Off (the default) only hides it; nothing saved is touched. */
+    val liftOn: StateFlow<Boolean> =
+        settings.liftOn.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setLiftOn(on: Boolean) {
+        // A rest timer still running would buzz later with nothing on screen to explain it.
+        if (!on) restClock.skip()
+        viewModelScope.launch { settings.setLiftOn(on) }
     }
 
     fun setLiftPlayful(on: Boolean) {

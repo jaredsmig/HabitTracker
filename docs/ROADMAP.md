@@ -71,10 +71,10 @@ at a time.
   only when its name looks like the old one. Nothing else about it changes.
 - Lab shows a short summary of a build's notes by default (a PR's `## Summary`, else the first
   sentence of each "What changed" bullet), with the full notes behind a toggle.
-- Lift is on in the real app (the owner turned it on after the Lift coach shipped). It still sits
-  behind `Features.LIFT_ENABLED`, so it can be hidden again with one line; hiding it keeps the
-  tables, the migration and the backup fields, and a quest already using "Workout logged in Lift"
-  still loads and completes.
+- Lift is a switch in Settings → Look, off by default (the owner logs workouts in another app for
+  now). Off only hides the tab and the "Workout logged in Lift" auto-complete choice; it keeps the
+  tables, the coach setup and the backup fields, and a quest already using that rule still loads
+  and still counts workouts logged in Lift.
 - Numbers over paragraphs: swiping a quest shows what letting go is worth (+13 XP, +3 heat,
   snooze's cost), from a replay with that one change (core `WhatIf`), so it matches the popup.
   "How today scores" (tap the numbers line under Today's date, or the player bar's ⓘ) shows the
