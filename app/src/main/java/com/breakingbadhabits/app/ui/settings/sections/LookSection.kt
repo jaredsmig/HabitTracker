@@ -1,6 +1,5 @@
 package com.breakingbadhabits.app.ui.settings.sections
 
-import com.breakingbadhabits.app.Features
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.theme.paletteFor
 
 /**
- * Look: theme, Player and Stats as one tab or two, quest order on Today, skipped and snoozed quests on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
+ * Look: theme, whether Lift shows, Player and Stats as one tab or two, quest order on Today, skipped and snoozed quests on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
  * depends on any of them, and every choice applies at once.
  */
 @Composable
@@ -45,6 +44,7 @@ fun LookSection(vm: SettingsViewModel) {
     val showParked by vm.showParked.collectAsStateWithLifecycle()
     val showNotNeeded by vm.showNotNeeded.collectAsStateWithLifecycle()
     val playerStatsCombined by vm.playerStatsCombined.collectAsStateWithLifecycle()
+    val liftOn by vm.liftOn.collectAsStateWithLifecycle()
 
     SystemPanel(
         Modifier.fillMaxWidth(), title = "DESIGN",
@@ -55,7 +55,19 @@ fun LookSection(vm: SettingsViewModel) {
         }
     }
 
-    if (Features.LIFT_ENABLED) {
+    // Always here, so Lift can be brought back. Its look only matters while it shows.
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "LIFT TAB",
+        info = "The workout log and coach. Off only hides it: your workouts, routines and coach setup are " +
+            "kept, and an unfinished workout waits for you. A quest that completes from Lift can't " +
+            "see workouts logged in another app. If that app shares with Health Connect, set the quest's " +
+            "auto-complete to \"Workout of type…\" and pick Strength training.",
+    ) {
+        OptionRow("Off", "No Lift tab. Everything in it is kept.", selected = !liftOn, onClick = { vm.setLiftOn(false) })
+        OptionRow("On", "Log and plan workouts in this app.", selected = liftOn, onClick = { vm.setLiftOn(true) })
+    }
+
+    if (liftOn) {
         SystemPanel(Modifier.fillMaxWidth(), title = "LIFT LOOK", info = "How the Lift tab and its workouts look. Both work the same.") {
             OptionRow("Playful", "Chunky buttons, a cheer for each set, big Easy / Right / Hard", selected = Bbh.liftPlayful, onClick = { vm.setLiftPlayful(true) })
             OptionRow("Simple", "Flat buttons, no cheers", selected = !Bbh.liftPlayful, onClick = { vm.setLiftPlayful(false) })

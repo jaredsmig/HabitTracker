@@ -115,6 +115,7 @@ class SettingsRepository @Inject constructor(
         /** A look choice: the workout one set at a time (true, the default) or as a table. */
         val liftFocus = booleanPreferencesKey("lift_focus")
         val liftPlayful = booleanPreferencesKey("lift_playful")
+        val liftOn = booleanPreferencesKey("lift_on")
         val lateTapsMoved = booleanPreferencesKey("late_taps_moved")
         /** The old Forgiving / Classic setting: still read when [difficulty] was never written. */
         val penaltyStyle = stringPreferencesKey("penalty_style")
@@ -306,7 +307,18 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { it[Keys.coachSetup] = setup.encode() }
     }
 
-    /** Look only: the workout one set at a time, like Liftoff (default), or the set table. */
+    /**
+     * Whether Lift shows: its tab and the "Workout logged in Lift" auto-complete choice. Off by
+     * default. Off only hides it: workouts, routines, the coach's setup and the backup fields all
+     * stay, and a quest already using that rule still loads and still counts workouts logged in
+     * Lift. Set in Settings → Look.
+     */
+    val liftOn: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftOn] ?: false }
+
+    suspend fun setLiftOn(on: Boolean) {
+        context.dataStore.edit { it[Keys.liftOn] = on }
+    }
+
     /** Look only: the Lift tab's playful look (default) or the plain one. */
     val liftPlayful: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftPlayful] ?: true }
 
@@ -314,6 +326,7 @@ class SettingsRepository @Inject constructor(
         context.dataStore.edit { it[Keys.liftPlayful] = on }
     }
 
+    /** Look only: the workout one set at a time, like Liftoff (default), or the set table. */
     val liftFocus: Flow<Boolean> = context.dataStore.data.map { it[Keys.liftFocus] ?: true }
 
     suspend fun setLiftFocus(focus: Boolean) {

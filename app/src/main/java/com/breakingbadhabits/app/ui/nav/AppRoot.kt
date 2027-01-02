@@ -49,7 +49,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.breakingbadhabits.app.AppChannel
-import com.breakingbadhabits.app.Features
 import com.breakingbadhabits.app.MainViewModel
 import com.breakingbadhabits.app.ui.character.CharacterScreen
 import com.breakingbadhabits.app.ui.components.LabBanner
@@ -76,13 +75,12 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 /**
  * The bottom tabs. With Player and Stats combined (Settings → Look), the Stats tab goes and the
- * Player tab shows Stats with a player summary on top.
+ * Player tab shows Stats with a player summary on top. Lift shows only when it's on (same page).
  */
-private fun tabs(playerStatsCombined: Boolean) = listOfNotNull(
+private fun tabs(playerStatsCombined: Boolean, liftOn: Boolean) = listOfNotNull(
     Tab("today", "Today", Icons.Filled.Checklist),
     Tab("character", "Player", Icons.Filled.Person),
-    // Lift can be hidden again with one switch (Features.LIFT_ENABLED).
-    if (Features.LIFT_ENABLED) Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter) else null,
+    if (liftOn) Tab(LiftRoutes.HOME, "Lift", Icons.Filled.FitnessCenter) else null,
     // Shown as Stats; the route keeps its old name.
     if (playerStatsCombined) null else Tab("vitals", "Stats", Icons.Filled.BarChart),
     Tab("settings", "Settings", Icons.Filled.Settings),
@@ -97,6 +95,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
     val unseen by vm.unseenBuilds.collectAsStateWithLifecycle()
     val labUpdate by vm.labUpdateAvailable.collectAsStateWithLifecycle()
     val playerStatsCombined by vm.playerStatsCombined.collectAsStateWithLifecycle()
+    val liftOn by vm.liftOn.collectAsStateWithLifecycle()
 
     // Reminders are on by default, and Android 13+ shows nothing until the owner agrees. Ask
     // once, after the first screen is up; from then on it is a switch in Settings.
@@ -119,6 +118,14 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+
+    // Android can bring the app back on the page it was left on, like a Lift page from before Lift
+    // was turned off. With no tab to leave it by, go to Today instead.
+    LaunchedEffect(liftOn, route) {
+        if (liftOn == false && (route == LiftRoutes.HOME || route?.startsWith("lift/") == true)) {
+            nav.popBackStack("today", inclusive = false)
+        }
     }
 
     // Lab builds live under the Settings tab: switch to it, then open the Lab page on top, so
@@ -177,7 +184,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             }
         },
         bottomBar = {
-            // Shown on the four tabs (the Settings menu included), hidden on the pages opened from them.
+            // Shown on the tabs (the Settings menu included), hidden on the pages opened from them.
             if (route?.startsWith("edit") != true && route?.startsWith("settings/") != true && route?.startsWith("milestone") != true &&
                 route?.startsWith("questHistory") != true && route?.startsWith("lift/") != true &&
                 route?.startsWith("day/") != true && route != "quests") {
@@ -185,7 +192,7 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
                 // Fresh: no rule, and the bar sits on the page colour.
                 if (!Bbh.fresh) Box(Modifier.fillMaxWidth().height(1.dp).background(Bbh.Outline))
                 NavigationBar(containerColor = if (Bbh.fresh) Bbh.Background else Bbh.Surface1, tonalElevation = 0.dp) {
-                    tabs(playerStatsCombined).forEach { tab ->
+                    tabs(playerStatsCombined, liftOn == true).forEach { tab ->
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { go(tab.route) },
@@ -278,8 +285,9 @@ fun AppRoot(vm: MainViewModel, onBackToMain: () -> Unit) {
             composable("milestoneEdit/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 MilestoneEditScreen(onDone = { nav.popBackStack() })
             }
-            // Lift pages are only reached from the Lift tab, so they go when it does.
-            if (Features.LIFT_ENABLED) liftGraph(nav)
+            // Always registered, even with Lift off: they're only reached from the Lift tab, and a
+            // saved Lift page that Android restores must still exist.
+            liftGraph(nav)
             composable("vitals") {
                 VitalsScreen(
                     onOpenSync = { openSyncSettings() },
