@@ -34,7 +34,7 @@ import com.breakingbadhabits.app.ui.theme.Space
 import com.breakingbadhabits.app.ui.theme.paletteFor
 
 /**
- * Look: theme, quest order on Today, skipped and snoozed quests on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
+ * Look: theme, Player and Stats as one tab or two, quest order on Today, skipped and snoozed quests on Today, row density, card frames, the calorie ring and the XP popup style. Look-only; nothing in the game
  * depends on any of them, and every choice applies at once.
  */
 @Composable
@@ -44,6 +44,7 @@ fun LookSection(vm: SettingsViewModel) {
     val manualOrder by vm.manualOrder.collectAsStateWithLifecycle()
     val showParked by vm.showParked.collectAsStateWithLifecycle()
     val showNotNeeded by vm.showNotNeeded.collectAsStateWithLifecycle()
+    val playerStatsCombined by vm.playerStatsCombined.collectAsStateWithLifecycle()
 
     SystemPanel(
         Modifier.fillMaxWidth(), title = "DESIGN",
@@ -98,6 +99,17 @@ fun LookSection(vm: SettingsViewModel) {
         } else {
             Text("Pick the order with Sort above the list on Today. Drag a quest to set your own.", style = BbhType.Body)
         }
+    }
+
+    SystemPanel(
+        Modifier.fillMaxWidth(), title = "PLAYER AND STATS",
+        info = "Combined puts a short player summary on top of Stats' calendar and charts, in one " +
+            "Player tab. Tap the summary for everything the old Player tab showed: XP, heat and the ladder.",
+    ) {
+        OptionRow("Separate", "Two tabs: Player and Stats.",
+            selected = !playerStatsCombined, onClick = { vm.setPlayerStatsCombined(false) })
+        OptionRow("Combined", "One Player tab: you on top, your charts below.",
+            selected = playerStatsCombined, onClick = { vm.setPlayerStatsCombined(true) })
     }
 
     SystemPanel(
